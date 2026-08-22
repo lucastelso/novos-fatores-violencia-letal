@@ -133,3 +133,4 @@ def ajustar_modelo_multinivel_julia(df_polars: pl.DataFrame):
     """
     return jl.seval(codigo_julia)
 ``` 
+
