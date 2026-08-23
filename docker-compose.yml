@@ -12,7 +12,7 @@ services:
     depends_on:
       - backend
     networks:
-      - fin_network
+      - fatores_violencia_network
 
   postgres_db:
     image: postgres:17-bookworm
@@ -29,7 +29,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
-      - fin_network
+      - fatores_violencia_network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
@@ -51,18 +51,18 @@ services:
       postgres_db:
         condition: service_healthy
     networks:
-      - fin_network
-  frontend:
-    build: 
-      context: ./frontend
-    container_name: fatores_violencia_frontend
-    restart: unless-stopped
-    networks:
-      - fin_network
+      - fatores_violencia_network
+  # frontend:
+  #   build: 
+  #     context: ./frontend
+  #   container_name: fatores_violencia_frontend
+  #   restart: unless-stopped
+  #   networks:
+  #     - fatores_violencia_network
 
 volumes:
   postgres_data:
 
 networks:
-  fin_network:
+  fatores_violencia_network:
     driver: bridge
