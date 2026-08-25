@@ -6,7 +6,6 @@ build-backend = "hatchling.build"
 name = "novos-fatores-violencia-letal"
 version = "0.1.0"
 description = "Modernização da Análise Multinível e ML sobre Fatores da Violência Letal Urbana"
-readme = "README.md"
 requires-python = ">=3.12, <3.13"
 authors = [
     { name = "Lucas Valoz Castellucci", email = "lucastellucciso@gmail.com" }
@@ -26,7 +25,8 @@ dependencies = [
     "scikit-learn>=1.4.1.post1",
     "scipy>=1.13.0",
     "statsmodels>=0.14.1",
-    "juliacall>=0.9.19"
+    "juliacall>=0.9.19",
+    "httpx"
 ]
 
 [project.optional-dependencies]
@@ -44,3 +44,6 @@ target-version = "py312"
 [tool.mypy]
 python_version = "3.12"
 strict = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/novos_fatores_violencia"]
