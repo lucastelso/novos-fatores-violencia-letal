@@ -3,7 +3,7 @@ from sqlalchemy.ext.declarative import DeclarativeBase
 
 from sqlalchemy import (
     MetaData, String, Integer, Text, 
-    ForeignKey, Index, UniqueConstraint, Float, SmallInteger
+    ForeignKey, Index, UniqueConstraint, Float, SmallInteger, Double
 )
 
 POSTGRES_NAMING_CONVENTION = {
@@ -62,7 +62,7 @@ class FatoIndicadoresBrutos(Base):
     id_dim_municipio: Mapped[int] = mapped_column(Integer, ForeignKey("dim_municipios.id_dim_municipio"), nullable=False)
     id_dim_indicador: Mapped[int] = mapped_column(Integer, ForeignKey("dim_indicadores.id_dim_indicador"), nullable=False)
     ano_referencia: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    valor_indicador: Mapped[float] = mapped_column(Float(asdecimal=False), nullable=False)
+    valor_indicador: Mapped[float] = mapped_column(Double(asdecimal=False), nullable=False)
 
     __table_args__ = (
         Index('ix_fato_indicadores_ano_municipio', 'ano_referencia', 'id_dim_municipio'),
