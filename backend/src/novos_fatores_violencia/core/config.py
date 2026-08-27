@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     @property
     def async_database_url(self) -> URL:
         return URL.create(
-            drivername="postgresql+asyncpg",
+            drivername="postgresql+psycopg",
             username=self.POSTGRES_USER,
             password=self.POSTGRES_PASSWORD.get_secret_value(),
             host=self.DB_HOST,

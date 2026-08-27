@@ -1,11 +1,8 @@
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.ext.declarative import DeclarativeBase
-
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy import (
     MetaData, String, Integer, Text, 
     ForeignKey, Index, UniqueConstraint, Float, SmallInteger, Double
 )
-
 POSTGRES_NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",
