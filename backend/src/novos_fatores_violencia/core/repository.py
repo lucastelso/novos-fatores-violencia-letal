@@ -3,9 +3,10 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 import polars as pl
+
 from novos_fatores_violencia.core.logger import logger
 
-class BaseMarketRepository:
+class FetchDataBase:
     """
     Classe Abstrata de repositório focada em performance bruta.
     Garante Injeção de Dependência da sessão assíncrona do FastAPI.
