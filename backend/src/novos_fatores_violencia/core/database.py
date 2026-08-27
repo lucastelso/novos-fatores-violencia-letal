@@ -12,8 +12,8 @@ engine = create_async_engine(
     max_overflow=20,
     pool_pre_ping=True, 
     connect_args={
-        "timeout": 10.0, 
-        "command_timeout": 60.0 
+        "connect_timeout": 10,
+        "options": "-c statement_timeout=60000"
     }
 )
 
