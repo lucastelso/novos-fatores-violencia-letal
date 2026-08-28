@@ -5,7 +5,6 @@ import concurrent.futures
 import multiprocessing
 
 from novos_fatores_violencia.core.logger import logger
-from novos_fatores_violencia.core.database import engine
 
 
 @asynccontextmanager
@@ -27,5 +26,8 @@ app = FastAPI(
     title='Novos Fatores Socioeconômicos da Violência Letal',
     lifespan=lifespan
 )
+
+
+api_router = APIRouter(prefix='/api-dados')
 
 
