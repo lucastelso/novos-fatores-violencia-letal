@@ -12,9 +12,14 @@ class IndicadoresBase(FetchDataBase):
             SELECT *
             FROM dim_indicadores;
             """
-        df = await self.fetch_as_polars(query)
-        return df.to_dicts()
+        try:
+            df = await self.fetch_as_polars(query)
+        except Exception:
+            raise
+        
+        return {
+            'status': 'sucesso',
+            'dados': df.to_dicts()}
 
     async def listar_indicador_group(self, unidade_agrupamento: str = 'municipio'):
         pass
-    
