@@ -4,32 +4,30 @@ services:
     container_name: fatores_violencia_nginx
     restart: unless-stopped
     ports:
-      - "80:80" 
-      - "443:443"
+      - "8080:80" 
+      - "8443:443"
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/certs:/etc/nginx/certs:ro # Certificado autossinado adicionado (SSL)
+      - .infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - .infra/nginx/certs:/etc/nginx/certs:ro # Certificado autossinado adicionado (SSL)
     depends_on:
       - backend
     networks:
       - fatores_violencia_network
-
+      
   postgres_db:
     image: postgres:17-bookworm
     container_name: fatores_violencia_postgres
     restart: unless-stopped
     env_file:
       - .env
-    expose:
-      - 5432
-    environment:
-      - POSTGRES_HOST_AUTH_METHOD=trust
+    ports:
+      - "127.0.0.1:${DB_PORT}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - fatores_violencia_network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
