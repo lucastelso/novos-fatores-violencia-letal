@@ -7,8 +7,11 @@ import asyncio
 async def main():
     async with AsyncSessionLocal() as session:
         repo = IndicadoresBase(session)
-        df = await repo.listar_dim_indicadores()
-        return print(pl.DataFrame(df.get('dados')))
+        df = await repo.agregar_indicador(
+            unidade_agrupamento='municipio',
+            pop_minima=0
+            )
+        return print(df)
 
 if __name__ == '__main__':
     asyncio.run(main())
