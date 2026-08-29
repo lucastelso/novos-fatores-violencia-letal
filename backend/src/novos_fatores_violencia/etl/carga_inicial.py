@@ -178,7 +178,6 @@ async def main():
         await conn.run_sync(Base.metadata.create_all)
 
     map_columns = {
-        # ... (seu dicionário map_columns idêntico aqui) ...
         'COD':"cod_municipio",
         "REGIAO":"regiao",
         "UF":"uf",

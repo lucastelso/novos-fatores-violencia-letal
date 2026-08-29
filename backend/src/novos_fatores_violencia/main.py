@@ -16,7 +16,7 @@ async def lifespan(app: FastAPI):
     app.state.process_pool = concurrent.futures.ProcessPoolExecutor(max_workers=workers)
     logger.info(f"ProcessPool criado com {workers} threads")
 
-    yield
+    yield # HORA DO SHOW
 
     logger.info("Desligando ProcessPool...")
     app.state.process_pool.shutdown(wait=True, cancel_futures=True)
@@ -29,5 +29,9 @@ app = FastAPI(
 
 
 api_router = APIRouter(prefix='/api-dados')
+
+## router do dashboard
+
+## router dos modelos
 
 
