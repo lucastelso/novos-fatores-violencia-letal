@@ -1,4 +1,4 @@
-from typing import Optional, Any, Dict
+from typing import Optional, Literal
 from polars import DataFrame
 
 from novos_fatores_violencia.core.repository import FetchFromDB
@@ -16,6 +16,8 @@ class IndicadoresBase(FetchFromDB):
         'uf':'uf',
         'regiao':'regiao' 
     }
+
+    UNIDADES_AGRUPAMENTO = Literal['municipio', 'uf', 'regiao']
 
     async def listar_dim_indicadores(self) -> DataFrame:
         """
@@ -35,18 +37,33 @@ class IndicadoresBase(FetchFromDB):
 
     async def agregar_indicador(
             self, 
-            unidade_agrupamento: str = 'municipio', 
-            pop_minima: int = 0,
+            unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio', 
+            pop_minima: int = 100_000,
             ano: int = 2010
         ) -> DataFrame:
         """ 
-        
+        Coleta todos os indicadores agrupados por 
+        unidade de agregação. Otimiza a consulta evitando
+        agregação (AVG e GROUP BY) quando a granularidade é municipal.
         """
 
         if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
-            raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO)}")
+            raise ValueError(f"Unidade Inválida. Use {list(self.UNIDADES_AGRUPAMENTO)}")
 
         col_agrupamento = self.MAPA_AGRUPAMENTO.get(unidade_agrupamento)
+
+        # Ignora a agregação se for município
+        if unidade_agrupamento == 'municipio':
+            calc_valor = "ROUND(fato.valor_indicador::numeric, 2)::double precision AS valor_agregado"
+            clausula_group_by = ""
+        else:
+            calc_valor = "ROUND(AVG(fato.valor_indicador)::numeric, 2)::double precision AS valor_agregado"
+            clausula_group_by = f"""
+            GROUP BY 
+                mun.{col_agrupamento}, 
+                ind.cod_indicador, 
+                ind.nome_indicador
+            """
 
         query = f"""
             -- 1. CTE: Isola os municípios que batem a meta populacional no ano específico
@@ -65,7 +82,7 @@ class IndicadoresBase(FetchFromDB):
                 mun.{col_agrupamento} AS unidade,
                 ind.cod_indicador,
                 ind.nome_indicador,
-                ROUND(AVG(fato.valor_indicador)::numeric, 3)::double precision AS valor_agregado
+                {calc_valor}
             FROM dim_municipios AS mun
             JOIN fato_indicadores_brutos AS fato 
                 ON fato.id_dim_municipio = mun.id_dim_municipio
@@ -73,10 +90,7 @@ class IndicadoresBase(FetchFromDB):
                 ON fato.id_dim_indicador = ind.id_dim_indicador
             WHERE fato.id_dim_municipio IN (SELECT id_dim_municipio FROM pop_filtrada)
             AND fato.ano_referencia = :ano
-            GROUP BY 
-                mun.{col_agrupamento}, 
-                ind.cod_indicador, 
-                ind.nome_indicador
+            {clausula_group_by}
             ORDER BY 
                 mun.{col_agrupamento}, 
                 ind.nome_indicador;
@@ -87,7 +101,5 @@ class IndicadoresBase(FetchFromDB):
             params={
                 'ano': ano,
                 'pop_minima': pop_minima,
-
-                }
-            )
-        
+            }
+        )

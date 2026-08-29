@@ -6,7 +6,7 @@ import polars as pl
 
 from novos_fatores_violencia.core.logger import logger
 
-class FetchDataBase:
+class FetchFromDB:
     """
     Classe Abstrata de repositório focada em performance bruta.
     Garante Injeção de Dependência da sessão assíncrona do FastAPI.
