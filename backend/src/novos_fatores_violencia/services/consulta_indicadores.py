@@ -37,26 +37,26 @@ class IndicadoresBase(FetchFromDB):
 
     async def agregar_indicador(
             self, 
-            unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio', 
+            unidade_agrupamento: str = 'municipio', 
             pop_minima: int = 100_000,
             ano: int = 2010
         ) -> DataFrame:
-        """ 
-        Coleta todos os indicadores agrupados por 
-        unidade de agregação. Otimiza a consulta evitando
-        agregação (AVG e GROUP BY) quando a granularidade é municipal.
-        """
 
         if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
-            raise ValueError(f"Unidade Inválida. Use {list(self.UNIDADES_AGRUPAMENTO)}")
+            raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
 
         col_agrupamento = self.MAPA_AGRUPAMENTO.get(unidade_agrupamento)
 
-        # Ignora a agregação se for município
+        # Lógica Dinâmica: Colunas e agregações por granularidade
         if unidade_agrupamento == 'municipio':
+            # Traz o UF separado para estilização e o IBGE para os mapas no frontend
+            colunas_select = f"mun.{col_agrupamento} AS unidade, mun.uf, mun.cod_ibge"
             calc_valor = "ROUND(fato.valor_indicador::numeric, 2)::double precision AS valor_agregado"
             clausula_group_by = ""
+            clausula_order_by = f"ORDER BY mun.uf, mun.{col_agrupamento}, ind.nome_indicador"
         else:
+            # Para UF e Região, apenas a unidade consolidada basta
+            colunas_select = f"mun.{col_agrupamento} AS unidade"
             calc_valor = "ROUND(AVG(fato.valor_indicador)::numeric, 2)::double precision AS valor_agregado"
             clausula_group_by = f"""
             GROUP BY 
@@ -64,9 +64,9 @@ class IndicadoresBase(FetchFromDB):
                 ind.cod_indicador, 
                 ind.nome_indicador
             """
+            clausula_order_by = f"ORDER BY mun.{col_agrupamento}, ind.nome_indicador"
 
         query = f"""
-            -- 1. CTE: Isola os municípios que batem a meta populacional no ano específico
             WITH pop_filtrada AS (
                 SELECT fato.id_dim_municipio
                 FROM fato_indicadores_brutos AS fato
@@ -77,9 +77,8 @@ class IndicadoresBase(FetchFromDB):
                 AND fato.valor_indicador >= :pop_minima
             )
             
-            -- 2. Query Principal: Puxa todos os indicadores apenas para a amostra filtrada
             SELECT 
-                mun.{col_agrupamento} AS unidade,
+                {colunas_select},
                 ind.cod_indicador,
                 ind.nome_indicador,
                 {calc_valor}
@@ -91,14 +90,13 @@ class IndicadoresBase(FetchFromDB):
             WHERE fato.id_dim_municipio IN (SELECT id_dim_municipio FROM pop_filtrada)
             AND fato.ano_referencia = :ano
             {clausula_group_by}
-            ORDER BY 
-                mun.{col_agrupamento}, 
-                ind.nome_indicador;
+            {clausula_order_by};
         """
 
         return await self.fetch_as_polars(
             query_sql=query,
             params={
+                'unidade_agrupamento': unidade_agrupamento,
                 'ano': ano,
                 'pop_minima': pop_minima,
             }
