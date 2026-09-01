@@ -27,19 +27,20 @@ class FetchFromDB:
         query_sql: str,
         params: dict[str, Any] | None = None,
     ) -> pl.DataFrame:
+        """
+        Executa SQL parametrizado assincronamente e vetoriza o resultado 
+        para a memória C/Rust do Polars evitando o gargalo do SQLAlchemy ORM.
+        Recebe uma lista de tuplas (linhas) e uma lista de nomes de colunas, 
+        e constrói um DataFrame Polars, de modo a se restringir aos tipos
+        nativos do python (muito mais eficiente).
+        """
         try:
             # 1. I/O bound
             result: CursorResult = await self.session.execute(text(query_sql), params or {})
 
             # 2. CPU bound
             def _rows_to_polars() -> pl.DataFrame:
-                """
-                Executa SQL parametrizado assincronamente e vetoriza o resultado 
-                para a memória C/Rust do Polars evitando o gargalo do SQLAlchemy ORM.
-                Recebe uma lista de tuplas (linhas) e uma lista de nomes de colunas, 
-                e constrói um DataFrame Polars, de modo a se restringir aos tipos
-                nativos do python (muito mais eficiente).
-                """
+
                 columns = list(result.keys())
                 raw_rows = result.fetchall()
                 if not raw_rows:
