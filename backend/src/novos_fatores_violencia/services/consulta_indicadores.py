@@ -1,7 +1,10 @@
-from typing import Optional, Literal
+import asyncio
+from typing import Optional, Literal, Union, List
+import polars as pl
 from polars import DataFrame
-
+from novos_fatores_violencia.utils.mapeamentos import dict_variavel_nome_indicador
 from novos_fatores_violencia.core.repository import FetchFromDB
+
 
 
 class IndicadoresBase(FetchFromDB):
@@ -101,3 +104,122 @@ class IndicadoresBase(FetchFromDB):
                 'pop_minima': pop_minima,
             }
         )
+    
+    # async def comparar_indicadores(
+    #         self,
+    #         indicador_1: str,
+    #         indicador_2: str,
+    #         unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio'
+    #     ) -> DataFrame:
+
+    #     if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
+    #         raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
+
+    #     query = """
+    #         SELECT 
+    #             mun.nome_municipio,
+    #             ind.nome_indicador,
+    #             fato.valor_indicador
+    #         FROM dim_municipios as mun
+    #         JOIN fato_indicadores_brutos as fato
+    #             ON mun.id_dim_municipio = fato.id_dim_municipio
+    #         JOIN dim_indicadores as ind
+    #             ON ind.id_dim_indicador = fato.id_dim_indicador
+    #         WHERE            
+    #         """
+
+
+    async def estatisticas_indicador(
+                self,
+                indicador: Union[str, List[str]],
+                unidade_agrupamento: str = 'municipio',
+                ano: int = 2010
+            ) -> pl.DataFrame:
+            """
+            Extrai os dados brutos via SQL e delega o processamento estatístico 
+            ao Polars em uma thread separada, evitando bloqueio do Event Loop. A
+            ideia aqui é coletar os indicadores e calcular estatísticas descritivas 
+            média, mediana, quartis, variância, desvio padrão) para o frontend fazer
+            apenas o trabalho de criar os boxplots e gráficos de dispersão. 
+            A função é assíncrona, mas a parte pesada do Polars é delegada para uma thread separada.
+            """
+
+            if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
+                raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
+
+            col_agrupamento = self.MAPA_AGRUPAMENTO.get(unidade_agrupamento)
+
+            # Padronização da entrada para lista, facilitando o binding do SQL
+            if isinstance(indicador, str):
+                indicadores = [indicador]
+            else:
+                indicadores = indicador
+
+            # O SQL atua apenas na modelagem de junção e filtro. Nada de agregações.
+            if unidade_agrupamento == 'municipio':
+                colunas_select = f"mun.{col_agrupamento} AS unidade, mun.uf, mun.cod_ibge"
+            else:
+                colunas_select = f"mun.{col_agrupamento} AS unidade"
+                
+            query = f"""
+                SELECT 
+                    {colunas_select},
+                    ind.nome_indicador,
+                    fato.valor_indicador
+                FROM dim_municipios as mun
+                JOIN fato_indicadores_brutos as fato
+                    ON fato.id_dim_municipio = mun.id_dim_municipio
+                JOIN dim_indicadores as ind
+                    ON fato.id_dim_indicador = ind.id_dim_indicador
+                WHERE ind.nome_indicador = ANY(:indicadores)
+                    AND fato.ano_referencia = :ano
+            """
+
+            # Tarefa I/O Bound: Apenas espera o banco e a rede entregarem os dados
+            df_bruto = await self.fetch_as_polars(
+                query_sql=query,
+                params={'indicadores': indicadores, 'ano': ano}
+            )
+
+            if df_bruto.is_empty():
+                return df_bruto
+
+            # Tarefa CPU Bound: Delega a rotina pesada do Polars para uma Thread Worker
+            df_estatisticas = await asyncio.to_thread(
+                self._processar_estatisticas,
+                df=df_bruto,
+                unidade_agrupamento=unidade_agrupamento
+            )
+
+            return df_estatisticas
+
+    @staticmethod
+    def _processar_estatisticas(df: pl.DataFrame, unidade_agrupamento: str) -> pl.DataFrame:
+        """
+        Motor de agregação puramente Polars (Multithreaded / SIMD).
+        Executado fora da main thread assíncrona.
+        """
+        # Define as colunas chaves do agrupamento dinamicamente
+        chaves_agrupamento = ["unidade", "nome_indicador"]
+        if unidade_agrupamento == 'municipio':
+            chaves_agrupamento.extend(["uf", "cod_ibge"])
+
+        return (
+            df.group_by(chaves_agrupamento)
+            .agg([
+                pl.col("valor_indicador").mean().round(2).alias("media"),
+                pl.col("valor_indicador").median().alias("mediana"),
+                pl.col("valor_indicador").quantile(0.25).alias("q1"),
+                pl.col("valor_indicador").quantile(0.50).alias("q2"),
+                pl.col("valor_indicador").quantile(0.75).alias("q3"),
+                pl.col("valor_indicador").max().alias("q4"),
+                pl.col("valor_indicador").var().round(4).alias("variancia"),
+                pl.col("valor_indicador").std().round(4).alias("desvio_padrao")
+            ])
+            .sort(chaves_agrupamento)
+        )
+        
+
+
+
+
