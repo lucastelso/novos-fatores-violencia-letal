@@ -22,7 +22,9 @@ class IndicadoresBase(FetchFromDB):
 
     UNIDADES_AGRUPAMENTO = Literal['municipio', 'uf', 'regiao']
 
-    INDICADORES = Literal[MAPA_AGRUPAMENTO.keys()]
+    INDICADORES = Literal[dict_nome_indicador_variavel.keys()]
+
+    dict_indicadores = dict_nome_indicador_variavel
 
     async def listar_dim_indicadores(self) -> DataFrame:
         """
@@ -42,7 +44,7 @@ class IndicadoresBase(FetchFromDB):
 
     async def agregar_indicador(
             self, 
-            unidade_agrupamento: str = 'municipio', 
+            unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio', 
             pop_minima: int = 100_000,
             ano: int = 2010
         ) -> DataFrame:
@@ -54,7 +56,6 @@ class IndicadoresBase(FetchFromDB):
 
         # Lógica Dinâmica: Colunas e agregações por granularidade
         if unidade_agrupamento == 'municipio':
-            # Traz o UF separado para estilização e o IBGE para os mapas no frontend
             colunas_select = f"mun.{col_agrupamento} AS unidade, mun.uf, mun.cod_ibge"
             calc_valor = "ROUND(fato.valor_indicador::numeric, 2)::double precision AS valor_agregado"
             clausula_group_by = ""
@@ -125,12 +126,19 @@ class IndicadoresBase(FetchFromDB):
 
             indicador_1_cod = dict_nome_indicador_variavel.get(indicador_1)
             indicador_2_cod = dict_nome_indicador_variavel.get(indicador_2)
-            
+
+            if unidade_agrupamento == 'municipio':
+                colunas_select = f"(mun.nome_municipio || ' - ' || mun.uf) AS unidade"
+                func_agg = "MAX" 
+            else:
+                colunas_select = f"mun.{col_agrupamento} AS unidade"
+                func_agg = "AVG"
+
             query = f"""
                 SELECT 
-                    mun.{col_agrupamento},
-                    ROUND(MAX(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod), 2)::DOUBLE PRECISION AS "{indicador_1}",
-                    ROUND(MAX(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_2_cod), 2)::DOUBLE PRECISION AS "{indicador_2}"
+                    {colunas_select},
+                    ROUND({func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod), 2)::DOUBLE PRECISION AS "{indicador_1}",
+                    ROUND({func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_2_cod), 2)::DOUBLE PRECISION AS "{indicador_2}"
                 FROM fato_indicadores_brutos AS fato
                 JOIN dim_municipios AS mun
                     ON fato.id_dim_municipio = mun.id_dim_municipio
@@ -139,23 +147,28 @@ class IndicadoresBase(FetchFromDB):
                 WHERE ind.cod_indicador IN (:indicador_1_cod, :indicador_2_cod)
                     AND fato.ano_referencia = :ano
                 GROUP BY 
-                    mun.{col_agrupamento}
-                HAVING MAX(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod) IS NOT NULL
-                AND MAX(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_2_cod) IS NOT NULL;      
+                    1
+                HAVING {func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod) IS NOT NULL
+                AND {func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_2_cod) IS NOT NULL
+                ORDER BY 
+                    1;      
             """
 
-            return await self.fetch_as_polars(query_sql=query, params={
-                'indicador_1_cod': indicador_1_cod,
-                'indicador_2_cod': indicador_2_cod,
-                'ano': ano
-            })
+            return await self.fetch_as_polars(
+                query_sql=query, 
+                params={
+                    'indicador_1_cod': indicador_1_cod,
+                    'indicador_2_cod': indicador_2_cod,
+                    'ano': ano
+                }
+            )
 
     async def estatisticas_indicador(
                 self,
                 indicador: Union[str, List[str]],
-                unidade_agrupamento: str = 'municipio',
+                unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio',
                 ano: int = 2010
-            ) -> pl.DataFrame:
+        ) -> pl.DataFrame:
             """
             Extrai os dados brutos via SQL e delega o processamento estatístico 
             ao Polars em uma thread separada, evitando bloqueio do Event Loop. A
@@ -176,7 +189,6 @@ class IndicadoresBase(FetchFromDB):
             else:
                 indicadores = indicador
 
-            # O SQL atua apenas na modelagem de junção e filtro. Nada de agregações.
             if unidade_agrupamento == 'municipio':
                 colunas_select = f"mun.{col_agrupamento} AS unidade, mun.uf, mun.cod_ibge"
             else:
