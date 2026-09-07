@@ -105,28 +105,34 @@ class IndicadoresBase(FetchFromDB):
             }
         )
     
-    # async def comparar_indicadores(
-    #         self,
-    #         indicador_1: str,
-    #         indicador_2: str,
-    #         unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio'
-    #     ) -> DataFrame:
+    async def comparar_indicadores(
+            self,
+            indicador_1: str,
+            indicador_2: str,
+            unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio'
+        ) -> DataFrame:
 
-    #     if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
-    #         raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
-
-    #     query = """
-    #         SELECT 
-    #             mun.nome_municipio,
-    #             ind.nome_indicador,
-    #             fato.valor_indicador
-    #         FROM dim_municipios as mun
-    #         JOIN fato_indicadores_brutos as fato
-    #             ON mun.id_dim_municipio = fato.id_dim_municipio
-    #         JOIN dim_indicadores as ind
-    #             ON ind.id_dim_indicador = fato.id_dim_indicador
-    #         WHERE            
-    #         """
+        if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
+            raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
+        
+        query = """
+            SELECT 
+                mun.uf,
+                mun.cod_ibge,
+                MAX(CASE WHEN ind.cod_indicador = :indicador_1 THEN fato.valor_indicador END) AS :indicador_1,
+                MAX(CASE WHEN ind.cod_indicador = :indicador_2 THEN fato.valor_indicador END) AS :indicador_2
+            FROM fato_indicadores_brutos AS fato
+            JOIN dim_municipios AS mun
+                ON fato.id_dim_municipio = mun.id_dim_municipio
+            JOIN dim_indicadores AS ind
+                ON fato.id_dim_indicador = ind.id_dim_indicador
+            WHERE ind.cod_indicador IN (:indicador_1, :indicador_2)
+            GROUP BY 
+                mun.uf,
+                mun.cod_ibge
+            HAVING MAX(CASE WHEN ind.cod_indicador = :indicador_1 THEN fato.valor_indicador END) IS NOT NULL
+                AND MAX(CASE WHEN ind.cod_indicador = :indicador_2 THEN fato.valor_indicador END) IS NOT NULL;      
+            """
 
 
     async def estatisticas_indicador(
@@ -171,7 +177,7 @@ class IndicadoresBase(FetchFromDB):
                     ON fato.id_dim_municipio = mun.id_dim_municipio
                 JOIN dim_indicadores as ind
                     ON fato.id_dim_indicador = ind.id_dim_indicador
-                WHERE ind.nome_indicador = ANY(:indicadores)
+                WHERE ind.cod_indicador = ANY(:indicadores)
                     AND fato.ano_referencia = :ano
             """
 
