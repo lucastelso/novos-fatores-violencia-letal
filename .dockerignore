@@ -1,0 +1,27 @@
+# Ambientes Virtuais
+.venv/
+venv/
+env/
+.env
+
+# Cache do Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Arquivos locais e de IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Histórico e Git
+.git/
+.gitignore
+
+# Dados locais (para o Docker não copiar o banco de dados sqlite ou logs por engano)
+*.db
+*.sqlite3
+logs/
