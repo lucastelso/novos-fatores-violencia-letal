@@ -45,6 +45,7 @@ class DimensaoMunicipios(Base):
     
     __table_args__ = (
         Index('ix_dim_municipios_cod_ibge', 'cod_ibge'),
+        Index('ix_dim_municipios_id_dim_municipio', 'id_dim_municipio'),
         Index('ix_dim_municipios_uf', 'uf'),
     )
 
