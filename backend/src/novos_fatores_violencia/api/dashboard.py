@@ -9,7 +9,7 @@ from novos_fatores_violencia.core.database import get_db
 router = APIRouter(
     prefix='/dashboard', 
     tags=['Dashboard']
-    )
+)
 
 @router.get("/lista-indicadores", summary="Lista os indicadores disponíveis para consulta no dashboard")
 async def get_lista_indicadores(

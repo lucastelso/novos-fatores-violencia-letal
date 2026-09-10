@@ -18,3 +18,16 @@ Base OS: Evitar o Alpine Linux. O Alpine usa musl libc, que causa problemas seve
 Multi-stage Build: Compilaremos as dependências e o sysimage do Julia em uma etapa Builder, transferindo apenas os binários finais para o container de produção.
 
 Isolamento de Privilégios: O serviço rodará sob um usuário non-root, com permissões restritas ao diretório da aplicação e montagens LUKS se necessário na infraestrutura, minimizando a superfície de ataque em caso de brechas na API.
+
+
+
+### O que entregar de cada parte
+
+
+
+- Nas análises exploratória dos dados, vamos simplesmente disponibilizar os daods do polars coletados no banco para o endpoint externo. No frontend, deve ter 
+
+
+1. Primeira aba do frontend: estatísticas descritivas de violência e de indicadores socioeconômicos. Se for viável, podemos criar um mapa onde selecionários a variável e ela preenche no mapa, mas aí é foda que precisa do shape de todos os municipios, o que é bem pesado, mas ainda assim é possivel e viável. 
+
+2. 

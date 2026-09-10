@@ -23,5 +23,10 @@ __pycache__/
 
 # Dados locais (para o Docker não copiar o banco de dados sqlite ou logs por engano)
 *.db
-*.sqlite3
+*.sql
 logs/
+postgres
+
+
+legado
+dados_novos

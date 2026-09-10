@@ -153,8 +153,6 @@ def ajustar_modelo_multinivel_julia(df_polars: pl.DataFrame):
 ``` 
 
 
-
-
 ### Fazendo Queries no banco
 
 ```SQL

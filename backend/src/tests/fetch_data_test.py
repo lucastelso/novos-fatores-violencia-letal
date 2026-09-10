@@ -7,10 +7,11 @@ import asyncio
 async def main():
     async with AsyncSessionLocal() as session:
         repo = IndicadoresBase(session)
-        df = await repo.agregar_indicador(
-            unidade_agrupamento='municipio',
-            pop_minima=0
-            )
+        df = await repo.comparar_indicadores(
+            indicador_1='Taxa de Violência Letal Urbana',
+            indicador_2='Ensino Médio Completo (25+ anos)',
+            unidade_agrupamento='municipio'
+        )
         return print(df)
 
 if __name__ == '__main__':
