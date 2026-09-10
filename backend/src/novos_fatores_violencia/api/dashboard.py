@@ -58,3 +58,55 @@ async def get_agregar_indicador(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Erro ao agregar indicador: {str(e)}"
         )
+
+@router.get("/comparar_indicadores", summary="Compara dois indicadores segundo uma unidade de agrupamento")
+async def get_comparar_indicadores(
+    indicador1: str = Query(..., description="Código do primeiro indicador"),
+    indicador2: str = Query(..., description="Código do segundo indicador"),
+    unidade_agrupamento: str = Query("municipio", description="Unidade de agrupamento (ex: UF, Região, etc.)"),
+    ano: int = Query(2010, description="Ano de referência para os indicadores"),
+    session: AsyncSession = Depends(get_db)
+):
+    """
+    Endpoint para comparar dois indicadores segundo uma 
+    unidade de agrupamento (ex: UF, Região, etc.).
+    """
+    try:
+        repo = IndicadoresBase(session)
+
+        df = await repo.comparar_indicadores(indicador1, indicador2, unidade_agrupamento, ano)
+
+        return {
+            "status": "sucesso",
+            "dados": df.to_dicts()
+            } 
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erro ao comparar indicadores: {str(e)}"
+        )
+
+@router.get("/estatisticas-indicador", summary="Estatisticas gerais dos indicadores segundo unidade de agrupamento")
+async def get_estatisticas_indicador(
+    indicador: str = Query("taxa_violencia_letal", description="Código do indicador para estatísticas"),
+    unidade_agrupamento: str = Query("uf", description="Unidade de agrupamento (ex: UF, Região, etc.)"),
+    session: AsyncSession = Depends(get_db)
+):
+    """
+    Endpoint para obter estatísticas gerais dos indicadores segundo uma 
+    unidade de agrupamento (ex: UF, Região, etc.).
+    """
+    try:
+        repo = IndicadoresBase(session)
+
+        df = await repo.estatisticas_indicador(indicador, unidade_agrupamento)
+
+        return {
+            "status": "sucesso",
+            "dados": df.to_dicts()
+            } 
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erro ao obter estatísticas dos indicadores: {str(e)}"
+        )
