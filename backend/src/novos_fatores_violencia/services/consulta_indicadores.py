@@ -2,10 +2,9 @@ import asyncio
 from typing import Optional, Literal, Union, List
 import polars as pl
 from polars import DataFrame
+
 from novos_fatores_violencia.utils.mapeamentos import dict_nome_indicador_variavel
 from novos_fatores_violencia.core.repository import FetchFromDB
-
-
 
 class IndicadoresBase(FetchFromDB):
     """
@@ -165,8 +164,8 @@ class IndicadoresBase(FetchFromDB):
 
     async def estatisticas_indicador(
                 self,
-                indicador: Union[str, List[str]],
-                unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio',
+                indicador: Union[str, List[str]] = "taxa_violencia_letal",
+                unidade_agrupamento: Literal['uf', 'regiao'] = 'uf',
                 ano: int = 2010
         ) -> pl.DataFrame:
             """
@@ -178,21 +177,18 @@ class IndicadoresBase(FetchFromDB):
             A função é assíncrona, mas a parte pesada do Polars é delegada para uma thread separada.
             """
 
-            if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
-                raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
+            if unidade_agrupamento not in ['uf', 'regiao']:
+                raise ValueError(f"Unidade Inválida. Use {['uf', 'regiao']}")
 
             col_agrupamento = self.MAPA_AGRUPAMENTO.get(unidade_agrupamento)
 
             # Padronização da entrada para lista, facilitando o binding do SQL
             if isinstance(indicador, str):
                 indicadores = [indicador]
-            else:
+            else:   
                 indicadores = indicador
 
-            if unidade_agrupamento == 'municipio':
-                colunas_select = f"mun.{col_agrupamento} AS unidade, mun.uf, mun.cod_ibge"
-            else:
-                colunas_select = f"mun.{col_agrupamento} AS unidade"
+            colunas_select = f"mun.{col_agrupamento} AS unidade"
                 
             query = f"""
                 SELECT 
