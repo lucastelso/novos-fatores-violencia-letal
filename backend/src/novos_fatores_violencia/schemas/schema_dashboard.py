@@ -33,8 +33,8 @@ class AgregarIndicador(BaseModel):
 class CompararIndicadores(BaseModel):
     """Resposta padrão para a comparação de dois indicadores pela api"""
     unidade: str
-    valor_indicador1: float = Field(..., description="Valor computado para o indicador 1")
-    valor_indicador2: float = Field(..., description="Valor computado para o indicador 2")
+    valor_indicador_1: float = Field(..., description="Valor computado para o indicador 1")
+    valor_indicador_2: float = Field(..., description="Valor computado para o indicador 2")
 
 from typing import Optional
 

@@ -47,6 +47,10 @@ class IndicadoresBase(FetchFromDB):
             pop_minima: int = 100_000,
             ano: int = 2010
         ) -> DataFrame:
+        """
+        Coleta todos os indicadores de todos os municipios dado uma população mínima
+        e ano de referência do indicador
+        """
 
         if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
             raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
@@ -224,11 +228,6 @@ class IndicadoresBase(FetchFromDB):
 
     @staticmethod
     def _processar_estatisticas(df: pl.DataFrame, unidade_agrupamento: str) -> pl.DataFrame:
-        """
-        Motor de agregação puramente Polars (Multithreaded / SIMD).
-        Executado fora da main thread assíncrona.
-        """
-        # Define as colunas chaves do agrupamento dinamicamente
         chaves_agrupamento = ["unidade", "nome_indicador"]
         if unidade_agrupamento == 'municipio':
             chaves_agrupamento.extend(["uf", "cod_ibge"])
@@ -236,18 +235,17 @@ class IndicadoresBase(FetchFromDB):
         return (
             df.group_by(chaves_agrupamento)
             .agg([
-                pl.col("valor_indicador").mean().round(2).alias("media"),
-                pl.col("valor_indicador").median().alias("mediana"),
+                pl.col("valor_indicador").min().alias("minimo"), 
                 pl.col("valor_indicador").quantile(0.25).alias("q1"),
-                pl.col("valor_indicador").quantile(0.50).alias("q2"),
+                pl.col("valor_indicador").median().alias("mediana"), # q2
                 pl.col("valor_indicador").quantile(0.75).alias("q3"),
-                pl.col("valor_indicador").max().alias("q4"),
+                pl.col("valor_indicador").max().alias("maximo"), # q4
+                pl.col("valor_indicador").mean().round(2).alias("media"),
                 pl.col("valor_indicador").var().round(4).alias("variancia"),
                 pl.col("valor_indicador").std().round(4).alias("desvio_padrao")
             ])
             .sort(chaves_agrupamento)
         )
-        
 
 
 
