@@ -1,4 +1,4 @@
-from typing import Generic, TypeVar, List
+from typing import Generic, TypeVar, List, Optional
 from pydantic import BaseModel, Field
 
 # Variável de tipo genérico para a a estrutura da resposta da API
@@ -36,17 +36,22 @@ class CompararIndicadores(BaseModel):
     valor_indicador_1: float = Field(..., description="Valor computado para o indicador 1")
     valor_indicador_2: float = Field(..., description="Valor computado para o indicador 2")
 
-from typing import Optional
-
 class EstatisticasIndicador(BaseModel):
-    """Resposta padrão para estatisticas dos indicadores"""
+    """
+    Resposta padrão para estatísticas descritivas dos indicadores.
+    Estrutura otimizada para renderização nativa de Boxplots no Frontend.
+    """
     unidade: str
     nome_indicador: str
-    media: Optional[float] = None
-    mediana: Optional[float] = None
+    
+    # Os 5 Números de Resumo de Tukey (Boxplot)
+    minimo: Optional[float] = None
     q1: Optional[float] = None
-    q2: Optional[float] = None
+    mediana: Optional[float] = None
     q3: Optional[float] = None
-    q4: Optional[float] = None
+    maximo: Optional[float] = None
+    
+    # Momentos Estatísticos Adicionais
+    media: Optional[float] = None
     variancia: Optional[float] = None
     desvio_padrao: Optional[float] = None

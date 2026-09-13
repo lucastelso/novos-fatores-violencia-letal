@@ -117,18 +117,16 @@ class IndicadoresBase(FetchFromDB):
             indicador_2: str,
             unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio',
             ano: int = 2010,
+            pop_minima: int = 100_000,
+            normalizacao: Literal['nenhuma', 'log', 'zscore'] = 'nenhuma' # NOVO PARÂMETRO
         ) -> DataFrame:
 
             if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
                 raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
 
             col_agrupamento = self.MAPA_AGRUPAMENTO.get(unidade_agrupamento)
-
-            if indicador_1 not in dict_nome_indicador_variavel or indicador_2 not in dict_nome_indicador_variavel:
-                raise ValueError(f"Indicadores inválidos. Use {list(dict_nome_indicador_variavel)}")
-
-            indicador_1_cod = dict_nome_indicador_variavel.get(indicador_1)
-            indicador_2_cod = dict_nome_indicador_variavel.get(indicador_2)
+            indicador_1_cod = dict_nome_indicador_variavel.get(indicador_1, indicador_1)
+            indicador_2_cod = dict_nome_indicador_variavel.get(indicador_2, indicador_2)
 
             if unidade_agrupamento == 'municipio':
                 colunas_select = f"(mun.nome_municipio || ' - ' || mun.uf) AS unidade"
@@ -137,7 +135,17 @@ class IndicadoresBase(FetchFromDB):
                 colunas_select = f"mun.{col_agrupamento} AS unidade"
                 func_agg = "AVG"
 
+            # CTE injetada para garantir a robustez do Scatterplot
             query = f"""
+                WITH pop_filtrada AS (
+                    SELECT fato.id_dim_municipio
+                    FROM fato_indicadores_brutos AS fato
+                    JOIN dim_indicadores AS ind 
+                        ON ind.id_dim_indicador = fato.id_dim_indicador
+                    WHERE ind.cod_indicador = 'pop_total_residente'
+                    AND fato.ano_referencia = :ano
+                    AND fato.valor_indicador >= :pop_minima
+                )
                 SELECT 
                     {colunas_select},
                     ROUND({func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod), 2)::DOUBLE PRECISION AS valor_indicador_1,
@@ -149,6 +157,7 @@ class IndicadoresBase(FetchFromDB):
                     ON fato.id_dim_indicador = ind.id_dim_indicador
                 WHERE ind.cod_indicador IN (:indicador_1_cod, :indicador_2_cod)
                     AND fato.ano_referencia = :ano
+                    AND fato.id_dim_municipio IN (SELECT id_dim_municipio FROM pop_filtrada)
                 GROUP BY 
                     1
                 HAVING {func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod) IS NOT NULL
@@ -157,14 +166,29 @@ class IndicadoresBase(FetchFromDB):
                     1;      
             """
 
-            return await self.fetch_as_polars(
+            df = await self.fetch_as_polars(
                 query_sql=query, 
-                params={
-                    'indicador_1_cod': indicador_1_cod,
-                    'indicador_2_cod': indicador_2_cod,
-                    'ano': ano
-                }
+                params={'indicador_1_cod': indicador_1_cod, 'indicador_2_cod': indicador_2_cod, 'ano': ano, 'pop_minima': pop_minima}
             )
+
+            if df.is_empty() or normalizacao == 'nenhuma':
+                return df
+
+            # NORMALIZAÇÃO POLARS (Fora da Thread assíncrona pq é muito rápido)
+            colunas_alvo = ["valor_indicador_1", "valor_indicador_2"]
+            
+            if normalizacao == 'log':
+                # Log Natural (ln). Soma-se 1 para evitar log(0)
+                df = df.with_columns([
+                    pl.col(c).add(1).log().alias(c) for c in colunas_alvo
+                ])
+            elif normalizacao == 'zscore':
+                # Padronização Z (Média 0, Desvio Padrão 1)
+                df = df.with_columns([
+                    ((pl.col(c) - pl.col(c).mean()) / pl.col(c).std()).alias(c) for c in colunas_alvo
+                ])
+
+            return df
 
     async def estatisticas_indicador(
                 self,
