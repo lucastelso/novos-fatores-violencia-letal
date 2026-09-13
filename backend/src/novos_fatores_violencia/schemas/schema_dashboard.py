@@ -30,9 +30,14 @@ class AgregarIndicador(BaseModel):
     nome_indicador: str
     valor_agregado: float
 
+class CompararIndicadores(BaseModel):
+    """Resposta padrão para a comparação de dois indicadores pela api"""
+    unidade: str
+    indicador1: float
+    indicador2: float
 
-# O seu dado estatístico específico
 class EstatisticaIndicador(BaseModel):
+    """Resposta padrõa para estatisticas dos indicadores"""
     unidade: str
     nome_indicador: str
     media: float
@@ -43,8 +48,3 @@ class EstatisticaIndicador(BaseModel):
     q4: float
     variancia: float
     desvio_padrao: float
-
-# Como utilizar no retorno da sua função (ex: no FastAPI):
-# @app.get("/estatisticas", response_model=APIResponse[EstatisticaIndicador])
-# def get_estatisticas():
-#     ...
