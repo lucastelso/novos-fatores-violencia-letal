@@ -33,7 +33,7 @@ async def get_lista_indicadores(
             detail=f"Erro ao listar indicadores: {str(e)}"
         )
     
-@router.get("/agregar_indicador", summary="Coleta todos os indicadores segundo uma unidade de agrupamento")
+@router.get("/agregar-indicador", summary="Coleta todos os indicadores segundo uma unidade de agrupamento")
 async def get_agregar_indicador(
     unidade_agrupamento: str = Query("municipio", description="Unidade de agrupamento (ex: UF, Região, etc.)"),
     pop_minima: int = Query(100_000, description="População mínima para inclusão no resultado"),
@@ -59,7 +59,9 @@ async def get_agregar_indicador(
             detail=f"Erro ao agregar indicador: {str(e)}"
         )
 
-@router.get("/comparar_indicadores", summary="Compara dois indicadores segundo uma unidade de agrupamento")
+@router.get(
+        "/comparar-indicadores", 
+        summary="Compara dois indicadores segundo uma unidade de agrupamento")
 async def get_comparar_indicadores(
     indicador1: str = Query(..., description="Código do primeiro indicador"),
     indicador2: str = Query(..., description="Código do segundo indicador"),
