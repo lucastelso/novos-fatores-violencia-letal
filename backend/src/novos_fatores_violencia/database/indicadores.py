@@ -38,7 +38,7 @@ class DimensaoMunicipios(Base):
     __tablename__ = "dim_municipios"
 
     id_dim_municipio: Mapped[int] = mapped_column(Integer, primary_key=True)
-    cod_ibge: Mapped[str] = mapped_column(String(7), nullable=False, unique=True)
+    cod_ibge: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
     nome_municipio: Mapped[str] = mapped_column(String(255), nullable=False)
     uf: Mapped[str] = mapped_column(String(2), nullable=False)
     regiao: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -89,20 +89,18 @@ class ConsolidadoModelagem(Base):
     id_dim_municipio: Mapped[int] = mapped_column(Integer, ForeignKey("dim_municipios.id_dim_municipio"), nullable=False)
     ano_referencia: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     
-    # Variável Dependente (Y)
-    taxa_violencia: Mapped[float] = mapped_column(Float(asdecimal=False), nullable=True)
+    taxa_violencia: Mapped[float] = mapped_column(Double(asdecimal=False), nullable=True)
     
-    # Variáveis Independentes (Fatores PCA - X)
-    fator_populacao: Mapped[float] = mapped_column(Float(asdecimal=False), nullable=True)
-    fator_educacao: Mapped[float] = mapped_column(Float(asdecimal=False), nullable=True)
-    fator_infraestrutura: Mapped[float] = mapped_column(Float(asdecimal=False), nullable=True)
-    fator_pobreza_desigualdade: Mapped[float] = mapped_column(Float(asdecimal=False), nullable=True)
-    fator_emprego: Mapped[float] = mapped_column(Float(asdecimal=False), nullable=True)
+    fator_populacao: Mapped[float] = mapped_column(Double(asdecimal=False), nullable=True)
+    fator_educacao: Mapped[float] = mapped_column(Double(asdecimal=False), nullable=True)
+    fator_infraestrutura: Mapped[float] = mapped_column(Double(asdecimal=False), nullable=True)
+    fator_pobreza_desigualdade: Mapped[float] = mapped_column(Double(asdecimal=False), nullable=True)
+    fator_emprego: Mapped[float] = mapped_column(Double(asdecimal=False), nullable=True)
 
-    # Relacionamento ORM (útil para consultas aninhadas via FastAPI)
+    # Relacionamento ORM
     municipio: Mapped["DimensaoMunicipios"] = relationship(lazy="selectin")
 
     __table_args__ = (
-        Index('ix_consolidado_ano_uf', 'ano_referencia', 'taxa_violencia'),
+        Index('ix_consolidado_ano_taxa', 'ano_referencia', 'taxa_violencia'),
         UniqueConstraint('ano_referencia', 'id_dim_municipio', name='uq_consolidado_ano_mun')
     )
