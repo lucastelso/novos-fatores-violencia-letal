@@ -136,8 +136,8 @@ class IndicadoresBase(FetchFromDB):
             query = f"""
                 SELECT 
                     {colunas_select},
-                    ROUND({func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod), 2)::DOUBLE PRECISION AS "{indicador_1}",
-                    ROUND({func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_2_cod), 2)::DOUBLE PRECISION AS "{indicador_2}"
+                    ROUND({func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod), 2)::DOUBLE PRECISION AS valor_indicador_1,
+                    ROUND({func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_2_cod), 2)::DOUBLE PRECISION AS valor_indicador_2
                 FROM fato_indicadores_brutos AS fato
                 JOIN dim_municipios AS mun
                     ON fato.id_dim_municipio = mun.id_dim_municipio

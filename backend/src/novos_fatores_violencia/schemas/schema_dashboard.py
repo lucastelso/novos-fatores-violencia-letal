@@ -33,18 +33,20 @@ class AgregarIndicador(BaseModel):
 class CompararIndicadores(BaseModel):
     """Resposta padrão para a comparação de dois indicadores pela api"""
     unidade: str
-    indicador1: float
-    indicador2: float
+    valor_indicador1: float = Field(..., description="Valor computado para o indicador 1")
+    valor_indicador2: float = Field(..., description="Valor computado para o indicador 2")
+
+from typing import Optional
 
 class EstatisticasIndicador(BaseModel):
-    """Resposta padrõa para estatisticas dos indicadores"""
+    """Resposta padrão para estatisticas dos indicadores"""
     unidade: str
     nome_indicador: str
-    media: float
-    mediana: float
-    q1: float
-    q2: float
-    q3: float
-    q4: float
-    variancia: float
-    desvio_padrao: float
+    media: Optional[float] = None
+    mediana: Optional[float] = None
+    q1: Optional[float] = None
+    q2: Optional[float] = None
+    q3: Optional[float] = None
+    q4: Optional[float] = None
+    variancia: Optional[float] = None
+    desvio_padrao: Optional[float] = None

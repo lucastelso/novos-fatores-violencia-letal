@@ -102,7 +102,8 @@ async def get_comparar_indicadores(
 
 @router.get("/estatisticas-indicador", 
             summary="Estatisticas gerais dos indicadores segundo unidade de agrupamento",
-            response_model=APIResponse[EstatisticasIndicador])
+            response_model=APIResponse[EstatisticasIndicador]
+            )
 async def get_estatisticas_indicador(
     indicador: str = Query("taxa_violencia_letal", description="Código do indicador para estatísticas"),
     unidade_agrupamento: str = Query("uf", description="Unidade de agrupamento (ex: UF, Região, etc.)"),
