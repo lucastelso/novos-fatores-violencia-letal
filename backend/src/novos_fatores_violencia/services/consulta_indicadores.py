@@ -261,9 +261,9 @@ class IndicadoresBase(FetchFromDB):
             .agg([
                 pl.col("valor_indicador").min().alias("minimo"), 
                 pl.col("valor_indicador").quantile(0.25).alias("q1"),
-                pl.col("valor_indicador").median().alias("mediana"), # q2
+                pl.col("valor_indicador").median().alias("mediana"),
                 pl.col("valor_indicador").quantile(0.75).alias("q3"),
-                pl.col("valor_indicador").max().alias("maximo"), # q4
+                pl.col("valor_indicador").max().alias("maximo"),
                 pl.col("valor_indicador").mean().round(2).alias("media"),
                 pl.col("valor_indicador").var().round(4).alias("variancia"),
                 pl.col("valor_indicador").std().round(4).alias("desvio_padrao")
