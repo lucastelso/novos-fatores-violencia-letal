@@ -1,7 +1,7 @@
 from typing import Generic, TypeVar, List
 from pydantic import BaseModel, Field
 
-# Definimos uma variável de tipo genérico
+# Variável de tipo genérico para a a estrutura da resposta da API
 T = TypeVar('T')
 
 class APIResponse(BaseModel, Generic[T]):
