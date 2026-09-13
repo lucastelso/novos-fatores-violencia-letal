@@ -36,7 +36,7 @@ class CompararIndicadores(BaseModel):
     indicador1: float
     indicador2: float
 
-class EstatisticaIndicador(BaseModel):
+class EstatisticasIndicador(BaseModel):
     """Resposta padrõa para estatisticas dos indicadores"""
     unidade: str
     nome_indicador: str
