@@ -19,12 +19,43 @@ class ConsolidacaoModelagemService(FetchFromDB):
         super().__init__(session)
         self.process_pool = process_pool # incorpora o ProcessPoll da api na classe
 
-    async def extrair_matriz_desnormalizada(self, ano: int) -> pl.DataFrame:
+    async def extrair_matriz_desnormalizada(self, ano: int, pop_minima: int = 100_000, filtrar_populacao: bool = True) -> pl.DataFrame:
         """
         Extrai TODOS os indicadores do ano solicitado em uma única tacada 
         e pivota transformando indicadores em colunas.
+        
+        Args:
+            ano: O ano de referência censitária/IPEA.
+            pop_minima: O ponto de corte populacional.
+            filtrar_populacao: Se True, aplica a regra da pop_minima. Se False, traz o Brasil inteiro.
         """
-        query = """
+        
+        # Lógica Condicional: Define como a amostra inicial é desenhada
+        if filtrar_populacao:
+            # CTE restritiva: Só passa quem bate a meta de população no ano vigente
+            cte_amostra = """
+            WITH amostra_valida AS (
+                SELECT fato.id_dim_municipio
+                FROM fato_indicadores_brutos AS fato
+                JOIN dim_indicadores AS ind 
+                    ON ind.id_dim_indicador = fato.id_dim_indicador
+                WHERE ind.cod_indicador = 'pop_total_residente'
+                AND fato.ano_referencia = :ano
+                AND fato.valor_indicador >= :pop_minima
+            )
+            """
+        else:
+            cte_amostra = """
+            WITH amostra_valida AS (
+                SELECT DISTINCT id_dim_municipio
+                FROM fato_indicadores_brutos
+                WHERE ano_referencia = :ano
+            )
+            """
+
+        query = f"""
+            {cte_amostra}
+            
             SELECT 
                 fato.id_dim_municipio,
                 ind.cod_indicador,
@@ -33,19 +64,27 @@ class ConsolidacaoModelagemService(FetchFromDB):
             JOIN dim_indicadores AS ind
                 ON ind.id_dim_indicador = fato.id_dim_indicador
             WHERE fato.ano_referencia = :ano
+            AND fato.id_dim_municipio IN (SELECT id_dim_municipio FROM amostra_valida)
         """
 
-        df_long = await self.fetch_as_polars(query_sql=query, params={"ano": ano})
+        # Parâmetros injetados com segurança pelo driver do banco
+        params = {"ano": ano}
+        if filtrar_populacao:
+            params["pop_minima"] = pop_minima
+
+        # 1. IO Bound: Traz a base bruta da amostra selecionada
+        df_long = await self.fetch_as_polars(query_sql=query, params=params)
         
         if df_long.is_empty():
             return df_long
 
+        # 2. CPU Bound: Pivota para matriz
         def _pivot_sync(df: pl.DataFrame) -> pl.DataFrame:
             return df.pivot(
                 values="valor_indicador",
                 index="id_dim_municipio",
                 columns="cod_indicador",
-                aggregate_function="first" # Como a Fato é única por município/ano/indicador, "first" é seguro
+                aggregate_function="first"
             )
 
         df_obt = await asyncio.to_thread(_pivot_sync, df_long)
@@ -55,23 +94,22 @@ class ConsolidacaoModelagemService(FetchFromDB):
         self, 
         dicionario_temas: Dict[str, List[str]], 
         temas_inverter_sinal: List[str], 
-        ano: int
+        ano: int,
+        pop_minima: int = 100_000,
+        filtrar_populacao: bool = True
     ) -> pl.DataFrame:
-        """
-        Gera os escores finais do PCA (Desigualdade, Educação, etc.) orquestrando
-        a extração assíncrona e o processamento síncrono no ProcessPoolExecutor.
-        """
         
-        df_matriz_base = await self.extrair_matriz_desnormalizada(ano)
+        df_matriz_base = await self.extrair_matriz_desnormalizada(ano, pop_minima, filtrar_populacao)
         
         if df_matriz_base.is_empty():
-            raise ValueError(f"Nenhum dado encontrado para o ano {ano}.")
+            tipo_amostra = f"cidades acima de {pop_minima} habitantes" if filtrar_populacao else "todos os municípios"
+            raise ValueError(f"Nenhum dado encontrado para {tipo_amostra} no ano {ano}.")
 
         loop = asyncio.get_running_loop()
         
         df_fatores = await loop.run_in_executor(
             self.process_pool, 
-            self._executar_pca_sincrono,  # Função encapsulada abaixo
+            self._executar_pca_sincrono,
             df_matriz_base,
             dicionario_temas,
             temas_inverter_sinal
