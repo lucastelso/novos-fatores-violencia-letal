@@ -6,7 +6,7 @@ from pathlib import Path
 
 from novos_fatores_violencia.core.logger import logger
 from novos_fatores_violencia.core.database import engine, AsyncSessionLocal
-from novos_fatores_violencia.database.indicadores import (
+from novos_fatores_violencia.models.indicadores import (
     ConsolidadoModelagem, DimensaoMunicipios
 )
 
