@@ -39,7 +39,12 @@ class IndicadoresBase(FetchFromDB):
             FROM dim_indicadores;
             """
 
-        return await self.fetch_as_polars(query)
+        df = await self.fetch_as_polars(query)
+
+        return {
+            "status": "sucesso",
+            "dados": df.to_dicts()
+            }
 
     async def agregar_indicador(
             self, 
@@ -102,7 +107,7 @@ class IndicadoresBase(FetchFromDB):
             {clausula_order_by};
         """
 
-        return await self.fetch_as_polars(
+        df = await self.fetch_as_polars(
             query_sql=query,
             params={
                 'unidade_agrupamento': unidade_agrupamento,
@@ -110,6 +115,11 @@ class IndicadoresBase(FetchFromDB):
                 'pop_minima': pop_minima,
             }
         )
+
+        return {
+            "status": "sucesso",
+            "dados": df.to_dicts()
+            }
     
     async def comparar_indicadores(
             self,
@@ -188,8 +198,10 @@ class IndicadoresBase(FetchFromDB):
                     ((pl.col(c) - pl.col(c).mean()) / pl.col(c).std()).alias(c) for c in colunas_alvo
                 ])
 
-            return df
-
+            return {
+                "status": "sucesso",
+                "dados": df.to_dicts()
+                }
     async def estatisticas_indicador(
                 self,
                 indicador: Union[str, List[str]] = "taxa_violencia_letal",
@@ -248,7 +260,10 @@ class IndicadoresBase(FetchFromDB):
                 unidade_agrupamento=unidade_agrupamento
             )
 
-            return df_estatisticas
+            return {
+            "status": "sucesso",
+            "dados": df_estatisticas.to_dicts()
+            }
 
     @staticmethod
     def _processar_estatisticas(df: pl.DataFrame, unidade_agrupamento: str) -> pl.DataFrame:
@@ -273,4 +288,61 @@ class IndicadoresBase(FetchFromDB):
 
 
 
+# ====================== FATORES ====================== #
+async def get_fatores(
+        self, 
+        ano_referencia: int, 
+        get_nome_municipio: bool = False, 
+        get_uf: bool = False, 
+        get_regiao: bool = False
+    ) -> pl.DataFrame:
+        """
+        Coleta os fatores calculados pela PCA para o ano de referência. 
+        Monta dinamicamente a query SQL injetando apenas as colunas espaciais necessárias,
+        poupando banda de rede e processamento.
+        """
 
+        colunas_select = [
+            "f.id_dim_municipio",
+            "f.ano_referencia",
+            "f.taxa_violencia",
+            "f.fator_populacao",
+            "f.fator_educacao",
+            "f.fator_infraestrutura",
+            "f.fator_pobreza_desigualdade",
+            "f.fator_emprego"
+        ]
+
+        join_clausula = ""
+
+        if any([get_nome_municipio, get_uf, get_regiao]):
+            join_clausula = "JOIN dim_municipios AS m ON f.id_dim_municipio = m.id_dim_municipio"
+            
+            if get_nome_municipio:
+                colunas_select.append("m.nome_municipio")
+                colunas_select.append("m.cod_ibge") 
+            if get_uf:
+                colunas_select.append("m.uf")
+            if get_regiao:
+                colunas_select.append("m.regiao")
+
+        # Converte a lista do Python em uma string formatada para o SQL
+        colunas_sql = ",\n            ".join(colunas_select)
+
+        query = f"""
+            SELECT 
+                {colunas_sql}
+            FROM consolidado_modelagem AS f
+            {join_clausula}
+            WHERE f.ano_referencia = :ano
+        """
+        
+        df_fatores = await self.fetch_as_polars(
+            query_sql=query,
+            params={"ano": ano_referencia}
+        )
+
+        return {
+            "status": "sucesso",
+            "dados": df_fatores.to_dicts()
+            }

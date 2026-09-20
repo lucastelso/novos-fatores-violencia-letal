@@ -1,4 +1,3 @@
-from typing import Any, Dict
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,13 +27,8 @@ async def get_lista_indicadores(
     """
     try:
         repo = IndicadoresBase(session)
-
-        df = await repo.listar_dim_indicadores()
-
-        return {
-            "status": "sucesso",
-            "dados": df.to_dicts()
-            } 
+        return await repo.listar_dim_indicadores()
+    
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -58,12 +52,9 @@ async def get_agregar_indicador(
     try:
         repo = IndicadoresBase(session)
 
-        df = await repo.agregar_indicador(unidade_agrupamento, pop_minima, ano)
+        return await repo.agregar_indicador(unidade_agrupamento, pop_minima, ano)
 
-        return {
-            "status": "sucesso",
-            "dados": df.to_dicts()
-            } 
+         
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -88,12 +79,8 @@ async def get_comparar_indicadores(
     try:
         repo = IndicadoresBase(session)
 
-        df = await repo.comparar_indicadores(indicador1, indicador2, unidade_agrupamento, ano)
+        return await repo.comparar_indicadores(indicador1, indicador2, unidade_agrupamento, ano)
 
-        return {
-            "status": "sucesso",
-            "dados": df.to_dicts()
-            } 
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -116,12 +103,8 @@ async def get_estatisticas_indicador(
     try:
         repo = IndicadoresBase(session)
 
-        df = await repo.estatisticas_indicador(indicador, unidade_agrupamento)
-
-        return {
-            "status": "sucesso",
-            "dados": df.to_dicts()
-            } 
+        return await repo.estatisticas_indicador(indicador, unidade_agrupamento)
+    
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
