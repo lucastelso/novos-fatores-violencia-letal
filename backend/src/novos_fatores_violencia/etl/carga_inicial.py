@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from novos_fatores_violencia.core.database import AsyncSessionLocal, engine
 from novos_fatores_violencia.core.logger import logger
-from novos_fatores_violencia.database.indicadores import (
+from novos_fatores_violencia.models.indicadores import (
     DimensaoMunicipios, DimensaoIndicadores, FatoIndicadoresBrutos, Base
 )
 
