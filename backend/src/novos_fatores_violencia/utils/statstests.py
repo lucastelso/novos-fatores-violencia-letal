@@ -1,5 +1,4 @@
 import numpy as np
-import pandas as pd
 from typing import Dict, Tuple
 import statsmodels.api as sm
 from statsmodels.stats.diagnostic import het_breuschpagan
@@ -29,17 +28,16 @@ def teste_breusch_pagan(residuos: np.ndarray, matriz_x_com_constante: np.ndarray
     lm_stat, lm_pvalue, f_stat, f_pvalue = het_breuschpagan(residuos, matriz_x_com_constante)
     return float(lm_stat), float(lm_pvalue)
 
-def teste_vif(matriz_x: pd.DataFrame) -> Dict[str, float]:
+def teste_vif(matriz_x: np.ndarray, feature_names: list[str]) -> Dict[str, float]:
     """
-    Testa a multicolinearidade (Variance Inflation Factor).
-    Exige um DataFrame do pandas para reter os nomes das colunas.
+    Testa a multicolinearidade (Variance Inflation Factor) operando 100% em NumPy.
     Valores > 10 indicam colinearidade severa.
     """
     vif_dict = {}
-    # A constante deve estar presente no cálculo do VIF, mas costumamos ignorar o seu valor de VIF no output
-    for i, col in enumerate(matriz_x.columns):
-        if col != 'const':
-            vif_valor = variance_inflation_factor(matriz_x.values, i)
+    
+    for i, col in enumerate(feature_names):
+        if col != 'Intercepto':
+            vif_valor = variance_inflation_factor(matriz_x, i)
             vif_dict[col] = float(vif_valor)
             
     return vif_dict
