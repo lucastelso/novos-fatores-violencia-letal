@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, APIRouter
 from novos_fatores_violencia.core.logger import logger
-from novos_fatores_violencia.api.dashboard import router as dashboard_router
+from novos_fatores_violencia.api.r_dashboard import router as dashboard_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,7 +36,6 @@ app = FastAPI(
 
 api_router = APIRouter(prefix='/api-dados')
 
-# 2. Registra o healthcheck diretamente no mestre
 @api_router.get('/health', tags=['Sistema'])
 async def get_health():
     return {
@@ -47,5 +46,3 @@ async def get_health():
 api_router.include_router(dashboard_router)
 
 app.include_router(api_router)
-
-# app.router dos modelos
