@@ -6,10 +6,10 @@ Esse projeto é um remake do meu trabalho de conclusão de curso da especializa�
 
 ## Por que esse projeto é muito superior?
 
-O antigo projeto era excelente como pesquisa acadêmica, mas deficitário como sistema, isto é, ele respondia as perguntas e objetivos propostos, mas sem otimizações dinamicidades. Abaixo, estão as principais melhorias desta versão
+O antigo projeto era excelente como pesquisa acadêmica, mas deficitário como sistema, isto é, ele respondia as perguntas e objetivos propostos, mas sem otimizações dinamicidades. Abaixo, estão as principais melhorias desta versão:
 
 #### 1. Banco de Dados 
-o antigo projeto não possuia um banco de dados _stricto senso_, mas uma coleção de tabelas em extensão parquet que serviam de consultas dos dados em suas diversas formas (tratados, consolidados, brutos etc.). Isso foi elimitado para dar lugar a um banco de dados de verdade: o PostgreSQL, funcionando via container docker.
+O antigo projeto não possuia um banco de dados _stricto senso_, mas uma coleção de tabelas em extensão parquet que serviam de consultas dos dados em suas diversas formas (tratados, consolidados, brutos etc.). Isso foi elimitado para dar lugar a um banco de dados de verdade: o PostgreSQL, funcionando via container docker.
 
 #### 2. Data Wrangling
 
@@ -22,6 +22,8 @@ O projeto antigo fazia uso extensivo da api "from_formula" do statsmodels (que e
 A implementação de MixedLM no statsmodels é notoriamente lenta, frágil e frequentemente falha ao convergir em matrizes muito grandes ou com estruturas de covariância complexas. O Python simplesmente envelopa código C/Fortran, mas a ponte entre eles (o overhead do GIL e da API C do Python) cria gargalos massivos em otimização iterativa (como a maximização do REML). 
 
 Para isso utilizou-se o **MixedModels.jl** em Julia, que é superior, estável, ordens de grandeza mais rápido do que o pacote python.
+
+Além disso, a ponte entre Julia e Python é feita com quase 0 copia de memória, graças ao arrow, que passa o endereço do DataFrame Polars para a máquina virtual Julia. 
 
 #### 4. Testes Estatísticos 
 
