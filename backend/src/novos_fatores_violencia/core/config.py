@@ -6,8 +6,8 @@ class Settings(BaseSettings):
     POSTGRES_USER: str
     POSTGRES_PASSWORD: SecretStr
     POSTGRES_DB: str
-    DB_HOST: str = "postgres_db"
-    DB_PORT: int = 5432
+    DB_HOST: str
+    DB_PORT: int
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
