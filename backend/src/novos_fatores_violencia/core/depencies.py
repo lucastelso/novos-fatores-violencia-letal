@@ -4,16 +4,15 @@ from concurrent.futures import ProcessPoolExecutor
 from fastapi import Request, status, HTTPException
 from novos_fatores_violencia.core.logger import logger
 
-async def check_ml_capacity(request: Request) -> AsyncGenerator[ProcessPoolExecutor, None]:
+async def check_ml_capacity(request: Request) -> AsyncGenerator[None, None]:
     """
-    Controlador de tráfego (Dependency Injector) para endpoints de Machine Learning.
-    Implementa o padrão Fail-Fast na porta da API para evitar OOM e gargalos de IPC.
+    Controla o fluxo. Serve tanto para o ProcessPool (OLS) 
+    quanto para o ThreadPool (Julia). Não devolve nada, apenas libera a catraca.
     """
     semaphore = request.app.state.ml_semaphore
-    pool = request.app.state.process_pool
 
     try:
-        await asyncio.wait_for(semaphore.acquire(), timeout=2.0) # mais de dois segundo: 
+        await asyncio.wait_for(semaphore.acquire(), timeout=2.0) 
         logger.debug("Vaga de processamento físico (ML) adquirida no semáforo.")
         
     except asyncio.TimeoutError:
@@ -27,11 +26,16 @@ async def check_ml_capacity(request: Request) -> AsyncGenerator[ProcessPoolExecu
         )
     
     try:
-        # Injeta a referência isolada do Pool na rota HTTP
-        yield pool
+        
+        yield 
         
     finally:
-        # Cláusula finally garante que a vaga volte para o semáforo mesmo se 
-        # a função de Machine Learning falhar e levantar uma Exceção de domínio.
         semaphore.release()
         logger.debug("Vaga de processamento físico liberada e devolvida ao Pool.")
+
+
+def get_process_pool(request: Request) -> ProcessPoolExecutor:
+    """
+    Apenas coleta o ProcessPool do estado da aplicação e o entrega para a rota.
+    """
+    return request.app.state.process_pool
