@@ -286,63 +286,60 @@ class IndicadoresBase(FetchFromDB):
             .sort(chaves_agrupamento)
         )
 
+    async def get_fatores(
+            self, 
+            ano_referencia: int, 
+            get_nome_municipio: bool = False, 
+            get_uf: bool = False, 
+            get_regiao: bool = False
+        ) -> pl.DataFrame:
+            """
+            Coleta os fatores calculados pela PCA para o ano de referência. 
+            Monta dinamicamente a query SQL injetando apenas as colunas espaciais necessárias,
+            poupando banda de rede e processamento.
+            """
 
+            colunas_select = [
+                "f.id_dim_municipio",
+                "f.ano_referencia",
+                "f.taxa_violencia",
+                "f.fator_populacao",
+                "f.fator_educacao",
+                "f.fator_infraestrutura",
+                "f.fator_pobreza_desigualdade",
+                "f.fator_emprego"
+            ]
 
-# ====================== FATORES ====================== #
-async def get_fatores(
-        self, 
-        ano_referencia: int, 
-        get_nome_municipio: bool = False, 
-        get_uf: bool = False, 
-        get_regiao: bool = False
-    ) -> pl.DataFrame:
-        """
-        Coleta os fatores calculados pela PCA para o ano de referência. 
-        Monta dinamicamente a query SQL injetando apenas as colunas espaciais necessárias,
-        poupando banda de rede e processamento.
-        """
+            join_clausula = ""
 
-        colunas_select = [
-            "f.id_dim_municipio",
-            "f.ano_referencia",
-            "f.taxa_violencia",
-            "f.fator_populacao",
-            "f.fator_educacao",
-            "f.fator_infraestrutura",
-            "f.fator_pobreza_desigualdade",
-            "f.fator_emprego"
-        ]
+            if any([get_nome_municipio, get_uf, get_regiao]):
+                join_clausula = "JOIN dim_municipios AS m ON f.id_dim_municipio = m.id_dim_municipio"
+                
+                if get_nome_municipio:
+                    colunas_select.append("m.nome_municipio")
+                    colunas_select.append("m.cod_ibge") 
+                if get_uf:
+                    colunas_select.append("m.uf")
+                if get_regiao:
+                    colunas_select.append("m.regiao")
 
-        join_clausula = ""
+            # Converte a lista do Python em uma string formatada para o SQL
+            colunas_sql = ",\n            ".join(colunas_select)
 
-        if any([get_nome_municipio, get_uf, get_regiao]):
-            join_clausula = "JOIN dim_municipios AS m ON f.id_dim_municipio = m.id_dim_municipio"
+            query = f"""
+                SELECT 
+                    {colunas_sql}
+                FROM consolidado_modelagem AS f
+                {join_clausula}
+                WHERE f.ano_referencia = :ano
+            """
             
-            if get_nome_municipio:
-                colunas_select.append("m.nome_municipio")
-                colunas_select.append("m.cod_ibge") 
-            if get_uf:
-                colunas_select.append("m.uf")
-            if get_regiao:
-                colunas_select.append("m.regiao")
+            df_fatores = await self.fetch_as_polars(
+                query_sql=query,
+                params={"ano": ano_referencia}
+            )
 
-        # Converte a lista do Python em uma string formatada para o SQL
-        colunas_sql = ",\n            ".join(colunas_select)
-
-        query = f"""
-            SELECT 
-                {colunas_sql}
-            FROM consolidado_modelagem AS f
-            {join_clausula}
-            WHERE f.ano_referencia = :ano
-        """
-        
-        df_fatores = await self.fetch_as_polars(
-            query_sql=query,
-            params={"ano": ano_referencia}
-        )
-
-        return {
-            "status": "sucesso",
-            "dados": df_fatores.to_dicts()
-            }
+            return {
+                "status": "sucesso",
+                "dados": df_fatores.to_dicts()
+                }
