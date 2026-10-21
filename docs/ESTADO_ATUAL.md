@@ -1,0 +1,510 @@
+# Estado atual do projeto
+
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree.
+>
+> **Convenções.** Só está aqui o que foi verificado: leitura do código, execução somente leitura (imports, lint, tipos, replicação numérica em memória) ou inspeção de artefatos (imagens Docker, dump SQL, parquets, notebooks). Inferências aparecem como **(não verificado)**. Caminhos de código sem prefixo são relativos a `backend/src/novos_fatores_violencia/`.
+>
+> **Estudo de referência.** `docs/referencias/ESTUDO_2010.pdf` **não existe** no repositório, e o conteúdo dele não foi presumido. Os números de 2010 citados aqui vêm do código, dos notebooks e do `readme.md` do legado (`legado/`, ignorado pelo git). A seção 4.6 mostra que esses números não são coerentes entre si.
+
+---
+
+## 1. Resumo e ponto de parada
+
+**Em uma frase:** o backend não sobe. O dashboard descritivo existe, mas 3 das 4 rotas têm caminhos que respondem 500. O OLS ficou a meio caminho. PCA, multinível e Random Forest não estão ligados à API. Não há frontend, migrations nem testes.
+
+### Linha do tempo
+
+93 commits, branch única `main`, sem stash e sem tags, sincronizada com `origin/main`.
+
+| Período | Commits | O que entrou |
+|---|---|---|
+| 22–30/08 | `9116c2a`…`a9b734d` | Estrutura `src/`; core (config, database, logger, repository); ORM; Dockerfile; compose; ETL dos parquets de 2010; dump SQL; primeiras rotas do dashboard |
+| 01–14/09 | `ba689a1`…`91d53f5` | ProcessPool e semáforo no lifespan; estatísticas descritivas; comparação de indicadores; Dockerfile em dois estágios; PCA adaptada ao Polars; schemas Pydantic; certificados TLS |
+| 20–26/09 | `c83a9a3`…`634a27d` | Parquets dos fatores e `carga_consolidada`; serviços passam a devolver `dict` (`b7febab`); testes estatísticos reescritos (`e921447`); `LinearRegressionEngine` (`c5ec4a8`); esboço do multinível com juliacall (`6b2ed9b`); R² de Nakagawa (`4ee77ef`); README |
+| 04–12/10 | `4a64208`…`7d4b8f0` | Separação das dependências do pool (`c2254d8`); worker do OLS (`db7ea21`); `LinearModelService` (`a1ce791`); esboço de `POST /ml/regressao-linear` (`8567f92`); correção dos `__init__ .py` com espaço no nome e de `depencies.py` (`7d4b8f0`) |
+
+### Onde parou
+
+O trabalho parou **na ligação ponta a ponta do primeiro endpoint de ML (OLS)**.
+
+- **Último commit:** `7d4b8f0` (12/10). Ele também adiciona `services/resultado_ml.py`, que não é usado.
+- **Não commitado:**
+  - `api/r_ml_models.py` foi refatorado (payload com `Literal` e `extra="forbid"`), mas o import da linha 7 ficou incompleto e o arquivo usa `IndicadoresRepoDep`/`ProcessPoolDep`, que não existem em nenhum lugar.
+  - `api/r_dashboard.py` teve o import corrigido.
+  - `infra/nginx/nginx.conf` passa a expor `/docs` e `/openapi.json`.
+  - `CLAUDE.md` e `.claude/` não estão rastreados.
+- **O app não importa:**
+  - working tree: `SyntaxError` em `api/r_ml_models.py:7`;
+  - `HEAD`: `ModuleNotFoundError: novos_fatores_violencia.core.ml_capacity` (`api/r_dashboard.py:9`).
+  - Bisect com `git archive`: **`634a27d` (26/09) é o último commit em que `main.py` importa.** A quebra começa em `a925128` (04/10), quando `main.py` passa a importar `router` de um `r_ml_models.py` ainda vazio.
+- **O container `fatores_violencia_backend` está em loop de reinício** (`Restarting (1)`). A imagem foi construída em 12/10 às 15:06, e o log mostra `FastAPIError: Invalid args for response field! ... AsyncSession`, causado pelo `Depends()` sobre `IndicadoresBase` na versão antiga do endpoint. `postgres` (healthy) e `nginx` estão no ar há 3 dias.
+- **Próximo bloqueio depois dos imports:** `LinearModelService` chama `.is_empty()` no `dict` devolvido por `get_fatores` (`services/linear_models_service.py:28-30` × `services/consulta_indicadores.py:342-345`).
+
+---
+
+## 2. Arquitetura
+
+### 2.1 Diagrama (como está)
+
+```mermaid
+flowchart LR
+    cli["Navegador / cliente HTTP"] -->|"HTTPS :8444 · HTTP :8088 redireciona"| ngx["nginx 1.31.3 · TLS autoassinado"]
+    ngx -->|"/api-dados/* · 5 r/s, burst 10"| app
+    ngx -.->|"/docs e /openapi.json (só no working tree)"| app
+
+    subgraph be["backend · uvicorn, 1 processo"]
+        app["main.py · FastAPI, prefixo /api-dados<br/>lifespan: Semaphore(n) + ProcessPoolExecutor(n)"]
+        rd["api/r_dashboard.py · 4 GET /dashboard/*"]
+        rm["api/r_ml_models.py · POST /ml/regressao-linear<br/>SyntaxError na linha 7"]
+        ind["services/consulta_indicadores.py · IndicadoresBase"]
+        lms["services/linear_models_service.py"]
+        repo["core/repository.py · fetch_as_polars"]
+        pool[["ProcessPoolExecutor · start method fork"]]
+        wk["services/ml_workers.py"]
+        ols["machine_learning/regression_models.py<br/>+ utils/statstests.py"]
+        app --> rd
+        app --> rm
+        rd --> ind
+        rm --> lms
+        lms --> ind
+        ind --> repo
+        lms -->|"run_in_executor"| pool
+        pool --> wk --> ols
+    end
+
+    repo -->|"SQLAlchemy async + psycopg 3"| db[("PostgreSQL 17.10")]
+    pq[("dados_legado/*.parquet")] --> etl["etl/carga_inicial.py<br/>etl/carga_consolidada.py<br/>execução manual"]
+    etl -->|"create_all + INSERT"| db
+
+    subgraph nl["Não importados pela API"]
+        pca["services/modelagem_service.py → machine_learning/pca_extractor.py"]
+        mm["machine_learning/mixed_models_regression.py → juliacall"]
+        rf["machine_learning/random_forest.py (vazio)"]
+        dup["services/resultado_ml.py (duplicado)"]
+    end
+
+    fe["frontend/ · só .gitkeep"]
+
+    style nl stroke-dasharray: 5 5
+    style fe stroke-dasharray: 5 5
+```
+
+### 2.2 Camadas
+
+- **core** (`core/`):
+  - `config.py`: pydantic-settings; lê `.env` e `../.env`; monta a URL `postgresql+psycopg`.
+  - `database.py`: engine assíncrona, pool de 10 + 20 conexões, `statement_timeout` de 60 s, dependência `get_db`.
+  - `dependencies.py`: `check_ml_capacity` (semáforo com timeout de 2 s, que responde 503) e `get_process_pool`.
+  - `logger.py`: logger para stdout.
+- **Repositório** (`core/repository.py`): `FetchFromDB.fetch_as_polars` executa SQL parametrizado numa `AsyncSession`. O `Result` já vem bufferizado; a conversão para `pl.DataFrame` roda em `asyncio.to_thread`. Os serviços herdam dessa classe.
+- **Serviços** (`services/`):
+  - `IndicadoresBase`: consultas do dashboard e dos fatores; devolve `dict`.
+  - `LinearModelService`: busca no banco e delega o OLS ao ProcessPool.
+  - `ConsolidacaoModelagemService`: pivot e PCA no ProcessPool; não está ligado à API.
+  - Cliente do Ipeadata: não está ligado à API.
+- **Engines** (`machine_learning/`, `utils/statstests.py`): código síncrono e sem I/O. Hoje só `LinearRegressionEngine` é alcançável pela API, via `services/ml_workers.py`.
+- **API** (`main.py`, `api/`):
+  - Prefixo `/api-dados`, com o router `/dashboard` (4 GET) e o router `/ml` (1 POST).
+  - O lifespan cria `asyncio.Semaphore(n)` e `ProcessPoolExecutor(n)` com `n = max(1, cpu_count − 10)`.
+  - Modelo de concorrência: I/O assíncrono; conversões leves em thread; ML num processo separado, limitado pelo semáforo.
+- **ETL** (`etl/`): scripts manuais que fazem `create_all` e inserem os parquets de `dados_legado/`.
+- **Infra:** o compose sobe `postgres`, `backend` e `nginx`. O nginx tem TLS autoassinado, cabeçalhos de segurança e rate limit de 5 r/s em `/api-dados`.
+- **Frontend:** inexistente (`frontend/.gitkeep`).
+
+### 2.3 Stack e versões fixadas hoje
+
+| Componente | Versão em uso | Fixação |
+|---|---|---|
+| Python (venv local) | 3.12.13 em `backend/.venv` (uv 0.11.21; pacote instalado em modo editável) | `requires-python = ">=3.12, <3.13"` |
+| Python (imagem) | 3.12.15 (`python:3.12-slim-bookworm`, resolvida no build de 12/10) | tag, sem digest |
+| PostgreSQL | 17.10 (`postgres:17-bookworm`) | tag, sem digest |
+| nginx | 1.31.3 (`nginx:alpine`) | tag flutuante |
+| uv no build | `ghcr.io/astral-sh/uv:latest` | **não fixado** |
+| Julia | host: 1.12.6 (juliaup); imagem: **ausente** | pacotes Julia sem versão (`machine_learning/mixed_models_regression.py:23`) |
+| Dependências Python | `backend/requirements.txt` (gerado por `uv pip compile`): fastapi 0.141.1, starlette 1.6.0, uvicorn 0.52.4, pydantic 2.13.4, pydantic-settings 2.15.0, sqlalchemy 2.0.52, psycopg 3.3.4 (binary 3.3.4, pool 3.3.1), alembic 1.19.1, polars 1.43.2, pyarrow 25.0.1, numpy 2.5.2, scipy 1.18.1, scikit-learn 1.9.0, statsmodels 0.14.6, juliacall 0.9.35 (juliapkg 0.1.26), httpx 0.28.1 e **pandas 3.0.5 (transitiva via statsmodels)** | `==` sem hashes; o `.venv` bate 100% com o arquivo (verificado). `pyproject.toml` só usa `>=` e não existe `uv.lock` |
+| Dev | pytest ≥8.1.1, pytest-asyncio ≥0.23.6, ruff ≥0.3.5, mypy ≥1.9.0 | **nenhuma instalada no `.venv` nem fixada**. O hook do Claude Code usa o ruff do sistema (0.16.8) |
+| Legado (referência) | Python 3.11.16, numpy 1.26.4, pandas 2.2.3, scikit-learn 1.5.2 (pickle do RF gravado com 1.5.1), scipy 1.13.1, statsmodels 0.14.6, statstests 1.0.9 | venv local `legado/fatores_violencia_letal/` |
+
+---
+
+## 3. Modelo de dados
+
+### 3.1 Tabelas (ORM em `models/indicadores.py`)
+
+A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/indicadores.py:6-14`). Não há `CHECK`, e as FKs usam `NO ACTION`.
+
+| Tabela | Colunas | Chaves e restrições | Índices |
+|---|---|---|---|
+| `dim_municipios` | `id_dim_municipio`, `cod_ibge` (int), `nome_municipio`, `uf` (2), `regiao` (20) | PK; `UNIQUE(cod_ibge)` | `cod_ibge` (redundante com a UNIQUE), `id_dim_municipio` (redundante com a PK), `uf` |
+| `dim_indicadores` | `id_dim_indicador`, `id_ipea` (20), `cod_indicador` (50), `nome_indicador`, `explicacao_indicador`, `fonte_indicador` | PK; `UNIQUE(id_ipea)`; `UNIQUE(cod_indicador)`; `UNIQUE(id_ipea, cod_indicador)` (redundante) | `id_ipea` e `cod_indicador` (redundantes) |
+| `fato_indicadores_brutos` | `id_fato`, `id_dim_municipio` (FK), `id_dim_indicador` (FK), `ano_referencia` (smallint), `valor_indicador` (double, not null) | PK; `UNIQUE(ano_referencia, id_dim_municipio, id_dim_indicador)` | `(ano_referencia, id_dim_municipio)` (prefixo da UNIQUE, redundante) |
+| `dim_fatores_pca` | `id_dim_fator`, `cod_fator`, `nome_fator`, `construcao_fator`, `explicacao_fator` | PK; `UNIQUE(cod_fator)` | nenhum. A tabela não tem relação com outras e estava vazia no dump |
+| `consolidado_modelagem` | `id_consolidado`, `id_dim_municipio` (FK), `ano_referencia`, `taxa_violencia`, `fator_populacao`, `fator_educacao`, `fator_infraestrutura`, `fator_pobreza_desigualdade`, `fator_emprego` (todas anuláveis) | PK; `UNIQUE(ano_referencia, id_dim_municipio)` | `(ano_referencia, taxa_violencia)` |
+
+### 3.2 Estado do banco
+
+- O banco em execução **não foi inspecionado**, porque as regras do projeto bloqueiam `psql`. O `.claude/schemas/schemas_postgres.md` (DDL fornecido pelo autor, não rastreado) mostra `cod_ibge integer`, alinhado ao ORM.
+- O dump versionado (`infra/postgres/backup_fatores_violencia_20260827_184439.sql`, de 27/08, pg_dump 17.10) **diverge do ORM**: lá `cod_ibge` é `varchar(7)` e o índice se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`). A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
+- Contagens no dump: `dim_municipios` 5.596; `dim_indicadores` 41; `fato_indicadores_brutos` 227.851; `consolidado_modelagem` 0; `dim_fatores_pca` 0. O dump não contém roles nem senhas.
+
+### 3.3 Onde vive a Taxa de Violência
+
+Existem **duas medidas diferentes com o mesmo nome**:
+
+| Local | Origem | O que é (verificado) |
+|---|---|---|
+| `fato_indicadores_brutos`, com `cod_indicador = 'taxa_violencia'`, ano 2010 | `TAXA_VIOLENCIA` de `dados_legado/base_de_dados_completa.parquet` (`etl/carga_inicial.py:225`) | exatamente `HOMICIDIOS_DATASUS / POP_TOTAL_RESIDENTE × 10⁵` (correlação 1,0; diferença máxima 0) |
+| `consolidado_modelagem.taxa_violencia`, ano 2010 | `TAXA_VIOLENCIA` de `dados_legado/fatores_pca.parquet` (`etl/carga_consolidada.py:14`) | igual a `TAXA_2010` de `legado/dados_brutos/taxas_de_violencia_2008_2022.parquet` (notebook `projeto_especializacao.ipynb`, célula 12). **É a variável dependente do estudo** |
+
+- As duas diferem em 281 dos 282 municípios (|Δ| máximo de 2,73).
+- O metadado em `dim_indicadores` descreve `taxa_violencia` como "MVI … IPEA/FBSP" (`etl/carga_inicial.py:69`), mas o valor gravado na fato é a taxa de homicídios do DATASUS.
+- A fonte da base 2008–2022 não está documentada no repositório **(não verificado)**.
+
+### 3.4 Cobertura 2010 × 2022
+
+**2010**
+- A base tem 5.596 códigos IBGE de 7 dígitos, todos únicos. 31 deles não têm população em 2010 (5.596 − 31 = 5.565, o total de municípios do Censo 2010), e 3 terminam em `0000`. Esses 31 provavelmente são municípios criados depois de 2010 ou códigos de "ignorado" **(não verificado)**.
+- Há 283 municípios com 100 mil habitantes ou mais, mas a amostra do estudo tem 282. **Moji das Cruzes/SP (3530607)** ficou de fora porque todas as suas taxas de 2008 a 2022 são nulas na base de taxas, e o notebook aplica `dropna()` em todos os anos. A causa da nulidade não foi verificada; a hipótese é a grafia Moji/Mogi na junção com a fonte.
+
+**2022**
+- Não há nenhum dado de 2022 no banco.
+- Localmente, fora do git, `TAXA_2022` existe para 5.540 municípios, incluindo os 282 da amostra.
+- `dados_novos/` tem 7 `.xls` do Ipeadata: rede de esgoto, IFDM, analfabetismo (total, homens, mulheres) e população urbana e rural. Eles cobrem só parte das 18 variáveis da PCA e não foram lidos, porque nenhum leitor de Excel está instalado.
+- `dados_novos/base_de_dados_completa.parquet` é **idêntico** ao de 2010.
+- Segundo `dados_novos/metadados.md`, as tabelas SIDRA mudam entre censos: esgoto passa da 1394 para a 6805, e o analfabetismo de 2022 vem da tabela 9543.
+
+### 3.5 O que falta em relação ao necessário
+
+1. Uma única definição de Y por código de indicador, com fonte e ano explícitos.
+2. A série anual de taxas 2008–2022 no banco, para o Y de 2022 e para validação temporal.
+3. Os artefatos da PCA: média e escala do scaler, loadings, variância explicada, amostra de ajuste e versão. Sem eles não é possível projetar 2022 nos loadings de 2010 nem auditar a PCA.
+4. Um registro das execuções de modelo: parâmetros, semente, partição, λ da Box-Cox e métricas.
+5. A vigência dos códigos IBGE (5.565 municípios em 2010, 5.570 em 2022) e a marcação de quais entram na amostra.
+6. Migrations (Alembic) e `CHECK` de domínio (ano válido, taxa ≥ 0).
+7. Suporte a versões de PCA: `consolidado_modelagem` tem 5 colunas de fator fixas e não comporta mais de uma versão.
+8. Geometrias ou centroides municipais, para o mapa coroplético e para a matriz de vizinhança do I de Moran.
+
+---
+
+## 4. Pipeline estatístico
+
+### 4.1 Situação por etapa
+
+| Etapa | Arquivo | Estado | Na API? |
+|---|---|---|---|
+| Testes de diagnóstico | `utils/statstests.py` | implementado; **Shapiro-Francia com p-valor errado** | via OLS |
+| PCA temática | `machine_learning/pca_extractor.py` | implementado; reproduz o legado | não |
+| OLS (y sem transformação, log10, ln ou Box-Cox) | `machine_learning/regression_models.py` | implementado, sem IC e sem transformação inversa | a rota existe, mas está quebrada |
+| Multinível (RLMM-BC) | `machine_learning/mixed_models_regression.py` | esboço, **nunca executado** | não |
+| Random Forest | `machine_learning/random_forest.py` | **arquivo vazio** | não |
+| ICC, I de Moran | — | ausente | — |
+
+### 4.2 PCA temática
+
+Para cada tema, o código aplica `StandardScaler` e depois `PCA(n_components=1, random_state=42)`. Os temas Infraestrutura e Emprego têm o sinal invertido. O `fit` descarta as linhas com nulos dentro de cada tema, e o `transform` faz left join por `id_dim_municipio`. As 18 variáveis e os 5 temas são os mesmos do legado (`legado/componentes_principais.py:46-63`).
+
+Loadings e variância explicada na amostra de 282 (verificados):
+
+| Fator | Loadings | Var. explicada |
+|---|---|---|
+| População | POP_TOTAL_RESIDENTE 0,707 · POP_URBANA_RESIDENTE 0,707 | 99,99% |
+| Educação | ANALFABETISMO_15_ANOS −0,518 · ENS_FUND_25+ 0,620 · ENS_MEDIO_25+ 0,589 | 84,1% |
+| Infraestrutura (invertido) | COLETA_LIXO 0,406 · ENERGIA_ELETRICA 0,421 · AGUA-ESGOTAMENTO_INADEQUADOS −0,511 · POP_AGUA_ENCANADA 0,487 · REDE_ESGOTO 0,400 | 66,9% |
+| Pobreza e Desigualdade | PROP_POBRES 0,470 · PROP_VULNERAVEIS 0,465 · PROP_EXTREM_POBRES 0,444 · THEIL 0,299 · GINI 0,286 · RENDA_5_MAIS_POBRE −0,441 | 68,7% |
+| Emprego (invertido) | TAXA_DESOCUP_18_MAIS −0,707 · POP_ECON_ATIVA 0,707 | 50,2% |
+
+**Reprodutibilidade**
+- O código legado (scikit-learn 1.5.2) reproduz `fatores_pca.parquet` com diferença 0.
+- O código novo (Polars e scikit-learn 1.9.0) chega a correlação de +1,000000 e |Δ| ≤ 1,3×10⁻⁴, sem inversão de sinal entre as versões.
+- Nos 282 municípios, as 18 variáveis de `dados_legado/base_de_dados_completa.parquet` são idênticas às da base filtrada do legado. Os dados versionados bastam para refazer a PCA.
+
+**Construto** (os fatos são verificados; a interpretação cabe ao autor)
+- `POP_ECON_ATIVA` é uma contagem (de 38.823 a 5.998.740) e praticamente não se correlaciona com `TAXA_DESOCUP_18_MAIS` (r = −0,004). O fator Emprego mistura, com pesos iguais, o tamanho da força de trabalho e a desocupação.
+- O fator População mede tamanho, não densidade.
+- A maior |r| entre os 5 fatores é 0,784.
+
+**O que não existe:** `sklearn.Pipeline`, validação cruzada e persistência dos parâmetros ajustados. Os fatores armazenados no banco foram ajustados na amostra inteira (seção 4.7).
+
+### 4.3 OLS e Box-Cox
+
+**O que está implementado**
+- `LinearRegressionEngine.fit` recebe arrays numpy e ajusta `sm.OLS(...).fit(cov_type)`, com covariância nonrobust ou HC0–HC3.
+- As transformações de y disponíveis são: nenhuma, `log10(y+1)`, `ln(y+1)` e `boxcox(y+1)`.
+- Os diagnósticos são Jarque-Bera, Shapiro-Wilk ou Shapiro-Francia, Breusch-Pagan e VIF.
+- `extract_api_metrics` devolve coeficientes, erros-padrão, p-valores, R², R² ajustado, F, AIC/BIC, os pares (ajustado, resíduo) e os pontos do Q-Q plot.
+
+**O que falta ou está errado**
+- Não há intervalos de confiança nem tamanhos de efeito.
+- Não há **transformação inversa da Box-Cox**: o λ fica guardado em `lambda_bc`, mas ŷ e os resíduos permanecem na escala transformada.
+- O λ é estimado em todo o y (`machine_learning/regression_models.py:37`), e um λ igual a 0 vira `None` (`:130`).
+- **O Shapiro-Francia está errado** (`utils/statstests.py:58,66-68`). Há dois erros:
+  - o código usa os escores de Filliben (`stats.probplot`) em vez dos escores de Blom, `(i − 3/8)/(n + 1/4)`;
+  - σ é calculado com `ln ln n − ln n` em vez de `ln ln n + 2/ln n`.
+
+  A referência é o `statstests` 1.0.9 do legado, cuja docstring cita Royston (1993). Nos três casos abaixo, a conclusão a 5% se inverte:
+
+  | Resíduos de | p-valor do código novo | p-valor de referência (= notebook legado) |
+  |---|---|---|
+  | OLS, y bruto | 0,075 | 1,4 × 10⁻¹⁰ |
+  | OLS, log1p(y) | 0,207 | 1,97 × 10⁻⁴ |
+  | OLS, Box-Cox(y+1) | 0,344 | 0,044 |
+
+**Fluxo na API:** `POST /api-dados/ml/regressao-linear` → `LinearModelService` → `get_fatores` (devolve `dict`, e o fluxo quebra aqui) → `ProcessPoolExecutor` → `ml_workers.worker_ols_treinamento`.
+
+### 4.4 Multinível (RLMM-BC)
+
+**Especificação do legado** (`legado/modelos_parametricos.py:47-68`)
+- Box-Cox(y+1), com λ = 0,2138 estimado na amostra inteira.
+- `MixedLM` com REML, `groups = UF` e `re_formula = '1 + FATOR_EMPREGO'` (intercepto e inclinação aleatórios).
+
+**Código novo.** O fluxo é Polars → Arrow → `DataFrame(Arrow.Table(...))` em Julia, seguido de `fit(MixedModel, @formula($formula_str), df_julia)`, do R² de Nakagawa e das métricas. Problemas encontrados:
+- O módulo inicializa o Julia e roda `Pkg.add` sem versões **no import** (`:21-26`).
+- Usa estado global em `Main` (`:68,100,104`).
+- Na linha 104, o macro `@formula` atua sobre a expressão em tempo de parse, então uma `String` interpolada não vira fórmula. Provável erro **(não verificado: não há Julia nem MixedModels no ambiente do projeto, nem `julia_env` no `.venv`)**.
+- O R² de Nakagawa (`:128`) só está correto para intercepto aleatório.
+- Não está na imagem Docker, que não tem Julia nem sysimage.
+
+**statsmodels na stack nova.** Usando arrays numpy, sem pandas no código do projeto, o statsmodels reproduz o legado exatamente:
+- efeitos fixos: 5,293; −0,098; 0,173; −0,157; −0,928; 0,583;
+- `cov_re`: 0,553; −0,012; 0,040;
+- escala: 0,9707.
+
+A mediana foi de **56 ms por ajuste** nesta máquina.
+
+**Grupos:** são 27 UFs. AC, DF e RR têm 1 município cada; PI e RO têm 2. Com tão poucos municípios por grupo, a variância da inclinação por UF fica mal identificada.
+
+### 4.5 Random Forest
+
+**Código novo:** ausente.
+
+**Legado**
+- `RandomizedSearchCV` com 500 iterações e `RepeatedKFold` 5×3 sobre o dataset inteiro, sem CV aninhada (`legado/models.py:39-55`).
+- Modelo salvo em `legado/modelos_salvos/modelo_rf_683.pkl`: 313 árvores, `max_features=1`, `min_samples_leaf=2`, `ccp_alpha≈0,31`. Foi treinado em 265 municípios e testado em 17 (6%).
+
+**R² desse modelo, verificados**
+
+| Avaliação | R² |
+|---|---|
+| teste (17 municípios) | 0,430 |
+| CV armazenado | 0,249 |
+| treino | 0,723 |
+| 282 municípios, 2010 | 0,706 |
+| **`TAXA_2011` com as features de 2010** | **0,683** |
+| `TAXA_2012` / `2016` / `2019` / `2022` | 0,645 / 0,603 / 0,287 / −0,009 |
+
+### 4.6 Linha de base do legado (verificada nesta sessão)
+
+Reproduzida em memória, com o venv legado e com o venv novo, a partir de `legado/dados_brutos/` e de `dados_legado/`. Em resumo:
+- o OLS bruto bate com o readme;
+- os números divulgados para Box-Cox e para o multinível não batem com o código;
+- o 0,617 e o 0,683 vêm de métricas diferentes.
+
+**Regressão linear (RLM)**
+- Divulgado: 31,608; 1,170; 0,664; −2,046; −10,84; 6,042.
+- Reproduzido: idêntico, com R² = 0,212 (`statsmodels` 0.14.6).
+- Bate com o `legado/readme.md`.
+
+**Box-Cox e log (RLM-BC e Log-RLM)**
+- Reproduzido: R² de 0,2288 (λ = 0,2138) e de 0,2185. Coeficientes do RLM-BC: 4,784; 0,112; 0,084; −0,132; −0,704; 0,414.
+- **Não bate** com o readme (intercepto de 25,978 etc.).
+
+**Multinível (RLMM-BC)**
+- Divulgado no readme: 33,473; −0,094; 0,185; −0,148; −0,645; 0,732.
+- Reproduzido com `MixedLM` REML: 5,293; −0,098; 0,173; −0,157; −0,928; 0,583.
+- O resultado reproduzido bate com o notebook (`modelos_parametricos.ipynb`, célula 17), **não com o readme**. Os valores "0,078" e "0,073" do readme são os **erros-padrão** da covariância e da variância no notebook.
+
+**"R² ≈ 0,617" do RLMM-BC**
+- Reproduzido: 0,6173.
+- É corr²(y, ŷ), com ŷ = previsões **condicionais** (com BLUPs) revertidas da Box-Cox, calculado **dentro da amostra**.
+- Para comparação, o R² de Nakagawa é 0,213 (marginal) e 0,517 (condicional), e 1 − SQR/SQT dá 0,593.
+
+**"R² ≈ 0,683" do RF**
+- Reproduzido: 0,683.
+- É o R² do `modelo_rf_683.pkl` contra a `TAXA_2011`, com 94% dos municípios presentes no treino. O R² de teste real é 0,430.
+
+**Conclusão:** os dois números de destaque (0,617 e 0,683) usam métricas, alvos e partições diferentes e **não são comparáveis**.
+
+### 4.7 Ajustes feitos sobre o dataset inteiro, antes de qualquer partição
+
+| Onde | O que é ajustado |
+|---|---|
+| `fatores_pca.parquet` → `consolidado_modelagem` (origem: `legado/componentes_principais.py:70`) | scaler + PCA nos 282 |
+| `services/modelagem_service.py:135` (não ligado) | `fit_transform` da PCA na matriz inteira do ano |
+| `machine_learning/regression_models.py:37` e `machine_learning/mixed_models_regression.py:45` | λ da Box-Cox em todo o y |
+| `machine_learning/regression_models.py:64` | OLS em todas as linhas, sem avaliação fora da amostra |
+| `legado/models.py:44-55` | busca de hiperparâmetros do RF em todo o dataset |
+| `legado/notebooks/projeto_especializacao.ipynb`, célula 53 | escolha do RF pelo melhor R² **de teste** (seleção feita no conjunto de teste) |
+
+O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). Para **inferência** sobre os coeficientes de 2010, ajustar na amostra completa é o procedimento correto da replicação. O problema é usar esses mesmos números como medida de desempenho preditivo.
+
+### 4.8 Ressalvas e questões em aberto
+
+**Ressalvas que devem acompanhar os resultados** (hoje não aparecem em nenhuma resposta da API):
+- associação não é causalidade;
+- a unidade de análise é o município, o que não autoriza inferência sobre indivíduos (falácia ecológica);
+- R² dentro da amostra não é desempenho preditivo.
+
+**Decisões do autor ainda em aberto:**
+- qual é a referência canônica de 2010: notebook/código, readme ou o PDF ausente;
+- a definição e a fonte de Y;
+- se Moji das Cruzes entra na amostra;
+- a PCA de 2022: projetar nos loadings de 2010 ou reajustar;
+- MixedModels.jl ou statsmodels;
+- a estrutura de grupos e a partição para comparar modelos;
+- os pesos espaciais para o I de Moran.
+
+---
+
+## 5. Mapa do código
+
+| Módulo | Função |
+|---|---|
+| `main.py` | Cria o app FastAPI e o lifespan (semáforo + ProcessPool) e monta os routers sob `/api-dados`. |
+| `core/config.py` | Lê as credenciais do Postgres com pydantic-settings e monta a URL `postgresql+psycopg`. |
+| `core/database.py` | Define a engine assíncrona, a `AsyncSessionLocal` e a dependência `get_db`. |
+| `core/dependencies.py` | Contém `check_ml_capacity` (semáforo, timeout de 2 s, responde 503) e `get_process_pool`. |
+| `core/logger.py` | Configura um logger colorido para stdout, com nível DEBUG fixo. |
+| `core/repository.py` | `FetchFromDB.fetch_as_polars` converte SQL parametrizado em `pl.DataFrame`, com a conversão em thread. |
+| `models/indicadores.py` | ORM das 5 tabelas, com naming convention. |
+| `schemas/schema_dashboard.py` | Modelos Pydantic de resposta do dashboard (`APIResponse[T]` genérico). |
+| `api/r_dashboard.py` | 4 rotas GET: lista, agregação, comparação e estatísticas de indicadores. |
+| `api/r_ml_models.py` | `POST /ml/regressao-linear` com payload validado; hoje tem erro de sintaxe. |
+| `services/consulta_indicadores.py` | `IndicadoresBase`: SQL do dashboard e dos fatores, devolvendo `dict`. |
+| `services/linear_models_service.py` | Busca os fatores e envia o OLS ao ProcessPool. |
+| `services/ml_workers.py` | Função de topo (serializável por pickle) que roda o OLS dentro do worker. |
+| `services/modelagem_service.py` | Pivot da tabela fato e PCA temática no ProcessPool; não está ligado à API. |
+| `services/resultado_ml.py` | Segunda `LinearModelService`, quebrada e sem uso (código morto). |
+| `services/api_ipea.py` | Cliente assíncrono do OData do Ipeadata; só o script `tests/api_test.py` o usa. |
+| `services/readme.md` | Notas sobre os indicadores do dashboard. |
+| `machine_learning/pca_extractor.py` | Transformador do scikit-learn que faz PCA por tema sobre Polars. |
+| `machine_learning/regression_models.py` | `LinearRegressionEngine`: OLS com transformações de y e diagnósticos. |
+| `machine_learning/mixed_models_regression.py` | `MixedModelEngine` via juliacall/MixedModels.jl (esboço, não ligado). |
+| `machine_learning/random_forest.py` | Vazio. |
+| `utils/statstests.py` | Jarque-Bera, Shapiro-Wilk, Shapiro-Francia (com erro), Breusch-Pagan e VIF. |
+| `utils/mapeamentos.py` | Dicionário que mapeia o nome legível para o código do indicador. |
+| `etl/carga_inicial.py` | Roda `create_all` e carrega municípios, indicadores e fatos a partir do parquet de 2010. |
+| `etl/carga_consolidada.py` | Carrega os fatores da PCA e a taxa de 2010 em `consolidado_modelagem`. |
+| `dados_legado/*.parquet` | Base de 2010 (5.596 municípios) e fatores dos 282, em duas cópias (float32 com `COD`; float64 sem `COD`). |
+| `backend/src/tests/api_test.py` | Script manual contra o Ipeadata; não é teste pytest e quebra ao rodar. |
+| `backend/src/tests/fetch_data_test.py` | Script manual que consulta o banco; não é teste pytest. |
+| `backend/Dockerfile` | Build em dois estágios (uv, venv em `/opt/venv`) com runtime non-root. |
+| `backend/pyproject.toml` | Metadados, dependências com `>=`, ruff (line-length 100) e mypy estrito. |
+| `backend/requirements.txt` | Lock gerado por `uv pip compile`, sem hashes e sem as dependências de dev. |
+| `docker-compose.yml` | Sobe nginx, postgres e backend; o serviço de frontend está comentado. |
+| `infra/nginx/nginx.conf` | TLS, cabeçalhos de segurança, rate limit e proxy de `/api-dados`. |
+| `infra/nginx/certs/` | Certificado autoassinado e **chave privada**, ambos versionados. |
+| `infra/postgres/backup_*.sql` | Dump de 27/08, defasado em relação ao ORM. |
+| `README.md`, `roadmap.md` | Visão e roadmap; o README descreve uma estrutura que não existe. |
+| `legado/` (ignorado) | Código, notebooks, dados e modelos do TCC (Python 3.11, pandas). |
+| `dados_novos/` (ignorado) | Arquivos XLS do Ipeadata para 2022 e uma cópia da base de 2010. |
+| `.claude/`, `CLAUDE.md` (não rastreados) | Regras, hooks e permissões do assistente. |
+
+---
+
+## 6. Dívida técnica e riscos
+
+### Alta
+
+| ID | Item | Evidência |
+|---|---|---|
+| A1 | Backend não inicia; container em loop de reinício | `api/r_ml_models.py:7` (`SyntaxError`) e `:8` (`IndicadoresRepoDep`/`ProcessPoolDep` inexistentes); em `HEAD`, `api/r_dashboard.py:9`; `docker ps` |
+| A2 | O OLS quebra mesmo com os imports corrigidos: `.is_empty()` é chamado sobre um `dict` | `services/linear_models_service.py:28-30`; `services/consulta_indicadores.py:342-345` |
+| A3 | Shapiro-Francia com p-valor errado, o que inverte conclusões | `utils/statstests.py:58,66-68` (tabela da seção 4.3) |
+| A4 | Chave privada TLS, não cifrada, versionada em 2 commits | `infra/nginx/certs/chave.key` (`50d59ef`, `91d53f5`); visibilidade do repositório no GitHub **não verificada** |
+| A5 | Duas "taxas de violência" sob o mesmo código, e o metadado não corresponde ao dado | `etl/carga_inicial.py:69,225`; `etl/carga_consolidada.py:14`; `models/indicadores.py:92` |
+| A6 | Números de 2010 incoerentes entre readme e notebook, e não comparáveis entre si (0,617 × 0,683) | `legado/readme.md`; `legado/treinamento_random_forest.py:71-106`; seção 4.6 |
+| A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `services/modelagem_service.py:135` |
+| A8 | A imagem do backend inclui o `.venv` local (camada `COPY . .` de 769 MB) e não tem Julia nem sysimage | o contexto `./backend` não tem `.dockerignore` próprio (`docker-compose.yml:37`); `backend/Dockerfile:26,53` |
+| A9 | O ProcessPool usa `fork` (padrão do Python 3.12 no Linux, verificado) num processo com threads; o Julia é inicializado no import | `main.py:22`; `machine_learning/mixed_models_regression.py:11-26` |
+
+### Média
+
+| ID | Item | Evidência |
+|---|---|---|
+| M1 | Dimensionamento do pool: 1 worker em máquinas com até 11 CPUs, nenhum teto em máquinas grandes, e a cota de CPU do container é ignorada. Semáforo e pool usam o mesmo `n`, o que só é coerente se cada requisição gerar uma única tarefa. A docstring fala em "ThreadPool (Julia)" | `main.py:15-16,21-22`; `core/dependencies.py:9-10,15` |
+| M2 | Rotas do dashboard que respondem 500: `comparar-indicadores` (o caminho padrão devolve `DataFrame`), `estatisticas-indicador` (o indicador padrão `taxa_violencia_letal` não existe) e `agregar-indicador` com `uf` ou `regiao` (o schema exige `uf` e `cod_ibge`) | `services/consulta_indicadores.py:184-185,253-254`; `api/r_dashboard.py:95`; `schemas/schema_dashboard.py:27-28` |
+| M3 | `str(e)` é exposto ao cliente, e a captura genérica transforma 4xx em 500 | `api/r_dashboard.py:32-36,58-62,84-88,108-112` |
+| M4 | Sem Alembic (o pacote está instalado, mas não há `alembic.ini` nem `versions/`); o schema é criado com `create_all`; já houve drift | `etl/carga_inicial.py:177-178`; `etl/carga_consolidada.py:83-84`; dump × `models/indicadores.py:41,104` |
+| M5 | ETL inicial incompatível com o ORM atual: a junção texto × inteiro dá `SchemaError` no Polars 1.43.2 (comportamento verificado; não executado contra o banco). Também não usa COPY, fixa o ano em 2010, e o `DO NOTHING` não corrige valores já gravados | `etl/carga_inicial.py:78,126-129,143-165,239`; `etl/carga_consolidada.py:34,61-63` |
+| M6 | A API conecta ao banco como superusuário do Postgres | `core/config.py:6-7`; `docker-compose.yml:21-22,40-41` |
+| M7 | Nenhum teste: os scripts em `tests/` não têm funções `test_*`, e `api_test.py` chama `main()` sem argumentos e depende da rede | `backend/src/tests/api_test.py:5,79`; `backend/src/tests/fetch_data_test.py` |
+| M8 | Dependências não reprodutíveis: sem `uv.lock`, sem hashes, dependências de dev ausentes, `uv:latest`, imagens por tag, pacotes Julia sem versão | `backend/pyproject.toml:14-38`; `backend/Dockerfile:16`; `docker-compose.yml:3,18`; `machine_learning/mixed_models_regression.py:23` |
+| M9 | Código morto ou duplicado | `services/resultado_ml.py:5,33` (segunda `LinearModelService`, com `await` em método síncrono); `services/modelagem_service.py`; `machine_learning/mixed_models_regression.py`; `machine_learning/random_forest.py` (vazio) |
+| M10 | `@formula` recebe uma `String`; o R² de Nakagawa só é correto para intercepto aleatório (no legado, também usa variâncias relativas à escala) | `machine_learning/mixed_models_regression.py:104,128`; `legado/models.py:406-407` |
+| M11 | Validade de construto dos fatores Emprego e População (decisão do autor) | seção 4.2 |
+| M12 | Insumos e referência fora do git (`legado/`, `dados_novos/`); o PDF do estudo não está no repositório | `.gitignore:5,10`; `docs/referencias/` inexistente |
+| M13 | Hardening de containers pendente para produção: o código pertence ao `appuser`; não há `HEALTHCHECK` nem `--proxy-headers`; o compose não define `read_only`, `cap_drop`, `no-new-privileges` nem limites de recursos | `backend/Dockerfile:50,53,59`; `docker-compose.yml` |
+| M14 | Qualidade dos códigos IBGE e definição da amostra: 31 códigos sem população em 2010; Moji das Cruzes fora | seção 3.4 |
+
+### Baixa
+
+| ID | Item | Evidência |
+|---|---|---|
+| B1 | `import pandas` sem uso (resíduo) | `machine_learning/regression_models.py:2` |
+| B2 | Prefixo `/api-dados` em vez do `/api` do roadmap; é coerente entre nginx e backend, e ainda não há frontend | `main.py:38`; `infra/nginx/nginx.conf:98` |
+| B3 | CSP com resíduo de outro projeto (`/api-financeira/`, que nem é uma expressão válida); `/docs` e `/openapi.json` sem rate limit | `infra/nginx/nginx.conf:35,64-82` |
+| B4 | Índices e `UNIQUE` redundantes; `Mapped[str]` em colunas anuláveis | `models/indicadores.py:27-28,31-33,47-48,66,77-78` |
+| B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`) | `services/consulta_indicadores.py:24,28,54,132,210,295` |
+| B6 | Quartis com interpolação `nearest` (padrão do Polars), diferente da interpolação linear do numpy e do pandas | `services/consulta_indicadores.py:278,280` |
+| B7 | Um λ igual a 0 vira `None` | `machine_learning/regression_models.py:130` |
+| B8 | O cliente do Ipeadata usa HTTP e cria um `AsyncClient` novo a cada chamada | `services/api_ipea.py:13,19,80` |
+| B9 | Dump SQL de 7,6 MB versionado e defasado (não contém senhas) | `infra/postgres/backup_fatores_violencia_20260827_184439.sql` |
+| B10 | O README descreve arquivos que não existem (`requirements.in`, `uv.lock`, `.github/workflows`, `db/`, `ml/`, `infra/postgres/init.sql`); os commits não seguem Conventional Commits | `README.md`; `git log` |
+| B11 | `pivot(columns=...)` está depreciado (o parâmetro foi renomeado para `on`) | `services/modelagem_service.py:86` |
+| B12 | Logger com nível DEBUG fixo e códigos ANSI | `core/logger.py:34,38` |
+| B13 | Resíduo de outro projeto ("indicadores financeiros") | `core/repository.py:19` |
+
+---
+
+## 7. Como rodar
+
+### 7.1 Verificado em 21/10/2026
+
+```bash
+# Na raiz. Valida o compose sem imprimir as variáveis do .env.
+docker compose config -q                          # OK (exit 0)
+
+# Estado dos serviços
+docker ps -a --filter name=fatores                # nginx e postgres "Up"; backend "Restarting (1)"
+docker logs --tail 50 fatores_violencia_backend   # FastAPIError (AsyncSession em Depends)
+
+cd backend
+
+# Importa o app com variáveis fictícias (não conecta no banco)
+POSTGRES_USER=x POSTGRES_PASSWORD=x POSTGRES_DB=x DB_HOST=localhost DB_PORT=5432 \
+  .venv/bin/python -c "import novos_fatores_violencia.main"
+# → SyntaxError em api/r_ml_models.py:7 (exit 1)
+
+# Lint. O projeto não fixa o ruff; aqui foi usado o do sistema (0.16.8).
+ruff check --no-cache src                         # → 113 erros (inclui 1 invalid-syntax)
+
+# Tipos. mypy 2.4.0 via uvx, usando o venv do projeto.
+uvx mypy --config-file pyproject.toml --python-executable .venv/bin/python \
+  --cache-dir /tmp/mypy-cache src/novos_fatores_violencia
+# → para no SyntaxError; sobre HEAD: 114 erros em 20 arquivos (45 import-untyped)
+
+# Testes. O pytest não está no .venv; --no-sync evita criar uv.lock.
+uv run --no-sync --with pytest --with pytest-asyncio \
+  pytest --collect-only -p no:cacheprovider src
+# → "no tests collected" (exit 5)
+```
+
+### 7.2 Não executado nesta sessão
+
+| Comando | Motivo |
+|---|---|
+| `docker compose up -d --build` | O working tree tem `SyntaxError`, então o backend continuaria em loop. O build também copia o `.venv` (A8) |
+| `cd backend && .venv/bin/python -m novos_fatores_violencia.etl.carga_inicial` | Escreve no banco. Provável `SchemaError` na junção (M5). Depende de `DB_HOST`/`DB_PORT` do `.env`, que não foi lido |
+| `cd backend && .venv/bin/python -m novos_fatores_violencia.etl.carga_consolidada` | Escreve no banco |
+| `uvicorn novos_fatores_violencia.main:app` | O app não importa |
+
+---
+
+## 8. Changelog
+
+<!-- Uma entrada por sessão, mais recente primeiro:
+### AAAA-MM-DD
+- O que mudou (com hashes dos commits)
+- O que foi verificado
+- Pendências abertas
+-->
