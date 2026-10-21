@@ -54,6 +54,8 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# "test_*" e não "test*": utils/statstests.py tem funções teste_* (não são testes)
+python_functions = ["test_*"]
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.hatch.build.targets.wheel]

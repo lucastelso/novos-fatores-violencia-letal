@@ -1,75 +1,72 @@
 import numpy as np
-from typing import Dict, Tuple
+import numpy.typing as npt
 import statsmodels.api as sm
+from scipy import stats
 from statsmodels.stats.diagnostic import het_breuschpagan
 from statsmodels.stats.outliers_influence import variance_inflation_factor
-from scipy import stats
 
-def teste_jarque_bera(residuos: np.ndarray) -> Tuple[float, float]:
+
+def teste_jarque_bera(residuos: npt.NDArray[np.float64]) -> tuple[float, float]:
     """
-    É mais adequado que o Shapiro-Wilk ou Shapiro-Francia 
+    É mais adequado que o Shapiro-Wilk ou Shapiro-Francia
     para N > 5000 (todos os municípios).
-    
+
     Retorna: (Estatística JB, p-valor)
     """
     jb_stat, p_valor, _, _ = sm.stats.stattools.jarque_bera(residuos)
     return float(jb_stat), float(p_valor)
 
-def teste_shapiro_wilk(residuos: np.ndarray) -> Tuple[float, float]:
+def teste_shapiro_wilk(residuos: npt.NDArray[np.float64]) -> tuple[float, float]:
     """Retorna: (Estatística W, p-valor)"""
     w_stat, p_valor = stats.shapiro(residuos)
     return float(w_stat), float(p_valor)
 
-def teste_breusch_pagan(residuos: np.ndarray, matriz_x_com_constante: np.ndarray) -> Tuple[float, float]:
+def teste_breusch_pagan(
+    residuos: npt.NDArray[np.float64], matriz_x_com_constante: npt.NDArray[np.float64]
+) -> tuple[float, float]:
     """
-    Testa heterocedasticidade. 
+    Testa heterocedasticidade.
     Retorna a estatística LM (Lagrange Multiplier) e seu p-valor.
     """
-    lm_stat, lm_pvalue, f_stat, f_pvalue = het_breuschpagan(residuos, matriz_x_com_constante)
+    lm_stat, lm_pvalue, _, _ = het_breuschpagan(residuos, matriz_x_com_constante)
     return float(lm_stat), float(lm_pvalue)
 
-def teste_vif(matriz_x: np.ndarray, feature_names: list[str]) -> Dict[str, float]:
+def teste_vif(matriz_x: npt.NDArray[np.float64], feature_names: list[str]) -> dict[str, float]:
     """
     Testa a multicolinearidade (Variance Inflation Factor) operando 100% em NumPy.
     Valores > 10 indicam colinearidade severa.
     """
     vif_dict = {}
-    
+
     for i, col in enumerate(feature_names):
         if col != 'Intercepto':
             vif_valor = variance_inflation_factor(matriz_x, i)
             vif_dict[col] = float(vif_valor)
-            
+
     return vif_dict
 
-def teste_shapiro_francia(residuos: np.ndarray) -> Tuple[float, float]:
+def teste_shapiro_francia(residuos: npt.NDArray[np.float64]) -> tuple[float, float]:
     """
-    Implementação do Teste de Shapiro-Francia (W').
-    Calcula a estatística W' baseada na correlação ao quadrado dos escores normais.
-    Nota: O p-valor usa uma aproximação de Royston (1993) simplificada.
-    Para N > 5000, o p-valor tende a 0.
+    Teste de Shapiro-Francia (W'): correlação ao quadrado entre a amostra
+    ordenada e os escores normais de Blom, (i - 3/8) / (n + 1/4).
+    P-valor pela aproximação de Royston (1993), válida para 5 <= n <= 5000;
+    é a mesma fórmula do pacote statstests usado no estudo de 2010.
+
+    Retorna: (Estatística W', p-valor)
     """
-    n = len(residuos)
-    
-    residuos_ordenados = np.sort(residuos)
-    
-    # Gera os escores normais teóricos (Normal Scores da scipy)
-    # A função probplot já faz o trabalho sujo de calcular a estatística de ordem
-    (_, _), (_, _, r) = stats.probplot(residuos_ordenados, dist="norm")
-    
-    # A estatística W' do Shapiro-Francia é literalmente o R quadrado do probplot
-    w_linha = float(r ** 2)
-    
-    # O cálculo EXATO do p-valor de Royston exige tabelas pré-computadas complexas.
-    # Mas é possível aproximá-lo usando a transformação logarítmica de Royston:
-    nu = np.log(n)
-    u = np.log(nu) - nu
-    mu = -1.2725 + 1.0521 * u
-    sigma = 1.0308 - 0.26758 * u
-    
+    x = np.sort(np.asarray(residuos, dtype=np.float64))
+    n = x.size
+    if not 5 <= n <= 5000:
+        raise ValueError(f"Shapiro-Francia exige 5 <= n <= 5000 (n = {n}).")
+
+    escores = stats.norm.ppf((np.arange(1, n + 1) - 3 / 8) / (n + 1 / 4))
+    w_linha = float(np.corrcoef(x, escores)[0, 1] ** 2)
+
+    u = np.log(n)
+    v = np.log(u)
+    mu = -1.2725 + 1.0521 * (v - u)
+    sigma = 1.0308 - 0.26758 * (v + 2 / u)
     z = (np.log(1 - w_linha) - mu) / sigma
-    
+
     # P-valor = probabilidade na cauda superior da normal
-    p_valor = float(stats.norm.sf(z))
-    
-    return w_linha, p_valor
+    return w_linha, float(stats.norm.sf(z))
