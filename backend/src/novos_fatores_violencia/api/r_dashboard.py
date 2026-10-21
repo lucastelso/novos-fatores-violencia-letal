@@ -1,14 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from novos_fatores_violencia.core.database import get_db
 from novos_fatores_violencia.schemas.schema_dashboard import (
-    APIResponse, ListaIndicadores, AgregarIndicador,
-    CompararIndicadores, EstatisticasIndicador
+    AgregarIndicador,
+    APIResponse,
+    CompararIndicadores,
+    EstatisticasIndicador,
+    ListaIndicadores,
 )
-
-from novos_fatores_violencia.core.ml_capacity import check_ml_capacity  
 from novos_fatores_violencia.services.consulta_indicadores import IndicadoresBase
-from novos_fatores_violencia.core.database import get_db 
 
 router = APIRouter(
     prefix='/dashboard', 
@@ -32,7 +33,7 @@ async def get_lista_indicadores(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erro ao listar indicadores: {str(e)}"
+            detail=f"Erro ao listar indicadores: {e!s}"
         )
     
 @router.get("/agregar-indicador", 
@@ -58,7 +59,7 @@ async def get_agregar_indicador(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erro ao agregar indicador: {str(e)}"
+            detail=f"Erro ao agregar indicador: {e!s}"
         )
 
 @router.get("/comparar-indicadores", 
@@ -84,7 +85,7 @@ async def get_comparar_indicadores(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erro ao comparar indicadores: {str(e)}"
+            detail=f"Erro ao comparar indicadores: {e!s}"
         )
 
 @router.get("/estatisticas-indicador", 
@@ -108,5 +109,5 @@ async def get_estatisticas_indicador(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erro ao obter estatísticas dos indicadores: {str(e)}"
+            detail=f"Erro ao obter estatísticas dos indicadores: {e!s}"
         )
