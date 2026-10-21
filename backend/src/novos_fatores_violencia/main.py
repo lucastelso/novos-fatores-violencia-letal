@@ -6,6 +6,8 @@ from concurrent.futures import ProcessPoolExecutor
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse
 
 from novos_fatores_violencia.api.r_dashboard import router as dashboard_router
 from novos_fatores_violencia.api.r_ml_models import router as ml_router
@@ -14,6 +16,10 @@ from novos_fatores_violencia.core.logger import logger
 from novos_fatores_violencia.services.ml_workers import limitar_threads_blas
 
 LIMITE_PADRAO_WORKERS = 4
+
+# Assets do Swagger UI com versão fixa (o padrão do FastAPI usa a tag flutuante @5).
+# A CSP do nginx libera este CDN somente na location /docs.
+SWAGGER_UI_DIST = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.0"
 
 
 def calcular_workers_ml(configurado: int | None, cpus_disponiveis: int) -> int:
@@ -59,8 +65,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title='Novos Fatores Socioeconômicos da Violência Letal',
-    lifespan=lifespan
+    lifespan=lifespan,
+    # /docs é servido pela rota abaixo; o ReDoc não é usado
+    docs_url=None,
+    redoc_url=None,
 )
+
+
+@app.get('/docs', include_in_schema=False)
+async def get_docs() -> HTMLResponse:
+    """Swagger UI da API, lendo o contrato em /openapi.json."""
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url or '/openapi.json',
+        title=f'{app.title} - Documentação',
+        swagger_js_url=f'{SWAGGER_UI_DIST}/swagger-ui-bundle.js',
+        swagger_css_url=f'{SWAGGER_UI_DIST}/swagger-ui.css',
+        swagger_favicon_url='data:,',
+    )
+
 
 api_router = APIRouter(prefix='/api')
 

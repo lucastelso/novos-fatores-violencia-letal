@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from threadpoolctl import threadpool_info
 
-from novos_fatores_violencia.main import app, calcular_workers_ml
+from novos_fatores_violencia.main import SWAGGER_UI_DIST, app, calcular_workers_ml
 
 
 @pytest.mark.parametrize(
@@ -25,3 +25,12 @@ def test_workers_do_pool_usam_uma_thread_de_blas() -> None:
 
     assert bibliotecas, "nenhuma biblioteca de BLAS/OpenMP carregada no worker"
     assert {b["num_threads"] for b in bibliotecas} == {1}
+
+
+def test_docs_usa_assets_do_swagger_com_versao_fixa() -> None:
+    resposta = TestClient(app).get("/docs")
+
+    assert resposta.status_code == 200
+    assert f"{SWAGGER_UI_DIST}/swagger-ui-bundle.js" in resposta.text
+    assert "/openapi.json" in resposta.text
+    assert "fastapi.tiangolo.com" not in resposta.text  # favicon externo bloqueado pela CSP
