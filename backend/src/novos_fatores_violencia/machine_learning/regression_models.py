@@ -1,15 +1,15 @@
+from typing import Any, Literal
+
 import numpy as np
-import pandas as pd
-from typing import Literal, Dict, Any, Optional
-import statsmodels.api as sm 
+import statsmodels.api as sm
 from scipy import stats
 
 from novos_fatores_violencia.utils.statstests import (
-    teste_shapiro_wilk, 
-    teste_jarque_bera,
     teste_breusch_pagan,
+    teste_jarque_bera,
+    teste_shapiro_francia,
+    teste_shapiro_wilk,
     teste_vif,
-    teste_shapiro_francia
 )
 
 TRANSFORMATIONS = Literal['boxcox', 'log10', 'ln', 'nenhuma']
@@ -17,14 +17,14 @@ TESTS_NORMALIDADE = Literal['shapiro-wilk', 'shapiro-francia', 'nenhum']
 COV_TYPES = Literal['nonrobust', 'HC0', 'HC1', 'HC2', 'HC3']
 
 class LinearRegressionEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self.modelo_treinado = None
         self.transformation_used: str = 'nenhuma'
         self.cov_type_used: str = 'nonrobust'
-        self.lambda_bc: Optional[float] = None
+        self.lambda_bc: float | None = None
         self.feature_names: list[str] = []
         self.labels: list[str] = [] # NOVO: Guarda os nomes dos municípios
-        self.diagnosticos: Dict[str, Any] = {}
+        self.diagnosticos: dict[str, Any] = {}
 
     def _aplicar_transformacao(self, y: np.ndarray, transform_type: TRANSFORMATIONS) -> np.ndarray:
         if transform_type == 'nenhuma':
@@ -44,7 +44,7 @@ class LinearRegressionEngine:
             X: np.ndarray, 
             y: np.ndarray, 
             feature_names: list[str],
-            labels: list[str] = None, # NOVO: Nome das unidades (ex: 'Salvador - BA')
+            labels: list[str] | None = None, # NOVO: Nome das unidades (ex: 'Salvador - BA')
             transformation: TRANSFORMATIONS = 'nenhuma', 
             test_norm: TESTS_NORMALIDADE = 'shapiro-francia',
             cov_type: COV_TYPES = 'nonrobust'
@@ -88,7 +88,7 @@ class LinearRegressionEngine:
 
         return self
 
-    def extract_api_metrics(self) -> Dict[str, Any]:
+    def extract_api_metrics(self) -> dict[str, Any]:
         if self.modelo_treinado is None:
             raise ValueError("Execute .fit() antes de extrair as métricas.")
 

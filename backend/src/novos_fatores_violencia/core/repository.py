@@ -1,10 +1,9 @@
 import asyncio
 from typing import Any
 
-from sqlalchemy import text
-from sqlalchemy.engine import CursorResult
-from sqlalchemy.ext.asyncio import AsyncSession
 import polars as pl
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from novos_fatores_violencia.core.logger import logger
 
@@ -16,8 +15,8 @@ class FetchFromDB:
     Ela é a classe responsável por buscar dados do banco de dados e 
     retornar como DataFrame Polars. Possui o método fetch_as_polars 
     que executa a query SQL e retorna os resultados como um DataFrame Polars.
-    Outras classes, como aquela relacionada à construção dos indicadores financeiros 
-    e de machine learning, podem herdar desta classe para reutilizar o método de fetch. 
+    Outras classes, como aquela relacionada à construção dos indicadores socioeconômicos
+    e de machine learning, podem herdar desta classe para reutilizar o método de fetch.
     """
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -36,7 +35,7 @@ class FetchFromDB:
         """
         try:
             # 1. I/O bound
-            result: CursorResult = await self.session.execute(text(query_sql), params or {})
+            result = await self.session.execute(text(query_sql), params or {})
 
             # 2. CPU bound
             def _rows_to_polars() -> pl.DataFrame:
