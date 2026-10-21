@@ -1,0 +1,56 @@
+from typing import Any, cast
+
+import polars as pl
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from novos_fatores_violencia.services.consulta_indicadores import IndicadoresBase
+
+
+def repo_sem_banco(resultado: pl.DataFrame, monkeypatch: pytest.MonkeyPatch) -> IndicadoresBase:
+    """IndicadoresBase cujo fetch_as_polars devolve `resultado` sem tocar no banco."""
+    repo = IndicadoresBase(cast(AsyncSession, None))
+
+    async def fetch_falso(query_sql: str, params: dict[str, Any] | None = None) -> pl.DataFrame:
+        return resultado
+
+    monkeypatch.setattr(repo, "fetch_as_polars", fetch_falso)
+    return repo
+
+
+@pytest.mark.asyncio
+async def test_get_fatores_devolve_dataframe(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regressão: devolvia dict e LinearModelService quebrava em .is_empty()
+    fatores = pl.DataFrame({"taxa_violencia": [31.6], "fator_emprego": [0.1]})
+
+    resultado = await repo_sem_banco(fatores, monkeypatch).get_fatores(2010)
+
+    assert isinstance(resultado, pl.DataFrame)
+    assert resultado.equals(fatores)
+
+
+@pytest.mark.asyncio
+async def test_comparar_indicadores_com_zscore(monkeypatch: pytest.MonkeyPatch) -> None:
+    valores = pl.DataFrame(
+        {
+            "unidade": ["A", "B", "C"],
+            "valor_indicador_1": [1.0, 2.0, 3.0],
+            "valor_indicador_2": [10.0, 20.0, 30.0],
+        }
+    )
+
+    resultado = await repo_sem_banco(valores, monkeypatch).comparar_indicadores(
+        "taxa_violencia", "gini", normalizacao="zscore"
+    )
+
+    assert resultado["valor_indicador_1"].to_list() == pytest.approx([-1.0, 0.0, 1.0])
+    assert resultado["valor_indicador_2"].to_list() == pytest.approx([-1.0, 0.0, 1.0])
+
+
+@pytest.mark.asyncio
+async def test_unidade_fora_da_lista_branca_e_rejeitada(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A unidade entra em f-string no SQL; só nomes da lista branca podem passar
+    repo = repo_sem_banco(pl.DataFrame(), monkeypatch)
+
+    with pytest.raises(ValueError, match="Unidade Inválida"):
+        await repo.agregar_indicador(unidade_agrupamento="uf; DROP TABLE x")  # type: ignore[arg-type]

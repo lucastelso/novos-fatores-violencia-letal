@@ -28,3 +28,75 @@ class OLSPayloadRequest(BaseModel):
     @classmethod
     def _sem_duplicatas(cls, v: list[FatorPCA]) -> list[FatorPCA]:
         return list(dict.fromkeys(v))  # remove repetidas mantendo a ordem
+
+
+# Resposta: espelha LinearRegressionEngine.extract_api_metrics
+
+
+class TesteEstatistico(BaseModel):
+    estatistica: float
+    p_valor: float
+
+
+class TesteHeterocedasticidade(TesteEstatistico):
+    teste: str
+
+
+class DiagnosticosOLS(BaseModel):
+    # jarque_bera sempre; shapiro_wilk ou shapiro_francia conforme test_norm
+    normalidade: dict[str, TesteEstatistico]
+    heterocedasticidade: TesteHeterocedasticidade
+    vif: dict[str, float]
+
+
+class MetadadosOLS(BaseModel):
+    transformacao_y: str
+    lambda_boxcox: float | None
+    covariancia_tipo: str
+    n_observacoes: int
+    graus_liberdade_residuos: int
+
+
+class QualidadeAjusteOLS(BaseModel):
+    r_quadrado: float
+    r_quadrado_ajustado: float
+    f_estatistica: float | None
+    f_p_valor: float | None
+    log_verossimilhanca: float
+    aic: float
+    bic: float
+
+
+class ParametrosOLS(BaseModel):
+    coeficientes: dict[str, float]
+    erros_padrao: dict[str, float]
+    p_valores: dict[str, float]
+
+
+class PontoResiduo(BaseModel):
+    unidade: str
+    ajustado: float
+    residuo: float
+
+
+class PontoQQ(BaseModel):
+    quantil_teorico: float
+    residuo_observado: float
+
+
+class VetoresPlotOLS(BaseModel):
+    dispersao_residuos: list[PontoResiduo]
+    qq_plot: list[PontoQQ]
+
+
+class ResultadoOLS(BaseModel):
+    metadados: MetadadosOLS
+    qualidade_ajuste: QualidadeAjusteOLS
+    parametros: ParametrosOLS
+    diagnosticos: DiagnosticosOLS
+    vetores_plot: VetoresPlotOLS
+
+
+class RespostaOLS(BaseModel):
+    status: str
+    dados: ResultadoOLS

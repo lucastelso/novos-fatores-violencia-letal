@@ -33,12 +33,12 @@ class LinearModelService:
         # 1. Coleta Assíncrona no Banco (I/O Bound - Muito rápido)
         df = await self.db.get_fatores(ano_referencia=ano_referencia, get_nome_municipio=True)
 
-        if df.is_empty():
-            raise ValueError(f"Nenhum dado encontrado para o ano {ano_referencia}.")
-
         # Limpeza de nulos apenas nas colunas que usaremos
         colunas_alvo = [*features_x, 'taxa_violencia', 'nome_municipio']
         df_clean = df.drop_nulls(subset=colunas_alvo)
+
+        if df_clean.is_empty():
+            raise LookupError(f"Nenhum dado de modelagem para o ano {ano_referencia}.")
 
         # 2. Separação de Matrizes (Polars -> NumPy)
         X_matrix = df_clean.select(features_x).to_numpy()

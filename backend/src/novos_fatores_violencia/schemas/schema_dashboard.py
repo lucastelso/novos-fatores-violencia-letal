@@ -1,13 +1,10 @@
-from typing import Generic, TypeVar, List, Optional
 from pydantic import BaseModel, Field
 
-# Variável de tipo genérico para a a estrutura da resposta da API
-T = TypeVar('T')
 
-class APIResponse(BaseModel, Generic[T]):
+class APIResponse[T](BaseModel):
     """Esquema genérico para a estrutura padrão de stats: resposta, dados: []"""
     status: str
-    dados: List[T]
+    dados: list[T]
 
 
 
@@ -15,17 +12,18 @@ class ListaIndicadores(BaseModel):
     """Resposta padrão para a lista de metadados dos indicadores"""
     cod_indicador: str
     nome_indicador: str
-    explicacao_indicador: str
-    fonte_indicador: str
+    explicacao_indicador: str | None = None
+    fonte_indicador: str | None = None
 
 class AgregarIndicador(BaseModel):
     """
     Resposta padrão padra a agregação de todos os indicadores dado
-    uma determinada população e unidade de agrupamento 
+    uma determinada população e unidade de agrupamento.
+    uf e cod_ibge só vêm preenchidos quando a unidade é o município.
     """
     unidade: str
-    uf: str
-    cod_ibge: int
+    uf: str | None = None
+    cod_ibge: int | None = None
     cod_indicador: str
     nome_indicador: str
     valor_agregado: float
@@ -43,15 +41,15 @@ class EstatisticasIndicador(BaseModel):
     """
     unidade: str
     nome_indicador: str
-    
+
     # Os 5 Números de Resumo de Tukey (Boxplot)
-    minimo: Optional[float] = None
-    q1: Optional[float] = None
-    mediana: Optional[float] = None
-    q3: Optional[float] = None
-    maximo: Optional[float] = None
-    
+    minimo: float | None = None
+    q1: float | None = None
+    mediana: float | None = None
+    q3: float | None = None
+    maximo: float | None = None
+
     # Momentos Estatísticos Adicionais
-    media: Optional[float] = None
-    variancia: Optional[float] = None
-    desvio_padrao: Optional[float] = None
+    media: float | None = None
+    variancia: float | None = None
+    desvio_padrao: float | None = None
