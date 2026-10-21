@@ -1,8 +1,10 @@
 import asyncio
-from novos_fatores_violencia.services.api_ipea import IpeaAPI
-from novos_fatores_violencia.core.logger import logger
 
-async def main(teste_1: bool, teste_2: bool, teste_3: bool):
+from novos_fatores_violencia.core.logger import logger
+from novos_fatores_violencia.services.api_ipea import IpeaAPI
+
+
+async def main() -> None:
     logger.info("Iniciando testes unificados da IpeaAPI...")
     api = IpeaAPI(timeout=20)
     
