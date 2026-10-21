@@ -62,7 +62,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-api_router = APIRouter(prefix='/api-dados')
+api_router = APIRouter(prefix='/api')
 
 @api_router.get('/health', tags=['Sistema'])
 async def get_health() -> dict[str, str]:
