@@ -1,6 +1,7 @@
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
+
 
 class Settings(BaseSettings):
     POSTGRES_USER: str
@@ -8,6 +9,8 @@ class Settings(BaseSettings):
     POSTGRES_DB: str
     DB_HOST: str
     DB_PORT: int
+    # Workers do ProcessPool de ML; se ausente, main.calcular_workers_ml decide
+    ML_WORKERS: int | None = Field(default=None, ge=1)
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),

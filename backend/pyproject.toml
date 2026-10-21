@@ -25,6 +25,7 @@ dependencies = [
     "scikit-learn>=1.4.1.post1",
     "scipy>=1.13.0",
     "statsmodels>=0.14.1",
+    "threadpoolctl>=3.6.0",
     "juliacall>=0.9.19",
     "httpx"
 ]
@@ -44,10 +45,11 @@ target-version = "py312"
 [tool.mypy]
 python_version = "3.12"
 strict = true
+plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 # Bibliotecas sem stubs nem marcador py.typed
-module = ["juliacall.*", "scipy.*", "sklearn.*", "statsmodels.*"]
+module = ["juliacall.*", "scipy.*", "sklearn.*", "statsmodels.*", "threadpoolctl"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

@@ -3,6 +3,11 @@ from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
+from novos_fatores_violencia.machine_learning.regression_models import (
+    COV_TYPES,
+    TESTS_NORMALIDADE,
+    TRANSFORMATIONS,
+)
 from novos_fatores_violencia.services.consulta_indicadores import IndicadoresBase
 from novos_fatores_violencia.services.ml_workers import worker_ols_treinamento
 
@@ -20,9 +25,9 @@ class LinearModelService:
         self,
         ano_referencia: int,
         features_x: Sequence[str],
-        transformacao: str = 'boxcox',
-        cov_type: str = 'HC3',
-        test_norm: str = 'shapiro-francia'
+        transformacao: TRANSFORMATIONS = 'boxcox',
+        cov_type: COV_TYPES = 'HC3',
+        test_norm: TESTS_NORMALIDADE = 'shapiro-francia'
     ) -> dict[str, Any]:
 
         # 1. Coleta Assíncrona no Banco (I/O Bound - Muito rápido)
