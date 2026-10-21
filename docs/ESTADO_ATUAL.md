@@ -10,7 +10,7 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (fim da sessão de 21/10/2026):** o backend volta a importar e a imagem nova sobe (`GET /api/health` → 200, verificado num container isolado). As 4 rotas do dashboard e o `POST /api/ml/regressao-linear` funcionam com os dados versionados de 2010 e estão cobertos por 30 testes. PCA, multinível e Random Forest continuam fora da API, e ainda não há frontend nem migrations. O container `fatores_violencia_backend` da stack **não foi recriado** e continua com a imagem antiga, em loop (§7.2).
+**Agora (fim da sessão de 21/10/2026):** o backend volta a importar e a imagem nova sobe (`GET /api/health` → 200, verificado num container isolado). As 4 rotas do dashboard e o `POST /api/ml/regressao-linear` funcionam com os dados versionados de 2010 e estão cobertos por 30 testes. PCA, multinível e Random Forest continuam fora da API, e ainda não há frontend nem migrations. A stack está aplicada: backend recriado e nginx servindo `/api/*`, `/docs` e `/openapi.json` (ver Changelog).
 
 **Na retomada, antes desta sessão:** o backend não subia. O dashboard descritivo existia, mas 3 das 4 rotas tinham caminhos que respondiam 500. O OLS estava a meio caminho. Não havia testes.
 
@@ -447,7 +447,7 @@ Situação no fim da sessão de 21/10/2026: os itens marcados **Resolvido** ou *
 |---|---|---|
 | B1 | `import pandas` sem uso (resíduo). **Resolvido** (`a668700`) | `machine_learning/regression_models.py:2` |
 | B2 | Prefixo `/api-dados` em vez do `/api` do roadmap; é coerente entre nginx e backend, e ainda não há frontend. **Resolvido** (`7557ee2`) | `main.py:38`; `infra/nginx/nginx.conf:98` |
-| B3 | CSP com resíduo de outro projeto (`/api-financeira/`, que nem é uma expressão válida); `/docs` e `/openapi.json` sem rate limit. **Parcial**: CSP corrigida (`13f722d`). `/docs` e `/openapi.json` seguem no working tree, não commitados; com `default-src 'self'`, o Swagger UI (assets via CDN) provavelmente não carrega pelo nginx (não verificado no navegador) | `infra/nginx/nginx.conf:35,64-82` |
+| B3 | CSP com resíduo de outro projeto (`/api-financeira/`, que nem é uma expressão válida); `/docs` e `/openapi.json` sem rate limit. **Resolvido**: CSP corrigida (`13f722d`); `/docs` com CSP própria, assets em versão fixa e rate limit (`196d095`) | `infra/nginx/nginx.conf:35,64-82` |
 | B4 | Índices e `UNIQUE` redundantes; `Mapped[str]` em colunas anuláveis | `models/indicadores.py:27-28,31-33,47-48,66,77-78` |
 | B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: os módulos tocados nesta sessão estão limpos; restam 35 erros em 9 arquivos (ETL, PCA, multinível, Ipeadata, logger, database) | `services/consulta_indicadores.py:24,28,54,132,210,295` |
 | B6 | Quartis com interpolação `nearest` (padrão do Polars), diferente da interpolação linear do numpy e do pandas | `services/consulta_indicadores.py:278,280` |
@@ -494,8 +494,7 @@ docker run --rm --network none \
 
 | Comando | Motivo |
 |---|---|
-| `docker compose up -d backend` | Recriaria o container da stack com a imagem nova, que sobe (ver acima). Não executado: o `stop` do backend foi recusado nesta sessão |
-| `docker compose restart nginx` | Necessário para o nginx carregar o novo certificado e a `location /api/`. Não executado pelo mesmo motivo |
+| — | Executados depois, a pedido: `docker compose up -d --build backend` e `docker compose restart nginx` (ver Changelog) |
 | `cd backend && uv run python -m novos_fatores_violencia.etl.carga_inicial` | Escreve no banco. Provável `SchemaError` na junção (M5). Depende de `DB_HOST`/`DB_PORT` do `.env`, que não foi lido |
 | `cd backend && uv run python -m novos_fatores_violencia.etl.carga_consolidada` | Escreve no banco |
 
@@ -509,6 +508,12 @@ docker run --rm --network none \
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-10-21 (continuação)
+
+- `/docs` funcional pelo nginx (`196d095`): rota própria em `main.py`, com `swagger-ui-dist` fixado em 5.34.0, e CSP específica da `location = /docs`.
+- Stack aplicada: backend recriado com a imagem nova e nginx reiniciado. O nginx agora serve o certificado novo (CN=localhost), e todas as rotas respondem 200 via `https://localhost:8444`.
+- **Atenção:** o compose monta `nginx.conf` como arquivo único. Editores que gravam um arquivo novo (outro inode) deixam o container com a versão anterior; nesse caso, `nginx -s reload` e até `nginx -t` usam o arquivo velho. Depois de editar, use `docker compose restart nginx`.
 
 ### 2026-10-21
 
