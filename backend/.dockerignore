@@ -1,0 +1,19 @@
+# Vale para o contexto ./backend (docker-compose.yml). O .dockerignore da raiz
+# não se aplica a este build.
+
+# Ambiente local e caches
+.venv/
+**/__pycache__/
+**/*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Segredos
+.env
+.env.*
+
+# Fora do runtime da API
+tests/
+scripts/
+src/novos_fatores_violencia/dados_legado/
