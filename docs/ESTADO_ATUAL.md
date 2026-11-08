@@ -145,8 +145,9 @@ A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/i
 ### 3.2 Estado do banco
 
 - O banco em execução **não foi inspecionado**, porque as regras do projeto bloqueiam `psql`. O `.claude/schemas/schemas_postgres.md` (DDL fornecido pelo autor, não rastreado) mostra `cod_ibge integer`, alinhado ao ORM.
-- O dump versionado (`infra/postgres/backup_fatores_violencia_20260827_184439.sql`, de 27/08, pg_dump 17.10) **diverge do ORM**: lá `cod_ibge` é `varchar(7)` e o índice se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`). A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
-- Contagens no dump: `dim_municipios` 5.596; `dim_indicadores` 41; `fato_indicadores_brutos` 227.851; `consolidado_modelagem` 0; `dim_fatores_pca` 0. O dump não contém roles nem senhas.
+- O dump versionado (`infra/postgres/backup_fatores_violencia_20261108_201636.dump`, de 08/11, pg_dump 17.10, formato custom, sem dono nem privilégios) substituiu o de 27/08. Nele `cod_ibge` já é `integer`, alinhado ao ORM. Os índices de `consolidado_modelagem` ainda **divergem do ORM**: o índice `(ano_referencia, taxa_violencia)` se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`) e existe um `ix_consolidado_ano_taxa_desc` `(ano_referencia, taxa_violencia DESC NULLS LAST)` que o ORM não declara. A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
+- Contagens no dump: `dim_municipios` 5.596; `dim_indicadores` 41; `fato_indicadores_brutos` 227.851; `consolidado_modelagem` 282; `dim_fatores_pca` 0. O dump não contém roles nem senhas.
+- Gerar e carregar o dump: `infra/postgres/gerar_dump.sh` e `infra/postgres/restaurar_banco.sh` (ver README). A restauração foi testada num container descartável com outro usuário: o banco restaurado bate com o dump em schema, dados e sequences.
 
 ### 3.3 Onde vive a Taxa de Violência
 
@@ -396,7 +397,8 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `docker-compose.yml` | Sobe nginx, postgres e backend; o serviço de frontend está comentado. |
 | `infra/nginx/nginx.conf` | TLS, cabeçalhos de segurança, rate limit e proxy de `/api-dados`. |
 | `infra/nginx/certs/` (ignorado) | Certificado autoassinado e chave, gerados em cada máquina (§7.1). |
-| `infra/postgres/backup_*.sql` | Dump de 27/08, defasado em relação ao ORM. |
+| `infra/postgres/backup_*.dump` | Dump de 08/11 (formato custom do pg_dump). |
+| `infra/postgres/gerar_dump.sh`, `restaurar_banco.sh` | Geram o dump a partir do container e o carregam em outra máquina. |
 | `README.md`, `roadmap.md` | Visão e roadmap; o README descreve uma estrutura que não existe. |
 | `legado/` (ignorado) | Código, notebooks, dados e modelos do TCC (Python 3.11, pandas). |
 | `dados_novos/` (ignorado) | Arquivos XLS do Ipeadata para 2022 e uma cópia da base de 2010. |
@@ -453,7 +455,7 @@ Situação no fim da sessão de 21/10/2026: os itens marcados **Resolvido** ou *
 | B6 | Quartis com interpolação `nearest` (padrão do Polars), diferente da interpolação linear do numpy e do pandas | `services/consulta_indicadores.py:278,280` |
 | B7 | Um λ igual a 0 vira `None` | `machine_learning/regression_models.py:130` |
 | B8 | O cliente do Ipeadata usa HTTP e cria um `AsyncClient` novo a cada chamada | `services/api_ipea.py:13,19,80` |
-| B9 | Dump SQL de 7,6 MB versionado e defasado (não contém senhas) | `infra/postgres/backup_fatores_violencia_20260827_184439.sql` |
+| B9 | Dump SQL de 7,6 MB versionado e defasado (não contém senhas). **Resolvido**: substituído por um dump de 08/11 em formato custom (1,9 MB), com scripts de geração e restauração | `infra/postgres/` |
 | B10 | O README descreve arquivos que não existem (`requirements.in`, `uv.lock`, `.github/workflows`, `db/`, `ml/`, `infra/postgres/init.sql`); os commits não seguem Conventional Commits | `README.md`; `git log` |
 | B11 | `pivot(columns=...)` está depreciado (o parâmetro foi renomeado para `on`) | `services/modelagem_service.py:86` |
 | B12 | Logger com nível DEBUG fixo e códigos ANSI | `core/logger.py:34,38` |

@@ -46,6 +46,27 @@ O uso do matplotlib e seaborn é muito útil em representações estáticas em n
 
 
 
+### Banco de dados em outro computador
+
+O dump do banco fica versionado em `infra/postgres/backup_fatores_violencia_*.dump` (formato custom do `pg_dump`, sem dono, privilégios, roles ou senhas).
+
+**Carregar o banco** (máquina nova):
+
+```bash
+git clone https://github.com/lucastelso/novos-fatores-violencia-letal.git
+cd novos-fatores-violencia-letal
+# crie o .env na raiz com POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, DB_HOST e DB_PORT
+./infra/postgres/restaurar_banco.sh            # usa o dump mais recente; -y pula a confirmação
+```
+
+O script sobe o serviço `postgres_db` do docker-compose (se ainda não estiver rodando), espera o banco ficar pronto e restaura o dump com `pg_restore` em uma única transação. As tabelas do dump que já existirem são apagadas e recriadas; se algo falhar, nada é alterado. Para usar um arquivo específico: `./infra/postgres/restaurar_banco.sh caminho/arquivo.dump`.
+
+**Gerar um novo dump** (com o container do Postgres rodando):
+
+```bash
+./infra/postgres/gerar_dump.sh
+```
+
 ```plaintext
 novos-fatores-violencia-letal/
 ├── .github/workflows/         # CI/CD futuro
