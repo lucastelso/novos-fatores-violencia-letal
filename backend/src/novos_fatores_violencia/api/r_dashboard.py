@@ -6,7 +6,7 @@ from novos_fatores_violencia.schemas.schema_dashboard import (
     CompararIndicadores, EstatisticasIndicador
 )
 
-from novos_fatores_violencia.core.ml_capacity import check_ml_capacity  
+from novos_fatores_violencia.core.dependencies import check_ml_capacity  
 from novos_fatores_violencia.services.consulta_indicadores import IndicadoresBase
 from novos_fatores_violencia.core.database import get_db 
 
@@ -27,6 +27,7 @@ async def get_lista_indicadores(
     """
     try:
         repo = IndicadoresBase(session)
+        
         return await repo.listar_dim_indicadores()
     
     except Exception as e:
@@ -40,7 +41,7 @@ async def get_lista_indicadores(
         response_model=APIResponse[AgregarIndicador]
         )
 async def get_agregar_indicador(
-    unidade_agrupamento: str = Query("municipio", description="Unidade de agrupamento (ex: UF, Região, etc.)"),
+    unidade_agrupamento: IndicadoresBase.UNIDADES_AGRUPAMENTO = Query("municipio", description="Unidade de agrupamento (ex: UF, Região, etc.)"),
     pop_minima: int = Query(100_000, description="População mínima para inclusão no resultado"),
     ano: int = Query(2010, description="Ano de referência para os indicadores"),
     session: AsyncSession = Depends(get_db)
@@ -68,7 +69,7 @@ async def get_agregar_indicador(
 async def get_comparar_indicadores(
     indicador1: str = Query(..., description="Código do primeiro indicador"),
     indicador2: str = Query(..., description="Código do segundo indicador"),
-    unidade_agrupamento: str = Query("municipio", description="Unidade de agrupamento (ex: UF, Região, etc.)"),
+    unidade_agrupamento: IndicadoresBase.UNIDADES_AGRUPAMENTO = Query("municipio", description="Unidade de agrupamento (ex: UF, Região, etc.)"),
     ano: int = Query(2010, description="Ano de referência para os indicadores"),
     session: AsyncSession = Depends(get_db)
 ):

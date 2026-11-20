@@ -1,6 +1,5 @@
 import numpy as np
-import pandas as pd
-from typing import Literal, Dict, Any, Optional
+from typing import Literal, Dict, Any, Optional, cast
 import statsmodels.api as sm 
 from scipy import stats
 
@@ -23,7 +22,7 @@ class LinearRegressionEngine:
         self.cov_type_used: str = 'nonrobust'
         self.lambda_bc: Optional[float] = None
         self.feature_names: list[str] = []
-        self.labels: list[str] = [] # NOVO: Guarda os nomes dos municípios
+        self.labels: list[str] = []
         self.diagnosticos: Dict[str, Any] = {}
 
     def _aplicar_transformacao(self, y: np.ndarray, transform_type: TRANSFORMATIONS) -> np.ndarray:
@@ -34,8 +33,12 @@ class LinearRegressionEngine:
         elif transform_type == 'ln':
             return np.log(y + 1)
         elif transform_type == 'boxcox':
-            y_transf, self.lambda_bc = stats.boxcox(y + 1)
-            return y_transf
+            resultado_boxcox = cast(tuple[np.ndarray, float], stats.boxcox(y + 1))
+            
+            y_transf = resultado_boxcox[0]
+            self.lambda_bc = float(resultado_boxcox[1])
+            
+            return np.asarray(y_transf)
         else:
             raise ValueError(f"Transformação {transform_type} não suportada.")
 
@@ -44,7 +47,7 @@ class LinearRegressionEngine:
             X: np.ndarray, 
             y: np.ndarray, 
             feature_names: list[str],
-            labels: list[str] = None, # NOVO: Nome das unidades (ex: 'Salvador - BA')
+            labels: list[str] | None = None, # NOVO: Nome das unidades (ex: 'Salvador - BA')
             transformation: TRANSFORMATIONS = 'nenhuma', 
             test_norm: TESTS_NORMALIDADE = 'shapiro-francia',
             cov_type: COV_TYPES = 'nonrobust'

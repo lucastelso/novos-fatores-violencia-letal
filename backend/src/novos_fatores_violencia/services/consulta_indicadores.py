@@ -1,7 +1,6 @@
 import asyncio
-from typing import Optional, Literal, Union, List
+from typing import Any, Dict, Optional, Literal, Union, List
 import polars as pl
-from polars import DataFrame
 
 from novos_fatores_violencia.utils.mapeamentos import dict_nome_indicador_variavel
 from novos_fatores_violencia.core.repository import FetchFromDB
@@ -25,7 +24,7 @@ class IndicadoresBase(FetchFromDB):
 
     dict_indicadores = dict_nome_indicador_variavel
 
-    async def listar_dim_indicadores(self) -> DataFrame:
+    async def listar_dim_indicadores(self) -> Dict[str, Any]:
         """
         Lista todos os indicadores presentes 
         na tabela dimensão correspondente.
@@ -51,7 +50,7 @@ class IndicadoresBase(FetchFromDB):
             unidade_agrupamento: UNIDADES_AGRUPAMENTO = 'municipio', 
             pop_minima: int = 100_000,
             ano: int = 2010
-        ) -> DataFrame:
+        ) -> Dict[str, Any]:
         """
         Coleta todos os indicadores de todos os municipios dado uma população mínima
         e ano de referência do indicador
@@ -129,7 +128,7 @@ class IndicadoresBase(FetchFromDB):
             ano: int = 2010,
             pop_minima: int = 100_000,
             normalizacao: Literal['nenhuma', 'log', 'zscore'] = 'nenhuma' # NOVO PARÂMETRO
-        ) -> DataFrame:
+        ) -> Dict[str, Any]:
 
             if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
                 raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
@@ -182,7 +181,7 @@ class IndicadoresBase(FetchFromDB):
             )
 
             if df.is_empty() or normalizacao == 'nenhuma':
-                return df
+                return {"status": "vazio", "dados": []}
 
             # NORMALIZAÇÃO POLARS (Fora da Thread assíncrona pq é muito rápido)
             colunas_alvo = ["valor_indicador_1", "valor_indicador_2"]
@@ -205,9 +204,9 @@ class IndicadoresBase(FetchFromDB):
     async def estatisticas_indicador(
                 self,
                 indicador: Union[str, List[str]] = "taxa_violencia_letal",
-                unidade_agrupamento: Literal['uf', 'regiao'] = 'uf',
+                unidade_agrupamento: str = 'uf',
                 ano: int = 2010
-        ) -> pl.DataFrame:
+        ) -> Dict[str, Any]:
             """
             Extrai os dados brutos via SQL e delega o processamento estatístico 
             ao Polars em uma thread separada, evitando bloqueio do Event Loop. A
@@ -251,8 +250,7 @@ class IndicadoresBase(FetchFromDB):
             )
 
             if df_bruto.is_empty():
-                return df_bruto
-
+                return {"status": "vazio", "dados": []}
             # Tarefa CPU Bound: Delega a rotina pesada do Polars para uma Thread Worker
             df_estatisticas = await asyncio.to_thread(
                 self._processar_estatisticas,
@@ -289,6 +287,7 @@ class IndicadoresBase(FetchFromDB):
     async def get_fatores(
             self, 
             ano_referencia: int, 
+            df: bool,
             get_nome_municipio: bool = False, 
             get_uf: bool = False, 
             get_regiao: bool = False
@@ -339,7 +338,4 @@ class IndicadoresBase(FetchFromDB):
                 params={"ano": ano_referencia}
             )
 
-            return {
-                "status": "sucesso",
-                "dados": df_fatores.to_dicts()
-                }
+            return df_fatores

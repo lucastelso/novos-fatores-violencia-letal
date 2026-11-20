@@ -25,7 +25,7 @@ class LinearModelService:
     ) -> Dict[str, Any]:
         
         # 1. Coleta Assíncrona no Banco (I/O Bound - Muito rápido)
-        df = await self.db.get_fatores(ano_referencia=ano_referencia, get_nome_municipio=True)
+        df = await self.db.get_fatores(ano_referencia=ano_referencia, get_nome_municipio=True, df=True)
         
         if df.is_empty():
             raise ValueError(f"Nenhum dado encontrado para o ano {ano_referencia}.")

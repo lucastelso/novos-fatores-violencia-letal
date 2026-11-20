@@ -4,7 +4,7 @@ from typing import List, Literal
 from concurrent.futures import ProcessPoolExecutor
 
 # Importe o guarda de trânsito (check_ml_capacity) e o entregador de ferramentas (get_process_pool)
-from novos_fatores_violencia.core.depencies import check_ml_capacity, get_process_pool
+from novos_fatores_violencia.core.dependencies import check_ml_capacity, get_process_pool
 from novos_fatores_violencia.services.linear_models_service import LinearModelService
 from novos_fatores_violencia.services.consulta_indicadores import IndicadoresBase
 
