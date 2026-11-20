@@ -1,0 +1,9 @@
+# Lista branca: a imagem só precisa destes arquivos (.venv, dados e testes ficam fora)
+*
+!pyproject.toml
+!requirements.txt
+!src
+src/tests
+src/**/dados_legado
+**/__pycache__
+**/*.pyc

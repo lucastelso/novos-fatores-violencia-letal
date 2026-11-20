@@ -1,11 +1,31 @@
+# Segredos, certificados e dumps: NUNCA versionar
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+infra/nginx/certs/*
+!infra/nginx/certs/README.md
+infra/postgres/*.sql
+
+# Python
+.venv/
 __pycache__/
-*.pyc   
-.venv
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Dados locais
 legado
-.venv
-
-
-
 dados_novos
 
+# Documentos e configuração local
+.claude
+ESTUDO_2010.pdf
+refactor
