@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Literal
 from concurrent.futures import ProcessPoolExecutor
 
-# Importe o guarda de trânsito (check_ml_capacity) e o entregador de ferramentas (get_process_pool)
+from novos_fatores_violencia.core.database import get_db
 from novos_fatores_violencia.core.dependencies import check_ml_capacity, get_process_pool
 from novos_fatores_violencia.services.linear_models_service import LinearModelService
 from novos_fatores_violencia.services.consulta_indicadores import IndicadoresBase
@@ -29,13 +30,14 @@ class OLSPayloadRequest(BaseModel):
 @router.post("/regressao-linear", dependencies=[Depends(check_ml_capacity)])
 async def rodar_regressao_linear(
     payload: OLSPayloadRequest,
-    db_repo: IndicadoresBase = Depends(),
+    session: AsyncSession = Depends(get_db),
     process_pool: ProcessPoolExecutor = Depends(get_process_pool) 
 ):
     """
     Roda um modelo de regressão linear OLS robusto utilizando 
     processamento em background multi-core via ProcessPool.
     """
+    db_repo = IndicadoresBase(session)
     servico = LinearModelService(db_repo=db_repo, process_pool=process_pool)
     
     dados = await servico.get_resultado_regressao(
