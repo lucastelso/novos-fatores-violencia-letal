@@ -31,10 +31,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="Novos Fatores Socioeconômicos da Violência Letal",
     lifespan=lifespan,
-    # API pública: a documentação só existe com EXPOR_DOCS=true
-    docs_url="/docs" if settings.EXPOR_DOCS else None,
-    redoc_url="/redoc" if settings.EXPOR_DOCS else None,
-    openapi_url="/openapi.json" if settings.EXPOR_DOCS else None,
+    # Documentação só com EXPOR_DOCS=true, sob o prefixo /api-dados para passar pelo
+    # Nginx (location = /api-dados/docs tem CSP próprio para o Swagger UI). Sem ReDoc:
+    # ele exigiria um CSP bem mais largo (fontes externas, workers via blob).
+    docs_url="/api-dados/docs" if settings.EXPOR_DOCS else None,
+    redoc_url=None,
+    openapi_url="/api-dados/openapi.json" if settings.EXPOR_DOCS else None,
 )
 
 # Prefixo sob o qual o Nginx expõe a API. Precisa bater com o `location` do nginx.conf
