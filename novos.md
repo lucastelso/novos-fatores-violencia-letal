@@ -1,0 +1,4 @@
+- Necessário que os modelos retornem também a UF ou o código do município no modelo, para que seja identificável qual o municipio de qual lugar que está em jogo cada um. Pode-se concatenar a UF no nome ou mandar o cod;
+- Criar um otimizador para o random forest (permissão separada pois frita o serv);
+- Criar um lugar para aplicar PCA, podendo escolher quantos fatores, mostrar o percentual de variância preservada e também um otimizador visando zerar o VIF;
+- pop_econ_ativa é um int codificado como float, mas deveria ser transformado em um percentil
