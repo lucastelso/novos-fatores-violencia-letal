@@ -1,22 +1,24 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Atualizado no fim da mesma sessão, depois das Etapas 0 e 1 do plano (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **23/11/2026, depois do merge KDE × GNOME (`653ae43`)** (ver §1 e o Changelog).
 >
-> **Convenções.** Só está aqui o que foi verificado: leitura do código, execução somente leitura (imports, lint, tipos, replicação numérica em memória) ou inspeção de artefatos (imagens Docker, dump SQL, parquets, notebooks). Inferências aparecem como **(não verificado)**. Caminhos de código sem prefixo são relativos a `backend/src/novos_fatores_violencia/`.
+> **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
-> **Estudo de referência.** `docs/referencias/ESTUDO_2010.pdf` **não existe** no repositório, e o conteúdo dele não foi presumido. Os números de 2010 citados aqui vêm do código, dos notebooks e do `readme.md` do legado (`legado/`, ignorado pelo git). A seção 4.6 mostra que esses números não são coerentes entre si.
+> **Convenções.** Só está aqui o que foi verificado: leitura do código, execução (testes, lint, tipos, replicação numérica em memória, smoke test da stack) ou inspeção de artefatos (imagens Docker, dump, parquets, notebooks). Inferências aparecem como **(não verificado)**. Caminhos de código sem prefixo são relativos a `backend/src/novos_fatores_violencia/`.
+>
+> **Estudo de referência.** O `ESTUDO_2010.pdf` está na raiz desde 20/11 (ignorado pelo git), mas **ainda não foi confrontado** com os números daqui (tarefa 0.8 do roadmap). Os números de 2010 citados vêm do código, dos notebooks e do `readme.md` do legado (`legado/`, ignorado pelo git). A seção 4.6 mostra que esses números não são coerentes entre si.
 
 ---
 
 ## 1. Resumo e ponto de parada
 
-**Agora (fim da sessão de 21/10/2026):** o backend volta a importar e a imagem nova sobe (`GET /api/health` → 200, verificado num container isolado). As 4 rotas do dashboard e o `POST /api/ml/regressao-linear` funcionam com os dados versionados de 2010 e estão cobertos por 30 testes. PCA, multinível e Random Forest continuam fora da API, e ainda não há frontend nem migrations. A stack está aplicada: backend recriado e nginx servindo `/api/*`, `/docs` e `/openapi.json` (ver Changelog).
+**Agora (23/11/2026, depois do merge):** o código junta a arquitetura do GNOME (pool forkserver com recriação, `check_thread_capacity`, `erros_http`, infra endurecida) e o trabalho do KDE (testes, schemas, correções). A stack sobe inteira pelo nginx (`https://localhost:8444`, backend `healthy`). As 4 rotas do dashboard e o `POST /api/ml/regressao-linear` respondem com o banco real, e o OLS reproduz o legado (n = 282, R² = 0,2118; Box-Cox λ = 0,2138). São 31 testes passando. PCA, multinível e Random Forest continuam fora da API, e ainda não há frontend nem migrations.
 
-**Na retomada, antes desta sessão:** o backend não subia. O dashboard descritivo existia, mas 3 das 4 rotas tinham caminhos que respondiam 500. O OLS estava a meio caminho. Não havia testes.
+**Na retomada de 21/10:** o backend não subia. O dashboard descritivo existia, mas 3 das 4 rotas tinham caminhos que respondiam 500. O OLS estava a meio caminho. Não havia testes.
 
 ### Linha do tempo
 
-93 commits, branch única `main`, sem stash e sem tags, sincronizada com `origin/main`.
+Duas máquinas (KDE e GNOME) partiram de `7d4b8f0` e trabalharam em paralelo. Em 23/11 o GNOME fez force-push sobre o `origin/main` do KDE, e a integração foi feita por merge (`653ae43`). Refs de segurança locais (só no KDE): `backup/kde` e `backup/gnome`.
 
 | Período | Commits | O que entrou |
 |---|---|---|
@@ -24,8 +26,11 @@
 | 01–14/09 | `ba689a1`…`91d53f5` | ProcessPool e semáforo no lifespan; estatísticas descritivas; comparação de indicadores; Dockerfile em dois estágios; PCA adaptada ao Polars; schemas Pydantic; certificados TLS |
 | 20–26/09 | `c83a9a3`…`634a27d` | Parquets dos fatores e `carga_consolidada`; serviços passam a devolver `dict` (`b7febab`); testes estatísticos reescritos (`e921447`); `LinearRegressionEngine` (`c5ec4a8`); esboço do multinível com juliacall (`6b2ed9b`); R² de Nakagawa (`4ee77ef`); README |
 | 04–12/10 | `4a64208`…`7d4b8f0` | Separação das dependências do pool (`c2254d8`); worker do OLS (`db7ea21`); `LinearModelService` (`a1ce791`); esboço de `POST /ml/regressao-linear` (`8567f92`); correção dos `__init__ .py` com espaço no nome e de `depencies.py` (`7d4b8f0`) |
+| 21/10–08/11 (KDE) | `7d7eca6`…`5ff9ce5` | Este documento; chave TLS fora do git; `.dockerignore`; grupo dev e `uv.lock`; scripts manuais em `backend/scripts/`; DataFrame entre as camadas; ProcessPool com spawn e BLAS em 1 thread; prefixo `/api`; Shapiro-Francia corrigido; 30 testes; Swagger fixo; dump `.dump` com scripts de geração e restauração |
+| 20–23/11 (GNOME) | `00bb184`…`852c305` | `cod_ibge` inteiro no ETL; peças do templates-stack (`core/process_pool.py` com forkserver, `check_thread_capacity`, `erros_http`, `database`/`repository` endurecidos, Dockerfile e `.dockerignore` em lista branca, nginx com snippets); `workers/`; `CLAUDE.md` novo; refatoração do PCA; `diagnostico_e_roadmap.md` (fora do git até o merge) |
+| 23/11 | `653ae43` e seguintes | Merge KDE × GNOME (detalhes no Changelog); roadmap e `.claude/` versionados |
 
-### Onde parou (diagnóstico da retomada)
+### Onde parou (diagnóstico da retomada de 21/10)
 
 O trabalho parou **na ligação ponta a ponta do primeiro endpoint de ML (OLS)**. Os itens abaixo descrevem o estado encontrado; a situação de cada um após esta sessão está na §6.
 
@@ -50,27 +55,34 @@ O trabalho parou **na ligação ponta a ponta do primeiro endpoint de ML (OLS)**
 
 ```mermaid
 flowchart LR
-    cli["Navegador / cliente HTTP"] -->|"HTTPS :8444 · HTTP :8088 redireciona"| ngx["nginx 1.31.3 · TLS autoassinado"]
-    ngx -->|"/api/* · 5 r/s, burst 10"| app
-    ngx -.->|"/docs e /openapi.json (só no working tree)"| app
+    cli["Navegador / cliente HTTP"] -->|"HTTPS :8444 · HTTP :8088<br/>só 127.0.0.1 (APP_BIND_IP)"| ngx["nginx · TLS local, snippets de cabeçalhos, gzip"]
+    ngx -->|"/api/* · 10 r/s, burst 20"| app
+    ngx -->|"/api/ml/* · 1 r/s, burst 3"| app
+    ngx -->|"= /api/docs · CSP própria (jsDelivr)"| app
 
-    subgraph be["backend · uvicorn, 1 processo"]
-        app["main.py · FastAPI, prefixo /api<br/>lifespan: Semaphore(n) + ProcessPoolExecutor(n)"]
+    subgraph be["backend · uvicorn, 1 processo, non-root"]
+        app["main.py · FastAPI, prefixo /api<br/>lifespan: iniciar_pool + Semaphore(MAX_WORKERS)"]
+        dep["api/dependencias.py · IndicadoresRepoDep"]
         rd["api/r_dashboard.py · 4 GET /dashboard/*"]
-        rm["api/r_ml_models.py · POST /ml/regressao-linear"]
+        rm["api/r_ml_models.py · POST /ml/regressao-linear<br/>check_thread_capacity (429)"]
+        err["core/erros_http.py · com_erros_http<br/>422 · 404 · 504"]
         ind["services/consulta_indicadores.py · IndicadoresBase"]
         lms["services/linear_models_service.py"]
         repo["core/repository.py · fetch_as_polars"]
-        pool[["ProcessPoolExecutor · spawn, BLAS com 1 thread"]]
-        wk["services/ml_workers.py"]
+        pool[["core/process_pool.py · forkserver<br/>BLAS 1 thread · recria se quebrar"]]
+        wk["workers/regressao_workers.py"]
         ols["machine_learning/regression_models.py<br/>+ utils/statstests.py"]
         app --> rd
         app --> rm
-        rd --> ind
+        rd --> dep
+        rm --> dep
+        rd -.-> err
+        rm -.-> err
+        dep --> ind
         rm --> lms
         lms --> ind
         ind --> repo
-        lms -->|"run_in_executor"| pool
+        lms -->|"executar_no_pool"| pool
         pool --> wk --> ols
     end
 
@@ -92,24 +104,30 @@ flowchart LR
 
 ### 2.2 Camadas
 
-- **core** (`core/`):
-  - `config.py`: pydantic-settings; lê `.env` e `../.env`; monta a URL `postgresql+psycopg`.
-  - `database.py`: engine assíncrona, pool de 10 + 20 conexões, `statement_timeout` de 60 s, dependência `get_db`.
-  - `dependencies.py`: `check_ml_capacity` (semáforo com timeout de 2 s, que responde 503), `get_process_pool` e os aliases `ProcessPoolDep` e `IndicadoresRepoDep`.
+- **core** (`core/`, não importa `services/` nem `api/`):
+  - `config.py`: pydantic-settings; lê `.env` e `../.env`; monta a URL `postgresql+psycopg`; `MAX_WORKERS_ML` (opcional) e `EXPOR_DOCS` (padrão `true`).
+  - `database.py`: engine assíncrona com `hide_parameters`, pool de 10 + 5 conexões, `pool_timeout` de 5 s, `pool_recycle` de 30 min e `statement_timeout` de 18 s; `get_db` faz rollback se a rota falhar.
+  - `process_pool.py`: pool único com contexto `forkserver`, pré-carga de `MODULOS_DOS_WORKERS` e initializer `workers.limitar_threads_blas`. O tamanho vem de `calcular_workers_ml` (`MAX_WORKERS_ML` ou CPUs disponíveis − 1, entre 1 e 4). Expõe `iniciar_pool`/`obter_pool`/`encerrar_pool`/`executar_no_pool` e recria o pool em `BrokenProcessPool`.
+  - `check_thread_capacity.py`: semáforo `app.state.ml_semaphore` (uma vaga por worker); responde 429 se não houver vaga em 0,5 s.
+  - `erros_http.py`: `EntradaInvalida` → 422, `NaoEncontrado` → 404, `statement_timeout` (SQLSTATE 57014) → 504; `com_erros_http` traduz na rota.
   - `logger.py`: logger para stdout.
-- **Repositório** (`core/repository.py`): `FetchFromDB.fetch_as_polars` executa SQL parametrizado numa `AsyncSession`. O `Result` já vem bufferizado; a conversão para `pl.DataFrame` roda em `asyncio.to_thread`. Os serviços herdam dessa classe.
+- **Repositório** (`core/repository.py`): `FetchFromDB.fetch_as_polars` executa SQL parametrizado numa `AsyncSession`. A conversão para `pl.DataFrame` (ou `LazyFrame`, com `lazy=True`) roda em `asyncio.to_thread`, com `infer_schema_length=None`. Os serviços herdam dessa classe.
 - **Serviços** (`services/`):
-  - `IndicadoresBase`: consultas do dashboard e dos fatores; devolve `pl.DataFrame` (o envelope da resposta é montado na rota).
-  - `LinearModelService`: busca no banco e delega o OLS ao ProcessPool.
-  - `ConsolidacaoModelagemService`: pivot e PCA no ProcessPool; não está ligado à API.
+  - `IndicadoresBase`: consultas do dashboard e dos fatores; devolve `pl.DataFrame` (o envelope da resposta é montado na rota); unidade fora da lista branca → `EntradaInvalida`.
+  - `LinearModelService`: busca os fatores, descarta nulos (`NaoEncontrado` se nada sobrar) e despacha o OLS com `executar_no_pool`.
+  - `ConsolidacaoModelagemService`: pivot e PCA; não está ligado à API.
   - Cliente do Ipeadata: não está ligado à API.
-- **Engines** (`machine_learning/`, `utils/statstests.py`): código síncrono e sem I/O. Hoje só `LinearRegressionEngine` é alcançável pela API, via `services/ml_workers.py`.
+- **Workers** (`workers/`): funções puras despachadas ao pool (`regressao_workers.worker_ols_treinamento`) e o initializer de BLAS. O contrato está no docstring de `workers/__init__.py`.
+- **Engines** (`machine_learning/`, `utils/statstests.py`): código síncrono e sem I/O. Hoje só `LinearRegressionEngine` é alcançável pela API.
 - **API** (`main.py`, `api/`):
-  - Prefixo `/api`, com o router `/dashboard` (4 GET) e o router `/ml` (1 POST).
-  - O lifespan cria `asyncio.Semaphore(n)` e `ProcessPoolExecutor(n)` com `spawn` e um initializer que limita BLAS/OpenMP a 1 thread por worker. `n` vem de `ML_WORKERS` ou das CPUs disponíveis menos uma, entre 1 e 4.
-  - Modelo de concorrência: I/O assíncrono; conversões leves em thread; ML num processo separado, limitado pelo semáforo.
-- **ETL** (`etl/`): scripts manuais que fazem `create_all` e inserem os parquets de `dados_legado/`.
-- **Infra:** o compose sobe `postgres`, `backend` e `nginx`. O nginx tem TLS autoassinado, cabeçalhos de segurança e rate limit de 5 r/s em `/api/`. O certificado e a chave são gerados em cada máquina (§7.1).
+  - Prefixo `/api`, com o router `/dashboard` (4 GET) e o router `/ml` (1 POST). O repositório é injetado por `api/dependencias.py` (`IndicadoresRepoDep`).
+  - Swagger em `/api/docs` e contrato em `/api/openapi.json`, só com `EXPOR_DOCS=true`; assets do `swagger-ui-dist` fixados em 5.34.0.
+  - Modelo de concorrência: I/O assíncrono; conversões leves em thread; ML num processo do pool, limitado pelo semáforo (uma tarefa por requisição).
+- **ETL** (`etl/`): scripts manuais que fazem `create_all` e inserem os parquets de `dados_legado/`; `cod_ibge` como Int32 (GNOME, `00bb184`).
+- **Infra:**
+  - O compose sobe `postgres`, `backend` (com healthcheck em `/api/health`) e `nginx`, com as portas presas a `${APP_BIND_IP:-127.0.0.1}`.
+  - O nginx carrega `snippets/cabecalhos_seguranca.conf` em toda location, com CSP por location, gzip, `client_max_body_size 1m`, timeouts em ordem (18 s < 20 s < 25 s) e rate limit de 10 r/s na API e 1 r/s em `/api/ml/`.
+  - Certificado local `local.pem`/`local-key.pem`, gerado em cada máquina (§7.1).
 - **Frontend:** inexistente (`frontend/.gitkeep`).
 
 ### 2.3 Stack e versões fixadas hoje
@@ -120,9 +138,9 @@ flowchart LR
 | Python (imagem) | 3.12.15 (`python:3.12-slim-bookworm`, resolvida nos builds de 12/10 e 21/10) | tag, sem digest |
 | PostgreSQL | 17.10 (`postgres:17-bookworm`) | tag, sem digest |
 | nginx | 1.31.3 (`nginx:alpine`) | tag flutuante |
-| uv no build | `ghcr.io/astral-sh/uv:latest` | **não fixado** |
+| uv no build | `ghcr.io/astral-sh/uv:0.11.26` | fixado (GNOME) |
 | Julia | host: 1.12.6 (juliaup); imagem: **ausente** | pacotes Julia sem versão (`machine_learning/mixed_models_regression.py:23`) |
-| Dependências Python | `backend/requirements.txt` (gerado por `uv pip compile`): fastapi 0.141.1, starlette 1.6.0, uvicorn 0.52.4, pydantic 2.13.4, pydantic-settings 2.15.0, sqlalchemy 2.0.52, psycopg 3.3.4 (binary 3.3.4, pool 3.3.1), alembic 1.19.1, polars 1.43.2, pyarrow 25.0.1, numpy 2.5.2, scipy 1.18.1, scikit-learn 1.9.0, statsmodels 0.14.6, juliacall 0.9.35 (juliapkg 0.1.26), httpx 0.28.1 e **pandas 3.0.5 (transitiva via statsmodels)** | `==` sem hashes; o `.venv` bate 100% com o arquivo (verificado). O `backend/uv.lock` (criado nesta sessão) fixa as mesmas versões de runtime e declara o `threadpoolctl` 3.6.0, que antes era só transitivo |
+| Dependências Python | `backend/requirements.txt` (gerado por `uv pip compile`): fastapi 0.141.1, starlette 1.6.0, uvicorn 0.52.4, pydantic 2.13.4, pydantic-settings 2.15.0, sqlalchemy 2.0.52, psycopg 3.3.4 (binary 3.3.4, pool 3.3.1), alembic 1.19.1, polars 1.43.2, pyarrow 25.0.1, numpy 2.5.2, scipy 1.18.1, scikit-learn 1.9.0, statsmodels 0.14.6, juliacall 0.9.35 (juliapkg 0.1.26), httpx 0.28.1 e **pandas 3.0.5 (transitiva via statsmodels)** | `==` sem hashes; o `.venv` bate 100% com o arquivo (verificado). O `backend/uv.lock` fixa as mesmas versões de runtime (conferido com `uv lock --check` em 23/11). O `threadpoolctl` 3.6.0 é dependência direta no `pyproject.toml` e no `requirements.txt` |
 | Dev | pytest 9.1.1, pytest-asyncio 1.4.0, ruff 0.17.1, mypy 2.4.0 (versões atuais no PyPI em 21/10/2026) | grupo `dev` do `pyproject.toml`, fixado no `uv.lock` e instalado no `.venv`. O hook do Claude Code ainda usa o ruff do sistema (0.16.8) |
 | Legado (referência) | Python 3.11.16, numpy 1.26.4, pandas 2.2.3, scikit-learn 1.5.2 (pickle do RF gravado com 1.5.1), scipy 1.13.1, statsmodels 0.14.6, statstests 1.0.9 | venv local `legado/fatores_violencia_letal/` |
 
@@ -144,7 +162,7 @@ A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/i
 
 ### 3.2 Estado do banco
 
-- O banco em execução **não foi inspecionado**, porque as regras do projeto bloqueiam `psql`. O `.claude/schemas/schemas_postgres.md` (DDL fornecido pelo autor, não rastreado) mostra `cod_ibge integer`, alinhado ao ORM.
+- O banco em execução **não foi inspecionado**, porque as regras do projeto bloqueiam `psql`. O `.claude/schemas/schemas_postgres.md` (DDL fornecido pelo autor, versionado desde 23/11) mostra `cod_ibge integer`, alinhado ao ORM. Em 23/11 o banco de dev respondeu às rotas com 41 indicadores, 11.603 linhas em `agregar-indicador` por município (pop ≥ 100 mil) e 282 municípios no OLS.
 - O dump versionado (`infra/postgres/backup_fatores_violencia_20261108_201636.dump`, de 08/11, pg_dump 17.10, formato custom, sem dono nem privilégios) substituiu o de 27/08. Nele `cod_ibge` já é `integer`, alinhado ao ORM. Os índices de `consolidado_modelagem` ainda **divergem do ORM**: o índice `(ano_referencia, taxa_violencia)` se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`) e existe um `ix_consolidado_ano_taxa_desc` `(ano_referencia, taxa_violencia DESC NULLS LAST)` que o ORM não declara. A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
 - Contagens no dump: `dim_municipios` 5.596; `dim_indicadores` 41; `fato_indicadores_brutos` 227.851; `consolidado_modelagem` 282; `dim_fatores_pca` 0. O dump não contém roles nem senhas.
 - Gerar e carregar o dump: `infra/postgres/gerar_dump.sh` e `infra/postgres/restaurar_banco.sh` (ver README). A restauração foi testada num container descartável com outro usuário: o banco restaurado bate com o dump em schema, dados e sequences.
@@ -195,7 +213,7 @@ Existem **duas medidas diferentes com o mesmo nome**:
 | Etapa | Arquivo | Estado | Na API? |
 |---|---|---|---|
 | Testes de diagnóstico | `utils/statstests.py` | implementado; Shapiro-Francia corrigido em `7b018d6` | via OLS |
-| PCA temática | `machine_learning/pca_extractor.py` | implementado; reproduz o legado | não |
+| PCA temática | `machine_learning/pca_extractor.py` | implementado. A versão anterior reproduzia o legado; a refatoração do GNOME (`86a8b73`: atributos `*_` ao estilo sklearn, máscara de linhas finitas) **ainda não foi verificada** contra o legado (roadmap 3.2) | não |
 | OLS (y sem transformação, log10, ln ou Box-Cox) | `machine_learning/regression_models.py` | implementado, sem IC e sem transformação inversa | sim (`POST /api/ml/regressao-linear`) |
 | Multinível (RLMM-BC) | `machine_learning/mixed_models_regression.py` | esboço, **nunca executado** | não |
 | Random Forest | `machine_learning/random_forest.py` | **arquivo vazio** | não |
@@ -361,20 +379,24 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 
 | Módulo | Função |
 |---|---|
-| `main.py` | Cria o app FastAPI e o lifespan (semáforo + ProcessPool com spawn), dimensiona o pool (`calcular_workers_ml`) e monta os routers sob `/api`. |
-| `core/config.py` | Lê as credenciais do Postgres com pydantic-settings e monta a URL `postgresql+psycopg`. |
-| `core/database.py` | Define a engine assíncrona, a `AsyncSessionLocal` e a dependência `get_db`. |
-| `core/dependencies.py` | Contém `check_ml_capacity` (semáforo, timeout de 2 s, responde 503), `get_process_pool`, `get_indicadores_repo` e os aliases `ProcessPoolDep` e `IndicadoresRepoDep`. |
+| `main.py` | Cria o app FastAPI, o lifespan (`iniciar_pool`/`encerrar_pool` + semáforo com `MAX_WORKERS` vagas), a rota do Swagger em `/api/docs` (só com `EXPOR_DOCS`) e monta os routers sob `/api` (`PREFIXO_API`). |
+| `core/config.py` | Lê as credenciais do Postgres, `MAX_WORKERS_ML` e `EXPOR_DOCS` com pydantic-settings e monta a URL `postgresql+psycopg`. |
+| `core/database.py` | Define a engine assíncrona (endurecida: `hide_parameters`, timeouts, `pool_recycle`), a `AsyncSessionLocal` e a dependência `get_db` com rollback. |
+| `core/process_pool.py` | Pool único (forkserver, pré-carga dos workers, initializer de BLAS, `calcular_workers_ml`, `executar_no_pool`, recriação do pool quebrado). |
+| `core/check_thread_capacity.py` | Dependência das rotas CPU-bound: semáforo com timeout de 0,5 s, responde 429. |
+| `core/erros_http.py` | Exceções de domínio (`EntradaInvalida`, `NaoEncontrado`) e `com_erros_http` (422, 404, 504). |
 | `core/logger.py` | Configura um logger colorido para stdout, com nível DEBUG fixo. |
-| `core/repository.py` | `FetchFromDB.fetch_as_polars` converte SQL parametrizado em `pl.DataFrame`, com a conversão em thread. |
+| `core/repository.py` | `FetchFromDB.fetch_as_polars` converte SQL parametrizado em `pl.DataFrame` (ou `LazyFrame`), com a conversão em thread. |
 | `models/indicadores.py` | ORM das 5 tabelas, com naming convention. |
 | `schemas/schema_dashboard.py` | Modelos Pydantic de resposta do dashboard (`APIResponse[T]` genérico). |
 | `schemas/schema_ml.py` | Payload do OLS (`OLSPayloadRequest`) e contrato da resposta (`RespostaOLS`). |
-| `api/r_dashboard.py` | 4 rotas GET: lista, agregação, comparação e estatísticas de indicadores. |
-| `api/r_ml_models.py` | `POST /ml/regressao-linear` com payload validado; responde `RespostaOLS`, ou 404 quando o ano não tem dados. |
+| `api/dependencias.py` | `get_indicadores_repo` e o alias `IndicadoresRepoDep` (ponto de troca do repositório nos testes). |
+| `api/r_dashboard.py` | 4 rotas GET: lista, agregação, comparação e estatísticas de indicadores; chamadas embrulhadas em `com_erros_http`. |
+| `api/r_ml_models.py` | `POST /ml/regressao-linear` com payload validado e `check_thread_capacity`; responde `RespostaOLS`, 404 quando o ano não tem dados e 422 com fator desconhecido. |
 | `services/consulta_indicadores.py` | `IndicadoresBase`: SQL do dashboard e dos fatores, devolvendo `pl.DataFrame`. |
-| `services/linear_models_service.py` | Busca os fatores e envia o OLS ao ProcessPool. |
-| `services/ml_workers.py` | Initializer do pool (BLAS com 1 thread) e função de topo, serializável por pickle, que roda o OLS dentro do worker. |
+| `services/linear_models_service.py` | Busca os fatores e despacha o OLS com `executar_no_pool`. |
+| `workers/__init__.py` | Contrato dos workers (docstring) e `limitar_threads_blas`, o initializer do pool. |
+| `workers/regressao_workers.py` | `worker_ols_treinamento`: função pura que ajusta o OLS dentro do worker. |
 | `services/modelagem_service.py` | Pivot da tabela fato e PCA temática no ProcessPool; não está ligado à API. |
 | `services/api_ipea.py` | Cliente assíncrono do OData do Ipeadata; só o script `backend/scripts/api_ipea_manual.py` o usa. |
 | `services/readme.md` | Notas sobre os indicadores do dashboard. |
@@ -387,60 +409,61 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `etl/carga_inicial.py` | Roda `create_all` e carrega municípios, indicadores e fatos a partir do parquet de 2010. |
 | `etl/carga_consolidada.py` | Carrega os fatores da PCA e a taxa de 2010 em `consolidado_modelagem`. |
 | `dados_legado/*.parquet` | Base de 2010 (5.596 municípios) e fatores dos 282, em duas cópias (float32 com `COD`; float64 sem `COD`). |
-| `backend/tests/` | 30 testes pytest, sem banco: rotas com repositório falso, OLS ponta a ponta no ProcessPool, Shapiro-Francia e OLS contra o notebook legado, dimensionamento do pool. |
-| `backend/scripts/` | Scripts manuais (Ipeadata e consulta ao banco), fora da coleta do pytest e da imagem. |
-| `backend/Dockerfile` | Build em dois estágios (uv, venv em `/opt/venv`) com runtime non-root. |
-| `backend/.dockerignore` | Tira do contexto de build o `.venv`, caches, `.env`, testes, scripts e `dados_legado`. |
-| `backend/pyproject.toml` | Metadados, dependências com `>=`, grupo `dev`, ruff (line-length 100), mypy estrito com plugin do pydantic e pytest. |
+| `backend/tests/` | 31 testes pytest, sem banco: rotas com repositório falso, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, dimensionamento do pool, BLAS com 1 thread, Swagger fixo. |
+| `backend/scripts/` | Scripts manuais (Ipeadata, consulta ao banco e PCA), fora da coleta do pytest e da imagem. |
+| `backend/Dockerfile` | Build em dois estágios (uv 0.11.26, venv em `/opt/venv`, `COPY src/`) com runtime non-root e `--proxy-headers --forwarded-allow-ips`. |
+| `backend/.dockerignore` | Lista branca: só `pyproject.toml`, `requirements.txt` e `src/` (sem `src/tests` e `dados_legado`). |
+| `backend/pyproject.toml` | Metadados, dependências com `>=`, grupo `dev`, ruff (`select = E, F, I, UP`; line-length 100), mypy estrito com plugin do pydantic e overrides de stubs, pytest. |
 | `backend/requirements.txt` | Lock gerado por `uv pip compile`, sem hashes e sem as dependências de dev; alimenta a imagem. |
 | `backend/uv.lock` | Lock do uv: runtime idêntico ao `requirements.txt`, mais as ferramentas de dev. |
-| `docker-compose.yml` | Sobe nginx, postgres e backend; o serviço de frontend está comentado. |
-| `infra/nginx/nginx.conf` | TLS, cabeçalhos de segurança, rate limit e proxy de `/api-dados`. |
-| `infra/nginx/certs/` (ignorado) | Certificado autoassinado e chave, gerados em cada máquina (§7.1). |
+| `docker-compose.yml` | Sobe nginx, postgres e backend (healthcheck em `/api/health`), com portas em `${APP_BIND_IP:-127.0.0.1}`; o serviço de frontend está comentado. |
+| `infra/nginx/nginx.conf` + `snippets/` | TLS, cabeçalhos de segurança por location, CSP, gzip, rate limit (API e `/api/ml/`) e proxy de `/api`. |
+| `infra/nginx/certs/` (ignorado, exceto o README) | `local.pem` e `local-key.pem`, gerados em cada máquina (§7.1). Os antigos `certificado.crt`/`chave.key` do KDE não são mais usados e podem ser apagados. |
 | `infra/postgres/backup_*.dump` | Dump de 08/11 (formato custom do pg_dump). |
 | `infra/postgres/gerar_dump.sh`, `restaurar_banco.sh` | Geram o dump a partir do container e o carregam em outra máquina. |
-| `README.md`, `roadmap.md` | Visão e roadmap; o README descreve uma estrutura que não existe. |
+| `README.md`, `roadmap.md`, `novos.md` | Visão, roadmap original e ideias soltas do autor; o README descreve uma estrutura que não existe. |
+| `docs/diagnostico_e_roadmap.md` | O plano vigente (fases 0–7 com checkboxes). |
 | `legado/` (ignorado) | Código, notebooks, dados e modelos do TCC (Python 3.11, pandas). |
 | `dados_novos/` (ignorado) | Arquivos XLS do Ipeadata para 2022 e uma cópia da base de 2010. |
-| `.claude/`, `CLAUDE.md` (não rastreados) | Regras, hooks e permissões do assistente. |
+| `.claude/`, `CLAUDE.md` | Regras por pasta, schema do banco, hook e permissões do assistente; versionados desde 23/11 (exceto `.claude/settings.local.json`). |
 
 ---
 
 ## 6. Dívida técnica e riscos
 
-Situação no fim da sessão de 21/10/2026: os itens marcados **Resolvido** ou **Parcial** citam o commit; os demais seguem abertos.
+Situação em 23/11/2026 (depois do merge): os itens marcados **Resolvido** ou **Parcial** citam o commit; os demais seguem abertos. Quando há tarefa correspondente no roadmap, ela aparece como "roadmap X.Y".
 
 ### Alta
 
 | ID | Item | Evidência |
 |---|---|---|
-| A1 | Backend não inicia; container em loop de reinício. **Resolvido no código** (`311f4be`); o container da stack ainda não foi recriado (§7.2) | `api/r_ml_models.py:7` (`SyntaxError`) e `:8` (`IndicadoresRepoDep`/`ProcessPoolDep` inexistentes); em `HEAD`, `api/r_dashboard.py:9`; `docker ps` |
+| A1 | Backend não inicia; container em loop de reinício. **Resolvido** (`311f4be`). Em 23/11 o container ainda rodava a imagem de 12/10 em loop; foi reconstruído e está `healthy` (§8) | `api/r_ml_models.py:7` (`SyntaxError`) e `:8` (`IndicadoresRepoDep`/`ProcessPoolDep` inexistentes); em `HEAD`, `api/r_dashboard.py:9`; `docker ps` |
 | A2 | O OLS quebra mesmo com os imports corrigidos: `.is_empty()` é chamado sobre um `dict`. **Resolvido** (`1343adf`) | `services/linear_models_service.py:28-30`; `services/consulta_indicadores.py:342-345` |
 | A3 | Shapiro-Francia com p-valor errado, o que inverte conclusões. **Resolvido** (`7b018d6`) | `utils/statstests.py:58,66-68` (tabela da seção 4.3) |
 | A4 | Chave privada TLS, não cifrada, versionada em 2 commits. **Parcial**: fora do índice e rotacionada (`b70bd02`); reescrever o histórico depende de D6 | `infra/nginx/certs/chave.key` (`50d59ef`, `91d53f5`); visibilidade do repositório no GitHub **não verificada** |
 | A5 | Duas "taxas de violência" sob o mesmo código, e o metadado não corresponde ao dado | `etl/carga_inicial.py:69,225`; `etl/carga_consolidada.py:14`; `models/indicadores.py:92` |
 | A6 | Números de 2010 incoerentes entre readme e notebook, e não comparáveis entre si (0,617 × 0,683) | `legado/readme.md`; `legado/treinamento_random_forest.py:71-106`; seção 4.6 |
-| A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `services/modelagem_service.py:135` |
-| A8 | A imagem do backend inclui o `.venv` local (camada `COPY . .` de 769 MB) e não tem Julia nem sysimage. **Parcial**: com o `.dockerignore` (`2603a4e`), a camada caiu para 291 kB e a imagem de 2,34 para 1,34 GB; Julia depende de D4 | o contexto `./backend` não tem `.dockerignore` próprio (`docker-compose.yml:37`); `backend/Dockerfile:26,53` |
-| A9 | O ProcessPool usa `fork` (padrão do Python 3.12 no Linux, verificado) num processo com threads; o Julia é inicializado no import. **Parcial**: `spawn` (`72238e1`); a inicialização do Julia no import depende de D4 | `main.py:22`; `machine_learning/mixed_models_regression.py:11-26` |
+| A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox (roadmap 2.6b, necessário para o scatter y × ŷ) | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `services/modelagem_service.py:135` |
+| A8 | A imagem do backend inclui o `.venv` local (camada `COPY . .` de 769 MB) e não tem Julia nem sysimage. **Parcial**: com o `.dockerignore` (`2603a4e`), a camada caiu para 291 kB e a imagem de 2,34 para 1,34 GB. Desde o merge, `.dockerignore` em lista branca e `COPY src/` (GNOME); imagem de 1,34 GB em 23/11. Falta Julia (roadmap 4.1) | o contexto `./backend` não tem `.dockerignore` próprio (`docker-compose.yml:37`); `backend/Dockerfile:26,53` |
+| A9 | O ProcessPool usa `fork` (padrão do Python 3.12 no Linux, verificado) num processo com threads; o Julia é inicializado no import. **Parcial**: `spawn` (`72238e1`), depois `forkserver` com pré-carga dos workers (GNOME, `core/process_pool.py`); falta tirar a inicialização do Julia do import (roadmap 4.1–4.3) | `core/process_pool.py`; `machine_learning/mixed_models_regression.py:11-26` |
 
 ### Média
 
 | ID | Item | Evidência |
 |---|---|---|
-| M1 | Dimensionamento do pool: 1 worker em máquinas com até 11 CPUs, nenhum teto em máquinas grandes, e a cota de CPU do container é ignorada. Semáforo e pool usam o mesmo `n`, o que só é coerente se cada requisição gerar uma única tarefa. A docstring fala em "ThreadPool (Julia)". **Resolvido** (`72238e1`): `ML_WORKERS` ou CPUs disponíveis − 1, entre 1 e 4; a cota de CPU (`--cpus`) deve ser refletida em `ML_WORKERS` | `main.py:15-16,21-22`; `core/dependencies.py:9-10,15` |
+| M1 | Dimensionamento do pool: 1 worker em máquinas com até 11 CPUs, nenhum teto em máquinas grandes, e a cota de CPU do container é ignorada. Semáforo e pool usam o mesmo `n`, o que só é coerente se cada requisição gerar uma única tarefa. A docstring fala em "ThreadPool (Julia)". **Resolvido** (`72238e1`; no merge, variável renomeada para `MAX_WORKERS_ML`): `MAX_WORKERS_ML` ou CPUs disponíveis − 1, entre 1 e 4; a cota de CPU (`--cpus`) deve ser refletida em `MAX_WORKERS_ML` | `core/process_pool.py` (`calcular_workers_ml`) |
 | M2 | Rotas do dashboard que respondem 500: `comparar-indicadores` (o caminho padrão devolve `DataFrame`), `estatisticas-indicador` (o indicador padrão `taxa_violencia_letal` não existe) e `agregar-indicador` com `uf` ou `regiao` (o schema exige `uf` e `cod_ibge`). **Resolvido** (`1343adf`) | `services/consulta_indicadores.py:184-185,253-254`; `api/r_dashboard.py:95`; `schemas/schema_dashboard.py:27-28` |
 | M3 | `str(e)` é exposto ao cliente, e a captura genérica transforma 4xx em 500. **Resolvido** (`1343adf`) | `api/r_dashboard.py:32-36,58-62,84-88,108-112` |
 | M4 | Sem Alembic (o pacote está instalado, mas não há `alembic.ini` nem `versions/`); o schema é criado com `create_all`; já houve drift | `etl/carga_inicial.py:177-178`; `etl/carga_consolidada.py:83-84`; dump × `models/indicadores.py:41,104` |
-| M5 | ETL inicial incompatível com o ORM atual: a junção texto × inteiro dá `SchemaError` no Polars 1.43.2 (comportamento verificado; não executado contra o banco). Também não usa COPY, fixa o ano em 2010, e o `DO NOTHING` não corrige valores já gravados | `etl/carga_inicial.py:78,126-129,143-165,239`; `etl/carga_consolidada.py:34,61-63` |
+| M5 | ETL inicial incompatível com o ORM atual: a junção texto × inteiro dá `SchemaError` no Polars 1.43.2 (comportamento verificado; não executado contra o banco). **Parcial**: o GNOME passou `cod_ibge` para Int32 nos dois lados da junção (`00bb184`); ainda não executado contra um banco. Também não usa COPY, fixa o ano em 2010, e o `DO NOTHING` não corrige valores já gravados | `etl/carga_inicial.py:78,126-129,143-165,239`; `etl/carga_consolidada.py:34,61-63` |
 | M6 | A API conecta ao banco como superusuário do Postgres | `core/config.py:6-7`; `docker-compose.yml:21-22,40-41` |
 | M7 | Nenhum teste: os scripts em `tests/` não têm funções `test_*`, e `api_test.py` chama `main()` sem argumentos e depende da rede. **Parcial**: 30 testes sem banco (`72238e1`, `1343adf`, `7b018d6`) e scripts movidos para `backend/scripts/` (`09df5ac`); faltam testes de integração | `backend/src/tests/api_test.py:5,79`; `backend/src/tests/fetch_data_test.py` |
-| M8 | Dependências não reprodutíveis: sem `uv.lock`, sem hashes, dependências de dev ausentes, `uv:latest`, imagens por tag, pacotes Julia sem versão. **Parcial**: `uv.lock` e ferramentas de dev fixadas (`1f1f43b`) | `backend/pyproject.toml:14-38`; `backend/Dockerfile:16`; `docker-compose.yml:3,18`; `machine_learning/mixed_models_regression.py:23` |
+| M8 | Dependências não reprodutíveis: sem `uv.lock`, sem hashes, dependências de dev ausentes, `uv:latest`, imagens por tag, pacotes Julia sem versão. **Parcial**: `uv.lock` e ferramentas de dev fixadas (`1f1f43b`); uv do build fixado em 0.11.26 (GNOME). Faltam hashes, digests das imagens e versões do Julia | `backend/pyproject.toml:14-38`; `backend/Dockerfile:16`; `docker-compose.yml:3,18`; `machine_learning/mixed_models_regression.py:23` |
 | M9 | Código morto ou duplicado. **Parcial**: `services/resultado_ml.py` removido (`a668700`) | `services/resultado_ml.py:5,33` (segunda `LinearModelService`, com `await` em método síncrono); `services/modelagem_service.py`; `machine_learning/mixed_models_regression.py`; `machine_learning/random_forest.py` (vazio) |
 | M10 | `@formula` recebe uma `String`; o R² de Nakagawa só é correto para intercepto aleatório (no legado, também usa variâncias relativas à escala) | `machine_learning/mixed_models_regression.py:104,128`; `legado/models.py:406-407` |
 | M11 | Validade de construto dos fatores Emprego e População (decisão do autor) | seção 4.2 |
-| M12 | Insumos e referência fora do git (`legado/`, `dados_novos/`); o PDF do estudo não está no repositório | `.gitignore:5,10`; `docs/referencias/` inexistente |
-| M13 | Hardening de containers pendente para produção: o código pertence ao `appuser`; não há `HEALTHCHECK` nem `--proxy-headers`; o compose não define `read_only`, `cap_drop`, `no-new-privileges` nem limites de recursos | `backend/Dockerfile:50,53,59`; `docker-compose.yml` |
+| M12 | Insumos e referência fora do git (`legado/`, `dados_novos/`, `ESTUDO_2010.pdf`). **Parcial**: o PDF está na raiz desde 20/11, ignorado pelo git por decisão do autor | `.gitignore` |
+| M13 | Hardening de containers pendente para produção: o código pertence ao `appuser`; o compose não define `read_only`, `cap_drop`, `no-new-privileges` nem limites de recursos. **Parcial** (GNOME): healthcheck do backend no compose, `--proxy-headers --forwarded-allow-ips` restrito à rede Docker e portas em `127.0.0.1`; falta o resto (roadmap 6.3b) | `backend/Dockerfile:50,53,59`; `docker-compose.yml` |
 | M14 | Qualidade dos códigos IBGE e definição da amostra: 31 códigos sem população em 2010; Moji das Cruzes fora | seção 3.4 |
 
 ### Baixa
@@ -448,12 +471,12 @@ Situação no fim da sessão de 21/10/2026: os itens marcados **Resolvido** ou *
 | ID | Item | Evidência |
 |---|---|---|
 | B1 | `import pandas` sem uso (resíduo). **Resolvido** (`a668700`) | `machine_learning/regression_models.py:2` |
-| B2 | Prefixo `/api-dados` em vez do `/api` do roadmap; é coerente entre nginx e backend, e ainda não há frontend. **Resolvido** (`7557ee2`) | `main.py:38`; `infra/nginx/nginx.conf:98` |
-| B3 | CSP com resíduo de outro projeto (`/api-financeira/`, que nem é uma expressão válida); `/docs` e `/openapi.json` sem rate limit. **Resolvido**: CSP corrigida (`13f722d`); `/docs` com CSP própria, assets em versão fixa e rate limit (`196d095`) | `infra/nginx/nginx.conf:35,64-82` |
+| B2 | Prefixo `/api-dados` em vez do `/api` do roadmap; é coerente entre nginx e backend, e ainda não há frontend. **Resolvido** (`7557ee2`; o GNOME ainda usava `/api-dados`, e o merge aplicou `/api` ao nginx e ao compose) | `main.py:38`; `infra/nginx/nginx.conf:98` |
+| B3 | CSP com resíduo de outro projeto (`/api-financeira/`, que nem é uma expressão válida); `/docs` e `/openapi.json` sem rate limit. **Resolvido**: CSP corrigida (`13f722d`); `/docs` com CSP própria, assets em versão fixa e rate limit (`196d095`); desde o merge, em `/api/docs`, condicionado a `EXPOR_DOCS` | `infra/nginx/nginx.conf:35,64-82` |
 | B4 | Índices e `UNIQUE` redundantes; `Mapped[str]` em colunas anuláveis | `models/indicadores.py:27-28,31-33,47-48,66,77-78` |
-| B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: os módulos tocados nesta sessão estão limpos; restam 35 erros em 9 arquivos (ETL, PCA, multinível, Ipeadata, logger, database) | `services/consulta_indicadores.py:24,28,54,132,210,295` |
+| B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: `core/`, `api/`, `workers/` e `main.py` limpos; em 23/11 restam 24 erros em 7 arquivos (ETL, PCA, multinível, modelagem, Ipeadata e o `fit` sem anotação do `LinearRegressionEngine`; roadmap 1.13b) | `services/consulta_indicadores.py:24,28,54,132,210,295` |
 | B6 | Quartis com interpolação `nearest` (padrão do Polars), diferente da interpolação linear do numpy e do pandas | `services/consulta_indicadores.py:278,280` |
-| B7 | Um λ igual a 0 vira `None` | `machine_learning/regression_models.py:130` |
+| B7 | Um λ igual a 0 vira `None` (roadmap 2.6b) | `machine_learning/regression_models.py:130` |
 | B8 | O cliente do Ipeadata usa HTTP e cria um `AsyncClient` novo a cada chamada | `services/api_ipea.py:13,19,80` |
 | B9 | Dump SQL de 7,6 MB versionado e defasado (não contém senhas). **Resolvido**: substituído por um dump de 08/11 em formato custom (1,9 MB), com scripts de geração e restauração | `infra/postgres/` |
 | B10 | O README descreve arquivos que não existem (`requirements.in`, `uv.lock`, `.github/workflows`, `db/`, `ml/`, `infra/postgres/init.sql`); os commits não seguem Conventional Commits | `README.md`; `git log` |
@@ -465,40 +488,50 @@ Situação no fim da sessão de 21/10/2026: os itens marcados **Resolvido** ou *
 
 ## 7. Como rodar
 
-### 7.1 Verificado em 21/10/2026 (fim da sessão)
+### 7.1 Verificado em 23/11/2026 (depois do merge)
 
 ```bash
 # Na raiz. Valida o compose sem imprimir as variáveis do .env.
 docker compose config -q                          # OK (exit 0)
 
-# Certificado TLS local (infra/nginx/certs/ é ignorado pelo git)
+# Banco igual ao da outra máquina (sobe o postgres_db e restaura o dump versionado)
+./infra/postgres/restaurar_banco.sh               # -y pula a confirmação
+
+# Certificado TLS local (nomes que o nginx.conf espera; nada da pasta é versionado).
+# O mkcert não está instalado no KDE; openssl serve (o navegador avisa).
 openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
-  -keyout infra/nginx/certs/chave.key -out infra/nginx/certs/certificado.crt \
-  -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+  -keyout infra/nginx/certs/local-key.pem -out infra/nginx/certs/local.pem \
+  -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1"
 
 cd backend
+uv lock --check                                   # lock coerente com o pyproject
 uv sync                                           # runtime = requirements.txt, mais o grupo dev
-uv run pytest                                     # → 30 passed (~5 s; inclui worker criado com spawn)
-uv run ruff check src tests scripts               # → 42 achados, todos em módulos ainda não tocados
-uv run mypy src/novos_fatores_violencia           # → 35 erros em 9 arquivos (idem)
+uv run pytest                                     # → 31 passed (~3 s; inclui o pool forkserver de verdade)
+uv run ruff check src tests scripts               # → 114 achados (76 E501); core/, api/, workers/, main.py, tests limpos
+uv run mypy src/novos_fatores_violencia           # → 24 erros em 7 arquivos; core/, api/, workers/, main.py limpos
+cd ..
 
-# Imagem: build e smoke test isolado (sem rede e sem banco)
-docker compose build backend                      # camada COPY . . = 291 kB; imagem 1,34 GB
-docker run --rm --network none \
-  -e POSTGRES_USER=x -e POSTGRES_PASSWORD=x -e POSTGRES_DB=x -e DB_HOST=localhost -e DB_PORT=5432 \
-  novos-fatores-violencia-letal-backend:latest sh -c \
-  'uvicorn novos_fatores_violencia.main:app --host 127.0.0.1 --port 8000 & sleep 5;
-   python -c "import httpx; print(httpx.get(\"http://127.0.0.1:8000/api/health\").status_code)"'
-# → 200
+# Stack completa
+docker compose up -d --build backend nginx        # backend healthy; log: "ProcessPool iniciado com 4 workers"
+# Smoke test pelo nginx (curl é negado nas permissões do Claude; httpx com verify=False):
+#   GET  https://localhost:8444/api/health                       → 200
+#   GET  /api/docs (swagger-ui-dist@5.34.0, CSP própria)         → 200
+#   GET  /api/dashboard/{lista,agregar,comparar,estatisticas}-*  → 200 (agregar nas 3 unidades)
+#   GET  /api/dashboard/agregar-indicador?unidade_agrupamento=bairro → 422
+#   POST /api/ml/regressao-linear {"transformation":"nenhuma","cov_type":"nonrobust"}
+#        → 200, n = 282, R² = 0,2118, β_emprego = −10,8367 (= notebook legado)
+#   POST /api/ml/regressao-linear {}  → 200, Box-Cox λ = 0,2138, R² = 0,2288
+#   POST /api/ml/regressao-linear {"ano_referencia":2022} → 404
+#   GET  /api-dados/health → 404 (prefixo antigo removido)
 ```
 
-### 7.2 Não executado nesta sessão
+### 7.2 Não executado
 
 | Comando | Motivo |
 |---|---|
-| — | Executados depois, a pedido: `docker compose up -d --build backend` e `docker compose restart nginx` (ver Changelog) |
-| `cd backend && uv run python -m novos_fatores_violencia.etl.carga_inicial` | Escreve no banco. Provável `SchemaError` na junção (M5). Depende de `DB_HOST`/`DB_PORT` do `.env`, que não foi lido |
+| `cd backend && uv run python -m novos_fatores_violencia.etl.carga_inicial` | Escreve no banco. O `cod_ibge` já é Int32 nos dois lados da junção (M5), mas nunca rodou contra um banco. Depende de `DB_HOST`/`DB_PORT` do `.env`, que não é lido pelo Claude |
 | `cd backend && uv run python -m novos_fatores_violencia.etl.carga_consolidada` | Escreve no banco |
+| `cd backend && uv run python scripts/pca_extractor_manual.py` | Depende do banco de dev; não roda dentro do pytest |
 
 ---
 
@@ -510,6 +543,31 @@ docker run --rm --network none \
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-11-23 (merge KDE × GNOME)
+
+- **Diagnóstico:** esta máquina (KDE) tinha 17 commits de 21/10–08/11 e o GNOME, 6 commits de 20–23/11, todos a partir de `7d4b8f0`. O GNOME fez force-push sobre o `origin/main`, e os commits do KDE ficaram só aqui. Os dois lados resolveram várias coisas em paralelo (certificados, `.dockerignore`, docs da API, pool).
+- **Merge `653ae43`:**
+  - do GNOME: `core/process_pool.py` (forkserver), `check_thread_capacity`, `erros_http`, `database`/`repository`/`logger`, Dockerfile, `.dockerignore`, nginx + snippets, compose, PCA refatorado, `cod_ibge` Int32 no ETL;
+  - do KDE: `schema_ml.py`, `consulta_indicadores` (a versão do GNOME reintroduzia o bug do `'nenhuma'`), rotas com `ano`/`Literal`, Shapiro-Francia, `uv.lock`, scripts de dump, este documento e os testes;
+  - combinações: `limitar_threads_blas` como initializer (`workers/__init__.py`); `calcular_workers_ml` com `MAX_WORKERS_ML` opcional; `/api` com Swagger fixo em `/api/docs`, condicionado a `EXPOR_DOCS`; `get_indicadores_repo` em `api/dependencias.py`; `EntradaInvalida`/`NaoEncontrado` nos services; testes adaptados; `pca_extractor_test.py` → `backend/scripts/pca_extractor_manual.py`.
+- **Documentação e configuração:**
+  - `45d2e1e`: roadmap versionado em `docs/` e marcado com o que o KDE já tinha feito; `CLAUDE.md` reescrito (requisitos originais, ressalva 0,617 × 0,683, fluxo entre máquinas);
+  - `6a55987`: `.claude/` versionado, com as regras do GNOME e do KDE fundidas;
+  - este documento atualizado.
+- **Verificado:**
+  - 31 testes passando;
+  - `uv lock --check` OK;
+  - mypy com 24 erros em 7 arquivos (eram 35 em 9);
+  - ruff com 114 achados (o `select` do GNOME passou a contar E501, I e UP);
+  - stack reconstruída: o backend estava em loop com a imagem de 12/10 e agora está `healthy`;
+  - smoke test de todas as rotas pelo nginx com o banco real (§7.1).
+- **Pendências:**
+  - push de `main` (sem force; o merge contém o `origin/main`) e `git pull` no GNOME antes de qualquer trabalho lá;
+  - apagar `certificado.crt`/`chave.key` antigos em `infra/nginx/certs/`;
+  - o hook `.claude/hooks/protect-files.sh` não tem permissão de execução (`-rw-r--r--`), então a proteção de `.env`/`requirements.txt` provavelmente não está ativa **(não verificado)**;
+  - verificar o PCA refatorado contra o legado (roadmap 3.2);
+  - λ = 0 e inversa da Box-Cox (roadmap 2.6b).
 
 ### 2026-10-21 (continuação)
 
