@@ -11,3 +11,5 @@ dados_novos
 
 # Certificados TLS locais (gerados em cada máquina; nunca versionar)
 infra/nginx/certs/
+
+.claude
