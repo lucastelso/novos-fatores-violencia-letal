@@ -1,91 +1,102 @@
+from typing import Any
+import numpy as np
 import polars as pl
+from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
-from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.utils.validation import check_is_fitted
+
 
 class ExtratorPCATematico(BaseEstimator, TransformerMixin):
-    """
-    Transformador Scikit-Learn customizado para realizar PCA em blocos temáticos.
-    Refatorado para operar NATIVAMENTE com o motor em Rust do Polars.
-    """
-    
-    def __init__(self, dicionario_temas: dict, temas_inverter_sinal: list = None, id_col: str = "id_dim_municipio"):
+    def __init__(
+        self,
+        dicionario_temas: dict[str, list[str]],
+        temas_inverter_sinal: list[str] | None = None,
+        id_col: str = "id_dim_municipio",
+    ):
         self.dicionario_temas = dicionario_temas
-        self.temas_inverter_sinal = temas_inverter_sinal or []
-        self.id_col = id_col 
+        self.temas_inverter_sinal = temas_inverter_sinal
+        self.id_col = id_col
 
-        self._scalers = {}
-        self._pcas = {}
-        self.loadings_ = {}
-        self.variancia_explicada_ = {}
+    def _mask_linhas_validas(self, X: pl.DataFrame, variaveis: list[str]) -> pl.Series:
+        faltantes = [v for v in variaveis if v not in X.columns]
+        if faltantes:
+            raise KeyError(f"Variáveis ausentes no DataFrame: {faltantes}")
 
-    def fit(self, X: pl.DataFrame, y=None):
+        # is_finite() em colunas float barra null, NaN e +/-inf de uma só vez
+        exprs = [
+            pl.col(v).is_finite().fill_null(False)
+            if X.schema[v].is_float()
+            else pl.col(v).is_not_null()
+            for v in variaveis
+        ]
+        return X.select(pl.all_horizontal(exprs)).to_series()
+
+    def fit(self, X: pl.DataFrame, y: Any = None, **fit_params: Any):
+        self.scalers_: dict[str, StandardScaler] = {}
+        self.pcas_: dict[str, PCA] = {}
+        self.loadings_: dict[str, dict[str, float]] = {}
+        self.variancia_explicada_: dict[str, float] = {}
+
+        temas_inverter = set(self.temas_inverter_sinal or ())
+
         for tema, variaveis in self.dicionario_temas.items():
-            faltantes = [v for v in variaveis if v not in X.columns]
-            if faltantes:
-                raise KeyError(f"Variáveis ausentes no tema '{tema}': {faltantes}")
+            mask = self._mask_linhas_validas(X, variaveis)
+            X_tema = X.filter(mask).select(variaveis)
 
-            # Filtra a tabela removendo qualquer linha com Null nas colunas do tema
-            X_tema = X.select(variaveis).drop_nulls()
-            
             if X_tema.is_empty():
-                raise ValueError(f"Fator {tema} abortado. Todas as linhas possuem dados nulos.")
-            
+                raise ValueError(f"Fator '{tema}' abortado: nenhuma linha válida.")
+
             X_numpy = X_tema.to_numpy()
-            
+
             scaler = StandardScaler()
             X_scaled = scaler.fit_transform(X_numpy)
-            self._scalers[tema] = scaler
-            
+            self.scalers_[tema] = scaler
+
             pca = PCA(n_components=1, random_state=42)
             pca.fit(X_scaled)
-            self._pcas[tema] = pca
-            
-            self.variancia_explicada_[tema] = pca.explained_variance_ratio_[0]
-            
-            multiplicador = -1 if tema in self.temas_inverter_sinal else 1
+            self.pcas_[tema] = pca
+
+            self.variancia_explicada_[tema] = float(pca.explained_variance_ratio_[0])
+
+            multiplicador = -1.0 if tema in temas_inverter else 1.0
             loadings = pca.components_[0] * multiplicador
-            
-            # Salva o loading como um dicionário nativo python
-            self.loadings_[f'fator_{tema}'] = dict(zip(variaveis, loadings))
+            self.loadings_[f"fator_{tema}"] = {
+                v: float(c) for v, c in zip(variaveis, loadings)
+            }
 
         return self
 
     def transform(self, X: pl.DataFrame) -> pl.DataFrame:
-        """
-        Calcula os fatores usando Left Joins nativos do Polars para garantir alinhamento perfeito.
-        """
-        df_resultado = X.select([self.id_col])
-        
-        for tema, variaveis in self.dicionario_temas.items():
-            df_validos = X.select([self.id_col] + variaveis).drop_nulls()
-            
-            if df_validos.is_empty():
-                df_resultado = df_resultado.with_columns(pl.lit(None).cast(pl.Float64).alias(f'fator_{tema}'))
-                continue
-                
-            scaler = self._scalers[tema]
-            pca = self._pcas[tema]
-            
-            X_numpy = df_validos.select(variaveis).to_numpy()
-            
-            X_scaled = scaler.transform(X_numpy)
-            fator_raw = pca.transform(X_scaled).flatten()
-            
-            multiplicador = -1 if tema in self.temas_inverter_sinal else 1
-            fator_final = fator_raw * multiplicador
-            
-            df_fator_tema = pl.DataFrame({
-                self.id_col: df_validos[self.id_col],
-                f'fator_{tema}': fator_final
-            })
-            
-            df_resultado = df_resultado.join(df_fator_tema, on=self.id_col, how="left")
-            
-        # Opcional: Devolve a base original junto com os fatores gerados
-        # df_out = X.join(df_resultado, on=self.id_col, how="left")
-        
-        return df_resultado
+        check_is_fitted(self, ["scalers_", "pcas_"])
+        temas_inverter = set(self.temas_inverter_sinal or ())
+        colunas_fatores: list[pl.Series] = []
 
-    def fit_transform(self, X: pl.DataFrame, y=None) -> pl.DataFrame:
-        return self.fit(X, y).transform(X)
+        for tema, variaveis in self.dicionario_temas.items():
+            mask_series = self._mask_linhas_validas(X, variaveis)
+            valid_mask = mask_series.to_numpy()
+
+            fator_full = np.full(X.height, np.nan, dtype=np.float64)
+
+            if valid_mask.any():
+                X_valid = X.filter(mask_series).select(variaveis).to_numpy()
+                X_scaled = self.scalers_[tema].transform(X_valid)
+                fator_raw = self.pcas_[tema].transform(X_scaled).ravel()
+
+                if tema in temas_inverter:
+                    fator_raw = -fator_raw
+
+                fator_full[valid_mask] = fator_raw
+
+            # nan_to_null=True preserva a semântica de ausentes do Polars
+            colunas_fatores.append(
+                pl.Series(name=f"fator_{tema}", values=fator_full, nan_to_null=True)
+            )
+
+        return X.select(self.id_col).with_columns(colunas_fatores)
+
+    # Stub base.pyi do sklearn ainda não inclui pl.DataFrame em MatrixLike nem como retorno
+    def fit_transform(  # type: ignore[override]
+        self, X: pl.DataFrame, y: Any = None, **fit_params: Any
+    ) -> pl.DataFrame:
+        return self.fit(X, y, **fit_params).transform(X)
