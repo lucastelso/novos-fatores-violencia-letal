@@ -4,7 +4,7 @@ import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 
-from novos_fatores_violencia.core.dependencies import get_indicadores_repo
+from novos_fatores_violencia.api.dependencias import get_indicadores_repo
 from novos_fatores_violencia.main import app
 
 
@@ -23,7 +23,7 @@ class RepoFatores:
 @pytest.fixture(scope="module")
 def cliente(fatores_2010: pl.DataFrame) -> Iterator[TestClient]:
     app.dependency_overrides[get_indicadores_repo] = lambda: RepoFatores(fatores_2010)
-    # Com `with`: o lifespan cria o ProcessPool (spawn) e o semáforo de verdade
+    # Com `with`: o lifespan cria o pool (forkserver) e o semáforo de verdade
     with TestClient(app) as cliente:
         yield cliente
     app.dependency_overrides.clear()

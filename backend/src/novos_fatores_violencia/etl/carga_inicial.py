@@ -75,7 +75,7 @@ async def carregar_dimensao_municipios(df_raw: pl.DataFrame):
     
     # Extrai valores únicos e força o tipo correto
     df_mun = df_raw.select([
-        pl.col("cod_municipio").cast(pl.Utf8).alias("cod_ibge"),
+        pl.col("cod_municipio").cast(pl.Int32).alias("cod_ibge"),
         pl.col("municipio").alias("nome_municipio"),
         pl.col("uf"),
         pl.col("regiao")
@@ -117,14 +117,15 @@ async def carregar_fatos(df_final: pl.DataFrame):
     async with AsyncSessionLocal() as session:
         # Mapeamentos do banco para a RAM
         query_mun = await session.execute(select(DimensaoMunicipios.id_dim_municipio, DimensaoMunicipios.cod_ibge))
-        map_mun = pl.DataFrame(query_mun.fetchall(), schema=["id_dim_municipio", "cod_municipio"])
+        map_mun = pl.DataFrame(query_mun.fetchall(), schema=["id_dim_municipio", "cod_municipio"], orient="row")
+        map_mun = map_mun.with_columns(pl.col("cod_municipio").cast(pl.Int32))
 
         query_ind = await session.execute(select(DimensaoIndicadores.id_dim_indicador, DimensaoIndicadores.cod_indicador))
         map_ind = pl.DataFrame(query_ind.fetchall(), schema=["id_dim_indicador", "cod_indicador"])
 
     # Joinsno Polars (Mapeamento Relacional)
     df_fatos = df_final.with_columns([
-        pl.col("cod_municipio").cast(pl.Utf8)
+        pl.col("cod_municipio").cast(pl.Int32)
     ])
     df_fatos = df_fatos.join(map_mun, on="cod_municipio", how="inner")
     df_fatos = df_fatos.join(map_ind, on="cod_indicador", how="inner")

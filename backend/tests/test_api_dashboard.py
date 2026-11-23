@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 
-from novos_fatores_violencia.core.dependencies import get_indicadores_repo
+from novos_fatores_violencia.api.dependencias import get_indicadores_repo
 from novos_fatores_violencia.main import app
 
 

@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 import statsmodels.api as sm
@@ -23,7 +23,7 @@ class LinearRegressionEngine:
         self.cov_type_used: str = 'nonrobust'
         self.lambda_bc: float | None = None
         self.feature_names: list[str] = []
-        self.labels: list[str] = [] # NOVO: Guarda os nomes dos municípios
+        self.labels: list[str] = []  # Nomes das unidades (ex.: 'Salvador - BA')
         self.diagnosticos: dict[str, Any] = {}
 
     def _aplicar_transformacao(self, y: np.ndarray, transform_type: TRANSFORMATIONS) -> np.ndarray:
@@ -34,8 +34,9 @@ class LinearRegressionEngine:
         elif transform_type == 'ln':
             return np.log(y + 1)
         elif transform_type == 'boxcox':
-            y_transf, self.lambda_bc = stats.boxcox(y + 1)
-            return y_transf
+            resultado_boxcox = cast(tuple[np.ndarray, float], stats.boxcox(y + 1))
+            self.lambda_bc = float(resultado_boxcox[1])
+            return np.asarray(resultado_boxcox[0])
         else:
             raise ValueError(f"Transformação {transform_type} não suportada.")
 

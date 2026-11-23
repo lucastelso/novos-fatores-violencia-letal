@@ -2,7 +2,8 @@ import pytest
 from fastapi.testclient import TestClient
 from threadpoolctl import threadpool_info
 
-from novos_fatores_violencia.main import SWAGGER_UI_DIST, app, calcular_workers_ml
+from novos_fatores_violencia.core.process_pool import calcular_workers_ml, obter_pool
+from novos_fatores_violencia.main import SWAGGER_UI_DIST, app
 
 
 @pytest.mark.parametrize(
@@ -20,17 +21,18 @@ def test_calcular_workers_ml(configurado: int | None, cpus: int, esperado: int) 
 
 
 def test_workers_do_pool_usam_uma_thread_de_blas() -> None:
+    # Com `with`: o lifespan cria o pool (forkserver + initializer limitar_threads_blas)
     with TestClient(app):
-        bibliotecas = app.state.process_pool.submit(threadpool_info).result(timeout=120)
+        bibliotecas = obter_pool().submit(threadpool_info).result(timeout=120)
 
     assert bibliotecas, "nenhuma biblioteca de BLAS/OpenMP carregada no worker"
     assert {b["num_threads"] for b in bibliotecas} == {1}
 
 
 def test_docs_usa_assets_do_swagger_com_versao_fixa() -> None:
-    resposta = TestClient(app).get("/docs")
+    resposta = TestClient(app).get("/api/docs")
 
     assert resposta.status_code == 200
     assert f"{SWAGGER_UI_DIST}/swagger-ui-bundle.js" in resposta.text
-    assert "/openapi.json" in resposta.text
+    assert "/api/openapi.json" in resposta.text
     assert "fastapi.tiangolo.com" not in resposta.text  # favicon externo bloqueado pela CSP

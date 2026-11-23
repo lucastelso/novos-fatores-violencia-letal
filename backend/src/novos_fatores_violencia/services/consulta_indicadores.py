@@ -3,6 +3,7 @@ from typing import ClassVar, Literal
 
 import polars as pl
 
+from novos_fatores_violencia.core.erros_http import EntradaInvalida
 from novos_fatores_violencia.core.repository import FetchFromDB
 from novos_fatores_violencia.utils.mapeamentos import dict_nome_indicador_variavel
 
@@ -51,7 +52,7 @@ class IndicadoresBase(FetchFromDB):
         """
 
         if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
-            raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
+            raise EntradaInvalida(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
 
         col_agrupamento = self.MAPA_AGRUPAMENTO[unidade_agrupamento]
 
@@ -116,7 +117,7 @@ class IndicadoresBase(FetchFromDB):
         ) -> pl.DataFrame:
 
         if unidade_agrupamento not in self.MAPA_AGRUPAMENTO:
-            raise ValueError(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
+            raise EntradaInvalida(f"Unidade Inválida. Use {list(self.MAPA_AGRUPAMENTO.keys())}")
 
         col_agrupamento = self.MAPA_AGRUPAMENTO[unidade_agrupamento]
         indicador_1_cod = dict_nome_indicador_variavel.get(indicador_1, indicador_1)
@@ -198,7 +199,7 @@ class IndicadoresBase(FetchFromDB):
         """
 
         if unidade_agrupamento not in ['uf', 'regiao']:
-            raise ValueError(f"Unidade Inválida. Use {['uf', 'regiao']}")
+            raise EntradaInvalida(f"Unidade Inválida. Use {['uf', 'regiao']}")
 
         col_agrupamento = self.MAPA_AGRUPAMENTO[unidade_agrupamento]
 

@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any
+from typing import Any, Literal, overload
 
 import polars as pl
 from sqlalchemy import text
@@ -10,43 +10,68 @@ from novos_fatores_violencia.core.logger import logger
 
 class FetchFromDB:
     """
-    Classe Abstrata de repositório focada em performance bruta.
-    Garante Injeção de Dependência da sessão assíncrona do FastAPI.
-    Ela é a classe responsável por buscar dados do banco de dados e 
-    retornar como DataFrame Polars. Possui o método fetch_as_polars 
-    que executa a query SQL e retorna os resultados como um DataFrame Polars.
-    Outras classes, como aquela relacionada à construção dos indicadores socioeconômicos
-    e de machine learning, podem herdar desta classe para reutilizar o método de fetch.
+    Repositório base focado em extração vetorizada: SQL puro e parametrizado ->
+    Polars. Sem ORM em caminho quente. As classes de consulta (indicadores, fatores)
+    herdam daqui para reutilizar o fetch_as_polars.
+
+    Regras para quem herda:
+    - SQL sempre parametrizado (`:nome` + dict em `params`); f-string só para
+      identificadores de uma lista branca.
+    - Selecionar só as colunas necessárias e filtrar no SQL antes de ir para o Polars.
+    - Nunca logar o conteúdo dos dados.
     """
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    # O tipo de retorno segue o valor de lazy: DataFrame por padrão, LazyFrame com
+    # lazy=True
+    @overload
+    async def fetch_as_polars(
+        self,
+        query_sql: str,
+        params: dict[str, Any] | None = None,
+        lazy: Literal[False] = False,
+    ) -> pl.DataFrame: ...
+
+    @overload
+    async def fetch_as_polars(
+        self,
+        query_sql: str,
+        params: dict[str, Any] | None = None,
+        *,
+        lazy: Literal[True],
+    ) -> pl.LazyFrame: ...
 
     async def fetch_as_polars(
         self,
         query_sql: str,
         params: dict[str, Any] | None = None,
-    ) -> pl.DataFrame:
-        """
-        Executa SQL parametrizado assincronamente e vetoriza o resultado 
-        para a memória C/Rust do Polars evitando o gargalo do SQLAlchemy ORM.
-        Recebe uma lista de tuplas (linhas) e uma lista de nomes de colunas, 
-        e constrói um DataFrame Polars, de modo a se restringir aos tipos
-        nativos do python (muito mais eficiente).
-        """
+        lazy: bool = False,
+    ) -> pl.DataFrame | pl.LazyFrame:
         try:
             # 1. I/O bound
             result = await self.session.execute(text(query_sql), params or {})
 
             # 2. CPU bound
-            def _rows_to_polars() -> pl.DataFrame:
-
+            def _rows_to_polars() -> pl.DataFrame | pl.LazyFrame:
                 columns = list(result.keys())
                 raw_rows = result.fetchall()
+
                 if not raw_rows:
                     logger.warning("Query retornou vazia. Instanciando Polars vazio.")
-                    return pl.DataFrame(schema=columns)
-                pure_tuples = list(map(tuple, raw_rows))
-                return pl.DataFrame(pure_tuples, schema=columns, orient="row")
+                    df = pl.DataFrame(schema=columns)
+                    return df.lazy() if lazy else df
+
+                # Tipos inferidos com todas as linhas: com o padrão (100), uma coluna
+                # nula no início e preenchida depois derrubava a construção.
+                df = pl.DataFrame(
+                    list(map(tuple, raw_rows)),
+                    schema=columns,
+                    orient="row",
+                    infer_schema_length=None,
+                )
+                return df.lazy() if lazy else df
 
             return await asyncio.to_thread(_rows_to_polars)
 

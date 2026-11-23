@@ -13,7 +13,8 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# Versão do uv fixa (reprodutibilidade do build)
+COPY --from=ghcr.io/astral-sh/uv:0.11.26 /uv /uvx /bin/
 
 COPY pyproject.toml requirements.txt ./
 
@@ -22,8 +23,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv venv --python 3.12 /opt/venv && \
     uv pip install -r requirements.txt
     
-# Agora o COPY . . joga o código em /app, sem encostar no /opt/venv
-COPY . .
+# Só o código (o .dockerignore em lista branca deixa .venv, dados e testes fora)
+COPY src/ ./src/
 
 # Instala a aplicação no ambiente que já está ativado pelas variáveis de ambiente
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -50,10 +51,12 @@ RUN groupadd -r appgroup && useradd -r -g appgroup -d /app -s /sbin/nologin appu
 COPY --from=builder --chown=appuser:appgroup /opt/venv /opt/venv
 
 # Copia apenas o código da aplicação
-COPY --chown=appuser:appgroup . .
+COPY --chown=appuser:appgroup src/ ./src/
 
 USER appuser
 
 EXPOSE 8000
 
-CMD ["uvicorn", "novos_fatores_violencia.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# X-Forwarded-For só é aceito de conexões vindas da rede Docker (o Nginx) ou do próprio
+# host; com "*" o Uvicorn usaria o primeiro IP da lista, que o cliente controla
+CMD ["uvicorn", "novos_fatores_violencia.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "127.0.0.1,172.16.0.0/12"]

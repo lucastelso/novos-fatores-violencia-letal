@@ -2,7 +2,8 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
 
-from novos_fatores_violencia.core.dependencies import IndicadoresRepoDep
+from novos_fatores_violencia.api.dependencias import IndicadoresRepoDep
+from novos_fatores_violencia.core.erros_http import com_erros_http
 from novos_fatores_violencia.schemas.schema_dashboard import (
     AgregarIndicador,
     APIResponse,
@@ -12,10 +13,7 @@ from novos_fatores_violencia.schemas.schema_dashboard import (
 )
 from novos_fatores_violencia.services.consulta_indicadores import UnidadeAgrupamento
 
-router = APIRouter(
-    prefix='/dashboard',
-    tags=['Dashboard']
-)
+router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
 # Parâmetros compartilhados entre as rotas
 Ano = Annotated[int, Query(ge=2000, le=2030, description="Ano de referência para os indicadores")]
@@ -24,21 +22,22 @@ Unidade = Annotated[
 ]
 
 
-@router.get("/lista-indicadores",
-        summary="Lista os indicadores disponíveis para consulta no dashboard",
-        response_model=APIResponse[ListaIndicadores]
-        )
+@router.get(
+    "/lista-indicadores",
+    summary="Lista os indicadores disponíveis para consulta no dashboard",
+    response_model=APIResponse[ListaIndicadores],
+)
 async def get_lista_indicadores(repo: IndicadoresRepoDep) -> dict[str, Any]:
-    """
-    Endpoint para listar os indicadores disponíveis para consulta no dashboard.
-    """
-    df = await repo.listar_dim_indicadores()
+    """Lista os indicadores disponíveis para consulta no dashboard."""
+    df = await com_erros_http(repo.listar_dim_indicadores())
     return {"status": "sucesso", "dados": df.to_dicts()}
 
-@router.get("/agregar-indicador",
-        summary="Coleta todos os indicadores segundo uma unidade de agrupamento",
-        response_model=APIResponse[AgregarIndicador]
-        )
+
+@router.get(
+    "/agregar-indicador",
+    summary="Coleta todos os indicadores segundo uma unidade de agrupamento",
+    response_model=APIResponse[AgregarIndicador],
+)
 async def get_agregar_indicador(
     repo: IndicadoresRepoDep,
     unidade_agrupamento: Unidade = "municipio",
@@ -47,19 +46,20 @@ async def get_agregar_indicador(
     ] = 100_000,
     ano: Ano = 2010,
 ) -> dict[str, Any]:
-    """
-    Endpoint para agregar os indicadores segundo uma
-    unidade de agrupamento (ex: UF, Região, etc.).
-    """
-    df = await repo.agregar_indicador(
-        unidade_agrupamento=unidade_agrupamento, pop_minima=pop_minima, ano=ano
+    """Agrega os indicadores segundo uma unidade de agrupamento (município, UF ou região)."""
+    df = await com_erros_http(
+        repo.agregar_indicador(
+            unidade_agrupamento=unidade_agrupamento, pop_minima=pop_minima, ano=ano
+        )
     )
     return {"status": "sucesso", "dados": df.to_dicts()}
 
-@router.get("/comparar-indicadores",
-        summary="Compara dois indicadores segundo uma unidade de agrupamento",
-        response_model=APIResponse[CompararIndicadores]
-        )
+
+@router.get(
+    "/comparar-indicadores",
+    summary="Compara dois indicadores segundo uma unidade de agrupamento",
+    response_model=APIResponse[CompararIndicadores],
+)
 async def get_comparar_indicadores(
     repo: IndicadoresRepoDep,
     indicador1: Annotated[str, Query(description="Código do primeiro indicador")],
@@ -67,22 +67,23 @@ async def get_comparar_indicadores(
     unidade_agrupamento: Unidade = "municipio",
     ano: Ano = 2010,
 ) -> dict[str, Any]:
-    """
-    Endpoint para comparar dois indicadores segundo uma
-    unidade de agrupamento (ex: UF, Região, etc.).
-    """
-    df = await repo.comparar_indicadores(
-        indicador_1=indicador1,
-        indicador_2=indicador2,
-        unidade_agrupamento=unidade_agrupamento,
-        ano=ano,
+    """Compara dois indicadores segundo uma unidade de agrupamento (município, UF ou região)."""
+    df = await com_erros_http(
+        repo.comparar_indicadores(
+            indicador_1=indicador1,
+            indicador_2=indicador2,
+            unidade_agrupamento=unidade_agrupamento,
+            ano=ano,
+        )
     )
     return {"status": "sucesso", "dados": df.to_dicts()}
 
-@router.get("/estatisticas-indicador",
-            summary="Estatisticas gerais dos indicadores segundo unidade de agrupamento",
-            response_model=APIResponse[EstatisticasIndicador]
-            )
+
+@router.get(
+    "/estatisticas-indicador",
+    summary="Estatisticas gerais dos indicadores segundo unidade de agrupamento",
+    response_model=APIResponse[EstatisticasIndicador],
+)
 async def get_estatisticas_indicador(
     repo: IndicadoresRepoDep,
     indicador: Annotated[
@@ -93,11 +94,10 @@ async def get_estatisticas_indicador(
     ] = "uf",
     ano: Ano = 2010,
 ) -> dict[str, Any]:
-    """
-    Endpoint para obter estatísticas gerais dos indicadores segundo uma
-    unidade de agrupamento (ex: UF, Região, etc.).
-    """
-    df = await repo.estatisticas_indicador(
-        indicador=indicador, unidade_agrupamento=unidade_agrupamento, ano=ano
+    """Estatísticas descritivas de um indicador por UF ou região (base dos boxplots)."""
+    df = await com_erros_http(
+        repo.estatisticas_indicador(
+            indicador=indicador, unidade_agrupamento=unidade_agrupamento, ano=ano
+        )
     )
     return {"status": "sucesso", "dados": df.to_dicts()}

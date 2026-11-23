@@ -1,15 +1,34 @@
+# Segredos, certificados e dumps em SQL puro: NUNCA versionar
+# (o dump .dump mais recente, sem roles nem senhas, é versionado de propósito:
+# ver infra/postgres/gerar_dump.sh)
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+infra/nginx/certs/*
+!infra/nginx/certs/README.md
+infra/postgres/*.sql
+
+# Python
+.venv/
 __pycache__/
-*.pyc   
-.venv
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Dados locais
 legado
-.venv
-
-
-
 dados_novos
 
-# Certificados TLS locais (gerados em cada máquina; nunca versionar)
-infra/nginx/certs/
-
-.claude
+# Documentos e configuração local
+# .claude/ é versionado (regras, schemas, hooks, settings.json); só o local fica fora
+.claude/settings.local.json
+ESTUDO_2010.pdf
+refactor

@@ -1,8 +1,5 @@
 import asyncio
-import multiprocessing
-import os
 from collections.abc import AsyncIterator
-from concurrent.futures import ProcessPoolExecutor
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
@@ -13,85 +10,70 @@ from novos_fatores_violencia.api.r_dashboard import router as dashboard_router
 from novos_fatores_violencia.api.r_ml_models import router as ml_router
 from novos_fatores_violencia.core.config import settings
 from novos_fatores_violencia.core.logger import logger
-from novos_fatores_violencia.services.ml_workers import limitar_threads_blas
+from novos_fatores_violencia.core.process_pool import (
+    MAX_WORKERS,
+    encerrar_pool,
+    iniciar_pool,
+)
 
-LIMITE_PADRAO_WORKERS = 4
+# Prefixo sob o qual o Nginx expõe a API. Precisa bater com o `location` do nginx.conf
+# e, na Fase 5, com a baseURL do frontend (src/core/config.ts).
+PREFIXO_API = "/api"
 
 # Assets do Swagger UI com versão fixa (o padrão do FastAPI usa a tag flutuante @5).
-# A CSP do nginx libera este CDN somente na location /docs.
+# A CSP do nginx libera este CDN somente na location /api/docs.
 SWAGGER_UI_DIST = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.34.0"
-
-
-def calcular_workers_ml(configurado: int | None, cpus_disponiveis: int) -> int:
-    """
-    ML_WORKERS, se configurado. Senão, as CPUs disponíveis menos uma (reservada
-    ao event loop), entre 1 e LIMITE_PADRAO_WORKERS.
-    """
-    if configurado is not None:
-        return configurado
-    return max(1, min(cpus_disponiveis - 1, LIMITE_PADRAO_WORKERS))
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    logger.info("Iniciando aplicação e orquestrando escalonamento de CPU...")
+    iniciar_pool()
+    # Uma vaga por worker do pool (ver core/check_thread_capacity.py): cada requisição
+    # de ML submete uma única tarefa ao pool (folds e repetições rodam dentro dela)
+    app.state.ml_semaphore = asyncio.Semaphore(MAX_WORKERS)
+    logger.info(f"ProcessPool iniciado com {MAX_WORKERS} workers.")
 
-    # sched_getaffinity respeita o cpuset do container, mas não a cota (--cpus):
-    # em produção, defina ML_WORKERS de acordo com a cota
-    cpus_disponiveis = len(os.sched_getaffinity(0))
-    workers = calcular_workers_ml(settings.ML_WORKERS, cpus_disponiveis)
+    yield
 
-    logger.info(f"{cpus_disponiveis} CPUs disponíveis. Alocando {workers} workers para Machine Learning.")
-
-    # Semáforo e Pool sincronizados com o mesmo limite: cada requisição de ML
-    # submete uma única tarefa ao pool (folds e repetições rodam dentro dela)
-    app.state.ml_semaphore = asyncio.Semaphore(workers)
-    # spawn: o processo da API já tem threads (to_thread, conexões) e fork
-    # copiaria esse estado para dentro dos workers
-    app.state.process_pool = ProcessPoolExecutor(
-        max_workers=workers,
-        mp_context=multiprocessing.get_context("spawn"),
-        initializer=limitar_threads_blas,
-    )
-
-    logger.info("ProcessPool e Semáforo de Backpressure inicializados com sucesso.")
-
-    yield # HORA DO SHOW
-
-    logger.info("Iniciando desligamento (Graceful Shutdown) pool...")
-    app.state.process_pool.shutdown(wait=True, cancel_futures=True)
-    logger.info("ProcessPool encerrado de forma segura.")
+    encerrar_pool()
+    logger.info("ProcessPool encerrado.")
 
 
 app = FastAPI(
-    title='Novos Fatores Socioeconômicos da Violência Letal',
+    title="Novos Fatores Socioeconômicos da Violência Letal",
     lifespan=lifespan,
-    # /docs é servido pela rota abaixo; o ReDoc não é usado
+    # Documentação só com EXPOR_DOCS=true, sob o prefixo da API para passar pelo Nginx
+    # (a location = /api/docs tem CSP própria). O Swagger é servido pela rota abaixo,
+    # com assets de versão fixa. Sem ReDoc: ele exigiria uma CSP bem mais larga.
     docs_url=None,
     redoc_url=None,
+    openapi_url=f"{PREFIXO_API}/openapi.json" if settings.EXPOR_DOCS else None,
 )
 
+if settings.EXPOR_DOCS:
 
-@app.get('/docs', include_in_schema=False)
-async def get_docs() -> HTMLResponse:
-    """Swagger UI da API, lendo o contrato em /openapi.json."""
-    return get_swagger_ui_html(
-        openapi_url=app.openapi_url or '/openapi.json',
-        title=f'{app.title} - Documentação',
-        swagger_js_url=f'{SWAGGER_UI_DIST}/swagger-ui-bundle.js',
-        swagger_css_url=f'{SWAGGER_UI_DIST}/swagger-ui.css',
-        swagger_favicon_url='data:,',
-    )
+    @app.get(f"{PREFIXO_API}/docs", include_in_schema=False)
+    async def get_docs() -> HTMLResponse:
+        """Swagger UI da API, lendo o contrato em /api/openapi.json."""
+        return get_swagger_ui_html(
+            openapi_url=app.openapi_url or f"{PREFIXO_API}/openapi.json",
+            title=f"{app.title} - Documentação",
+            swagger_js_url=f"{SWAGGER_UI_DIST}/swagger-ui-bundle.js",
+            swagger_css_url=f"{SWAGGER_UI_DIST}/swagger-ui.css",
+            swagger_favicon_url="data:,",
+        )
 
 
-api_router = APIRouter(prefix='/api')
+api_router = APIRouter(prefix=PREFIXO_API)
 
-@api_router.get('/health', tags=['Sistema'])
+
+@api_router.get("/health", tags=["Sistema"])
 async def get_health() -> dict[str, str]:
     return {
-        'status': 'API FUNCIONAL!',
-        "saudacao": "Boas Vindas ao endpoint do projeto: NOVOS FATORES DA VIOLÊNCIA LETAL URBANA"
+        "status": "API FUNCIONAL!",
+        "saudacao": ("Boas Vindas ao endpoint do projeto: NOVOS FATORES DA VIOLÊNCIA LETAL URBANA"),
     }
+
 
 api_router.include_router(dashboard_router)
 api_router.include_router(ml_router)

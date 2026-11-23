@@ -112,7 +112,9 @@ starlette==1.6.0
 statsmodels==0.14.6
     # via novos-fatores-violencia-letal (pyproject.toml)
 threadpoolctl==3.6.0
-    # via scikit-learn
+    # via
+    #   novos-fatores-violencia-letal (pyproject.toml)
+    #   scikit-learn
 tomli==2.4.1
     # via juliapkg
 tomlkit==0.15.1

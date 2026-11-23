@@ -1,12 +1,10 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 
-from novos_fatores_violencia.core.dependencies import (
-    IndicadoresRepoDep,
-    ProcessPoolDep,
-    check_ml_capacity,
-)
+from novos_fatores_violencia.api.dependencias import IndicadoresRepoDep
+from novos_fatores_violencia.core.check_thread_capacity import check_thread_capacity
+from novos_fatores_violencia.core.erros_http import com_erros_http
 from novos_fatores_violencia.schemas.schema_ml import OLSPayloadRequest, RespostaOLS
 from novos_fatores_violencia.services.linear_models_service import LinearModelService
 
@@ -16,22 +14,22 @@ router = APIRouter(prefix="/ml", tags=["Estatística Avançada"])
 @router.post(
     "/regressao-linear",
     response_model=RespostaOLS,
-    dependencies=[Depends(check_ml_capacity)],
+    # Uma vaga do semáforo durante a requisição; sem vaga em 0,5 s, 429
+    dependencies=[Depends(check_thread_capacity)],
 )
 async def rodar_regressao_linear(
     payload: OLSPayloadRequest,
     repo: IndicadoresRepoDep,
-    process_pool: ProcessPoolDep,
 ) -> dict[str, Any]:
-    servico = LinearModelService(db_repo=repo, process_pool=process_pool)
-    try:
-        dados = await servico.get_resultado_regressao(
+    """Regressão linear OLS sobre os fatores da PCA, ajustada num worker do pool."""
+    servico = LinearModelService(db_repo=repo)
+    dados = await com_erros_http(
+        servico.get_resultado_regressao(
             ano_referencia=payload.ano_referencia,
             features_x=payload.features_x,
             transformacao=payload.transformation,
             cov_type=payload.cov_type,
             test_norm=payload.test_norm,
         )
-    except LookupError as erro:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(erro)) from erro
+    )
     return {"status": "sucesso", "dados": dados}
