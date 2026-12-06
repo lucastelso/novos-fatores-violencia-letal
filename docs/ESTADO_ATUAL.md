@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **23/11/2026, depois do merge KDE × GNOME (`653ae43`)** (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 1 do plano (`e5bf557`…`6ca7c5b`)** (ver §1 e o Changelog).
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
@@ -12,7 +12,9 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (23/11/2026, depois do merge):** o código junta a arquitetura do GNOME (pool forkserver com recriação, `check_thread_capacity`, `erros_http`, infra endurecida) e o trabalho do KDE (testes, schemas, correções). A stack sobe inteira pelo nginx (`https://localhost:8444`, backend `healthy`). As 4 rotas do dashboard e o `POST /api/ml/regressao-linear` respondem com o banco real, e o OLS reproduz o legado (n = 282, R² = 0,2118; Box-Cox λ = 0,2138). São 31 testes passando. PCA, multinível e Random Forest continuam fora da API, e ainda não há frontend nem migrations.
+**Agora (06/12/2026, Etapa 1):** o schema passou a ser gerido pelo Alembic (baseline `0001` idêntica ao banco existente, `0002` concilia os índices com o ORM; `alembic check` limpo). O `/api/health` confere o banco (503 sem ele), `comparar-indicadores` ganhou `pop_minima` e `normalizacao` e recusa indicador desconhecido com 422, e as consultas do dashboard e o OLS são cacheados em memória (`AsyncLRUCache`). Os testes subiram de 31 para 64, todos sem banco. O `ESTUDO_2010.pdf` foi confrontado com o código: a Tabela 10 é `inv_boxcox(β, λ) − 1` por coeficiente (§4.6). O README foi reescrito. PCA ligada, Random Forest, multinível e frontend continuam pendentes (Etapas 2 a 6 do plano).
+
+**Em 23/11/2026, depois do merge:** o código junta a arquitetura do GNOME (pool forkserver com recriação, `check_thread_capacity`, `erros_http`, infra endurecida) e o trabalho do KDE (testes, schemas, correções). A stack sobe inteira pelo nginx (`https://localhost:8444`, backend `healthy`). As 4 rotas do dashboard e o `POST /api/ml/regressao-linear` respondem com o banco real, e o OLS reproduz o legado (n = 282, R² = 0,2118; Box-Cox λ = 0,2138). Eram 31 testes passando. PCA, multinível e Random Forest continuavam fora da API, e não havia frontend nem migrations.
 
 **Na retomada de 21/10:** o backend não subia. O dashboard descritivo existia, mas 3 das 4 rotas tinham caminhos que respondiam 500. O OLS estava a meio caminho. Não havia testes.
 
@@ -29,6 +31,7 @@ Duas máquinas (KDE e GNOME) partiram de `7d4b8f0` e trabalharam em paralelo. Em
 | 21/10–08/11 (KDE) | `7d7eca6`…`5ff9ce5` | Este documento; chave TLS fora do git; `.dockerignore`; grupo dev e `uv.lock`; scripts manuais em `backend/scripts/`; DataFrame entre as camadas; ProcessPool com spawn e BLAS em 1 thread; prefixo `/api`; Shapiro-Francia corrigido; 30 testes; Swagger fixo; dump `.dump` com scripts de geração e restauração |
 | 20–23/11 (GNOME) | `00bb184`…`852c305` | `cod_ibge` inteiro no ETL; peças do templates-stack (`core/process_pool.py` com forkserver, `check_thread_capacity`, `erros_http`, `database`/`repository` endurecidos, Dockerfile e `.dockerignore` em lista branca, nginx com snippets); `workers/`; `CLAUDE.md` novo; refatoração do PCA; `diagnostico_e_roadmap.md` (fora do git até o merge) |
 | 23/11 | `653ae43` e seguintes | Merge KDE × GNOME (detalhes no Changelog); roadmap e `.claude/` versionados |
+| 06/12 | `e5bf557`…`6ca7c5b` | Etapa 1: PDF × código (0.8), schema gerado do container, Alembic (0001/0002), health com banco, cache, testes do templates-stack, README reescrito |
 
 ### Onde parou (diagnóstico da retomada de 21/10)
 
@@ -111,6 +114,7 @@ flowchart LR
   - `check_thread_capacity.py`: semáforo `app.state.ml_semaphore` (uma vaga por worker); responde 429 se não houver vaga em 0,5 s.
   - `erros_http.py`: `EntradaInvalida` → 422, `NaoEncontrado` → 404, `statement_timeout` (SQLSTATE 57014) → 504; `com_erros_http` traduz na rota.
   - `logger.py`: logger para stdout.
+  - `cache_async_lru.py` (do templates-stack): LRU assíncrono com TTL, teto em bytes e deduplicação de cargas simultâneas da mesma chave; `obter(chave, carregar)` recebe a chave explícita.
 - **Repositório** (`core/repository.py`): `FetchFromDB.fetch_as_polars` executa SQL parametrizado numa `AsyncSession`. A conversão para `pl.DataFrame` (ou `LazyFrame`, com `lazy=True`) roda em `asyncio.to_thread`, com `infer_schema_length=None`. Os serviços herdam dessa classe.
 - **Serviços** (`services/`):
   - `IndicadoresBase`: consultas do dashboard e dos fatores; devolve `pl.DataFrame` (o envelope da resposta é montado na rota); unidade fora da lista branca → `EntradaInvalida`.
@@ -121,9 +125,12 @@ flowchart LR
 - **Engines** (`machine_learning/`, `utils/statstests.py`): código síncrono e sem I/O. Hoje só `LinearRegressionEngine` é alcançável pela API.
 - **API** (`main.py`, `api/`):
   - Prefixo `/api`, com o router `/dashboard` (4 GET) e o router `/ml` (1 POST). O repositório é injetado por `api/dependencias.py` (`IndicadoresRepoDep`).
+  - `GET /api/health` executa `SELECT 1` com teto de 3 s e responde 503 se o banco não responder.
+  - Cache de respostas (`api/cache_respostas.py`): `CACHE_DASHBOARD` (256 entradas, 64 MB, TTL de 6 h) e `CACHE_MODELOS` (64 entradas, TTL de 6 h). A chave tem todos os parâmetros e não inclui o repositório, que vive uma requisição. Depois de um ETL, reinicie o backend.
   - Swagger em `/api/docs` e contrato em `/api/openapi.json`, só com `EXPOR_DOCS=true`; assets do `swagger-ui-dist` fixados em 5.34.0.
   - Modelo de concorrência: I/O assíncrono; conversões leves em thread; ML num processo do pool, limitado pelo semáforo (uma tarefa por requisição).
-- **ETL** (`etl/`): scripts manuais que fazem `create_all` e inserem os parquets de `dados_legado/`; `cod_ibge` como Int32 (GNOME, `00bb184`).
+- **ETL** (`etl/`): scripts manuais que inserem os parquets de `dados_legado/`; `cod_ibge` como Int32 (GNOME, `00bb184`). Desde `16ac60b` não fazem mais `create_all`: pressupõem `alembic upgrade head`.
+- **Migrações** (`backend/migrations/`, `backend/alembic.ini`): Alembic assíncrono com psycopg, engine própria sem o `statement_timeout` da API, `target_metadata = Base.metadata` e `compare_type=True`.
 - **Infra:**
   - O compose sobe `postgres`, `backend` (com healthcheck em `/api/health`) e `nginx`, com as portas presas a `${APP_BIND_IP:-127.0.0.1}`.
   - O nginx carrega `snippets/cabecalhos_seguranca.conf` em toda location, com CSP por location, gzip, `client_max_body_size 1m`, timeouts em ordem (18 s < 20 s < 25 s) e rate limit de 10 r/s na API e 1 r/s em `/api/ml/`.
@@ -150,7 +157,7 @@ flowchart LR
 
 ### 3.1 Tabelas (ORM em `models/indicadores.py`)
 
-A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/indicadores.py:6-14`). Não há `CHECK`, e as FKs usam `NO ACTION`.
+A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/indicadores.py:22-28`). Não há `CHECK`, e as FKs usam `NO ACTION`. Desde 06/12 as colunas anuláveis estão tipadas como `Mapped[... | None]`; os índices redundantes foram mantidos, porque removê-los exige migração e não traz ganho medido.
 
 | Tabela | Colunas | Chaves e restrições | Índices |
 |---|---|---|---|
@@ -162,8 +169,9 @@ A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/i
 
 ### 3.2 Estado do banco
 
-- O schema do banco em execução está em `.claude/schemas/schema.sql`, gerado por `infra/postgres/gerar_schema.sh` (`pg_dump --schema-only` dentro do container; substitui o antigo `schemas_postgres.md`, escrito à mão). Em 06/12 ele confirmou `cod_ibge integer` e os dois índices de `consolidado_modelagem` que divergem do ORM (abaixo). Em 23/11 o banco de dev respondeu às rotas com 41 indicadores, 11.603 linhas em `agregar-indicador` por município (pop ≥ 100 mil) e 282 municípios no OLS.
+- O schema do banco em execução está em `.claude/schemas/schema.sql`, gerado por `infra/postgres/gerar_schema.sh` (`pg_dump --schema-only` dentro do container; substitui o antigo `schemas_postgres.md`, escrito à mão). Em 06/12 ele confirmou `cod_ibge integer` e os dois índices de `consolidado_modelagem` que divergiam do ORM (abaixo). Em 23/11 o banco de dev respondeu às rotas com 41 indicadores, 11.603 linhas em `agregar-indicador` por município (pop ≥ 100 mil) e 282 municípios no OLS.
 - O dump versionado (`infra/postgres/backup_fatores_violencia_20261108_201636.dump`, de 08/11, pg_dump 17.10, formato custom, sem dono nem privilégios) substituiu o de 27/08. Nele `cod_ibge` já é `integer`, alinhado ao ORM. Os índices de `consolidado_modelagem` ainda **divergem do ORM**: o índice `(ano_referencia, taxa_violencia)` se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`) e existe um `ix_consolidado_ano_taxa_desc` `(ano_referencia, taxa_violencia DESC NULLS LAST)` que o ORM não declara. A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
+- **Alembic (06/12):** `0001_baseline` reproduz o schema do banco como estava, inclusive os dois índices divergentes (verificado num banco descartável: diff vazio contra o de dev). `0002_concilia_indices_orm` renomeia `ix_consolidado_ano_uf` → `ix_consolidado_ano_taxa` e remove o `ix_consolidado_ano_taxa_desc`. No banco de dev: `alembic stamp 0001` → `upgrade head`; `alembic check` sem diferenças. Banco novo: `alembic upgrade head`. Backup anterior ao stamp guardado fora do repositório. O dump versionado ainda é o de 08/11 (sem a tabela `alembic_version`); será regenerado quando os dados mudarem (Etapa 2).
 - Contagens no dump: `dim_municipios` 5.596; `dim_indicadores` 41; `fato_indicadores_brutos` 227.851; `consolidado_modelagem` 282; `dim_fatores_pca` 0. O dump não contém roles nem senhas.
 - Gerar e carregar o dump: `infra/postgres/gerar_dump.sh` e `infra/postgres/restaurar_banco.sh` (ver README). A restauração foi testada num container descartável com outro usuário: o banco restaurado bate com o dump em schema, dados e sequences.
 
@@ -416,13 +424,15 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `core/erros_http.py` | Exceções de domínio (`EntradaInvalida`, `NaoEncontrado`) e `com_erros_http` (422, 404, 504). |
 | `core/logger.py` | Configura um logger colorido para stdout, com nível DEBUG fixo. |
 | `core/repository.py` | `FetchFromDB.fetch_as_polars` converte SQL parametrizado em `pl.DataFrame` (ou `LazyFrame`), com a conversão em thread. |
+| `core/cache_async_lru.py` | `AsyncLRUCache` (do templates-stack, com `obter` e `limpar` acrescentados): TTL, teto de entradas e de bytes, deduplicação de cargas simultâneas. |
+| `api/cache_respostas.py` | Instâncias `CACHE_DASHBOARD` e `CACHE_MODELOS` usadas pelas rotas; `CACHES` é limpo pelos testes. |
 | `models/indicadores.py` | ORM das 5 tabelas, com naming convention. |
 | `schemas/schema_dashboard.py` | Modelos Pydantic de resposta do dashboard (`APIResponse[T]` genérico). |
 | `schemas/schema_ml.py` | Payload do OLS (`OLSPayloadRequest`) e contrato da resposta (`RespostaOLS`). |
 | `api/dependencias.py` | `get_indicadores_repo` e o alias `IndicadoresRepoDep` (ponto de troca do repositório nos testes). |
-| `api/r_dashboard.py` | 4 rotas GET: lista, agregação, comparação e estatísticas de indicadores; chamadas embrulhadas em `com_erros_http`. |
-| `api/r_ml_models.py` | `POST /ml/regressao-linear` com payload validado e `check_thread_capacity`; responde `RespostaOLS`, 404 quando o ano não tem dados e 422 com fator desconhecido. |
-| `services/consulta_indicadores.py` | `IndicadoresBase`: SQL do dashboard e dos fatores, devolvendo `pl.DataFrame`. |
+| `api/r_dashboard.py` | 4 rotas GET: lista, agregação, comparação (com `pop_minima` e `normalizacao`) e estatísticas de indicadores; chamadas cacheadas e embrulhadas em `com_erros_http`. |
+| `api/r_ml_models.py` | `POST /ml/regressao-linear` com payload validado e `check_thread_capacity`; resultado cacheado por payload; responde `RespostaOLS`, 404 quando o ano não tem dados e 422 com fator desconhecido. |
+| `services/consulta_indicadores.py` | `IndicadoresBase`: SQL do dashboard e dos fatores, devolvendo `pl.DataFrame`; valida os códigos pedidos contra `dim_indicadores` (`_exigir_indicadores`). |
 | `services/linear_models_service.py` | Busca os fatores e despacha o OLS com `executar_no_pool`. |
 | `workers/__init__.py` | Contrato dos workers (docstring) e `limitar_threads_blas`, o initializer do pool. |
 | `workers/regressao_workers.py` | `worker_ols_treinamento`: função pura que ajusta o OLS dentro do worker. |
@@ -435,10 +445,11 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `machine_learning/random_forest.py` | Vazio. |
 | `utils/statstests.py` | Jarque-Bera, Shapiro-Wilk, Shapiro-Francia (Blom + Royston), Breusch-Pagan e VIF. |
 | `utils/mapeamentos.py` | Dicionário que mapeia o nome legível para o código do indicador. |
-| `etl/carga_inicial.py` | Roda `create_all` e carrega municípios, indicadores e fatos a partir do parquet de 2010. |
+| `etl/carga_inicial.py` | Carrega municípios, indicadores e fatos a partir do parquet de 2010 (pressupõe `alembic upgrade head`). |
 | `etl/carga_consolidada.py` | Carrega os fatores da PCA e a taxa de 2010 em `consolidado_modelagem`. |
+| `backend/alembic.ini`, `backend/migrations/` | Alembic assíncrono: `env.py`, modelo `script.py.mako`, `versions/0001_baseline.py` e `0002_concilia_indices_orm.py`. |
 | `dados_legado/*.parquet` | Base de 2010 (5.596 municípios) e fatores dos 282, em duas cópias (float32 com `COD`; float64 sem `COD`). |
-| `backend/tests/` | 31 testes pytest, sem banco: rotas com repositório falso, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, dimensionamento do pool, BLAS com 1 thread, Swagger fixo. |
+| `backend/tests/` | 64 testes pytest, sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
 | `backend/scripts/` | Scripts manuais (Ipeadata, consulta ao banco e PCA), fora da coleta do pytest e da imagem. |
 | `backend/Dockerfile` | Build em dois estágios (uv 0.11.26, venv em `/opt/venv`, `COPY src/`) com runtime non-root e `--proxy-headers --forwarded-allow-ips`. |
 | `backend/.dockerignore` | Lista branca: só `pyproject.toml`, `requirements.txt` e `src/` (sem `src/tests` e `dados_legado`). |
@@ -450,7 +461,8 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `infra/nginx/certs/` (ignorado, exceto o README) | `local.pem` e `local-key.pem`, gerados em cada máquina (§7.1). Os antigos `certificado.crt`/`chave.key` do KDE não são mais usados e podem ser apagados. |
 | `infra/postgres/backup_*.dump` | Dump de 08/11 (formato custom do pg_dump). |
 | `infra/postgres/gerar_dump.sh`, `restaurar_banco.sh` | Geram o dump a partir do container e o carregam em outra máquina. |
-| `README.md`, `roadmap.md`, `novos.md` | Visão, roadmap original e ideias soltas do autor; o README descreve uma estrutura que não existe. |
+| `infra/postgres/gerar_schema.sh` | `pg_dump --schema-only` dentro do container → `.claude/schemas/schema.sql`. |
+| `README.md`, `roadmap.md`, `novos.md` | README reescrito em 06/12 (ganhos sobre o TCC, metodologia, documentação técnica, árvore real); roadmap original e ideias soltas do autor. |
 | `docs/diagnostico_e_roadmap.md` | O plano vigente (fases 0–7 com checkboxes). |
 | `legado/` (ignorado) | Código, notebooks, dados e modelos do TCC (Python 3.11, pandas). |
 | `dados_novos/` (ignorado) | Arquivos XLS do Ipeadata para 2022 e uma cópia da base de 2010. |
@@ -460,7 +472,7 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 
 ## 6. Dívida técnica e riscos
 
-Situação em 23/11/2026 (depois do merge): os itens marcados **Resolvido** ou **Parcial** citam o commit; os demais seguem abertos. Quando há tarefa correspondente no roadmap, ela aparece como "roadmap X.Y".
+Situação em 06/12/2026 (Etapa 1): os itens marcados **Resolvido** ou **Parcial** citam o commit; os demais seguem abertos. Quando há tarefa correspondente no roadmap, ela aparece como "roadmap X.Y".
 
 ### Alta
 
@@ -483,10 +495,10 @@ Situação em 23/11/2026 (depois do merge): os itens marcados **Resolvido** ou *
 | M1 | Dimensionamento do pool: 1 worker em máquinas com até 11 CPUs, nenhum teto em máquinas grandes, e a cota de CPU do container é ignorada. Semáforo e pool usam o mesmo `n`, o que só é coerente se cada requisição gerar uma única tarefa. A docstring fala em "ThreadPool (Julia)". **Resolvido** (`72238e1`; no merge, variável renomeada para `MAX_WORKERS_ML`): `MAX_WORKERS_ML` ou CPUs disponíveis − 1, entre 1 e 4; a cota de CPU (`--cpus`) deve ser refletida em `MAX_WORKERS_ML` | `core/process_pool.py` (`calcular_workers_ml`) |
 | M2 | Rotas do dashboard que respondem 500: `comparar-indicadores` (o caminho padrão devolve `DataFrame`), `estatisticas-indicador` (o indicador padrão `taxa_violencia_letal` não existe) e `agregar-indicador` com `uf` ou `regiao` (o schema exige `uf` e `cod_ibge`). **Resolvido** (`1343adf`) | `services/consulta_indicadores.py:184-185,253-254`; `api/r_dashboard.py:95`; `schemas/schema_dashboard.py:27-28` |
 | M3 | `str(e)` é exposto ao cliente, e a captura genérica transforma 4xx em 500. **Resolvido** (`1343adf`) | `api/r_dashboard.py:32-36,58-62,84-88,108-112` |
-| M4 | Sem Alembic (o pacote está instalado, mas não há `alembic.ini` nem `versions/`); o schema é criado com `create_all`; já houve drift | `etl/carga_inicial.py:177-178`; `etl/carga_consolidada.py:83-84`; dump × `models/indicadores.py:41,104` |
+| M4 | Sem Alembic (o pacote está instalado, mas não há `alembic.ini` nem `versions/`); o schema é criado com `create_all`; já houve drift. **Resolvido** (`e7e4efb`, `6eaddf8`, `16ac60b`): baseline `0001`, conciliação `0002`, `create_all` removido dos ETLs, `alembic check` limpo | `etl/carga_inicial.py:177-178`; `etl/carga_consolidada.py:83-84`; dump × `models/indicadores.py:41,104` |
 | M5 | ETL inicial incompatível com o ORM atual: a junção texto × inteiro dá `SchemaError` no Polars 1.43.2 (comportamento verificado; não executado contra o banco). **Parcial**: o GNOME passou `cod_ibge` para Int32 nos dois lados da junção (`00bb184`); ainda não executado contra um banco. Também não usa COPY, fixa o ano em 2010, e o `DO NOTHING` não corrige valores já gravados | `etl/carga_inicial.py:78,126-129,143-165,239`; `etl/carga_consolidada.py:34,61-63` |
 | M6 | A API conecta ao banco como superusuário do Postgres | `core/config.py:6-7`; `docker-compose.yml:21-22,40-41` |
-| M7 | Nenhum teste: os scripts em `tests/` não têm funções `test_*`, e `api_test.py` chama `main()` sem argumentos e depende da rede. **Parcial**: 30 testes sem banco (`72238e1`, `1343adf`, `7b018d6`) e scripts movidos para `backend/scripts/` (`09df5ac`); faltam testes de integração | `backend/src/tests/api_test.py:5,79`; `backend/src/tests/fetch_data_test.py` |
+| M7 | Nenhum teste: os scripts em `tests/` não têm funções `test_*`, e `api_test.py` chama `main()` sem argumentos e depende da rede. **Parcial**: 30 testes sem banco (`72238e1`, `1343adf`, `7b018d6`) e scripts movidos para `backend/scripts/` (`09df5ac`); 64 em 06/12 (`eb83c8c`, `4a208b9`), com o banco bloqueado em todos; faltam testes de integração | `backend/src/tests/api_test.py:5,79`; `backend/src/tests/fetch_data_test.py` |
 | M8 | Dependências não reprodutíveis: sem `uv.lock`, sem hashes, dependências de dev ausentes, `uv:latest`, imagens por tag, pacotes Julia sem versão. **Parcial**: `uv.lock` e ferramentas de dev fixadas (`1f1f43b`); uv do build fixado em 0.11.26 (GNOME). Faltam hashes, digests das imagens e versões do Julia | `backend/pyproject.toml:14-38`; `backend/Dockerfile:16`; `docker-compose.yml:3,18`; `machine_learning/mixed_models_regression.py:23` |
 | M9 | Código morto ou duplicado. **Parcial**: `services/resultado_ml.py` removido (`a668700`) | `services/resultado_ml.py:5,33` (segunda `LinearModelService`, com `await` em método síncrono); `services/modelagem_service.py`; `machine_learning/mixed_models_regression.py`; `machine_learning/random_forest.py` (vazio) |
 | M10 | `@formula` recebe uma `String`; o R² de Nakagawa só é correto para intercepto aleatório (no legado, também usa variâncias relativas à escala) | `machine_learning/mixed_models_regression.py:104,128`; `legado/models.py:406-407` |
@@ -502,13 +514,13 @@ Situação em 23/11/2026 (depois do merge): os itens marcados **Resolvido** ou *
 | B1 | `import pandas` sem uso (resíduo). **Resolvido** (`a668700`) | `machine_learning/regression_models.py:2` |
 | B2 | Prefixo `/api-dados` em vez do `/api` do roadmap; é coerente entre nginx e backend, e ainda não há frontend. **Resolvido** (`7557ee2`; o GNOME ainda usava `/api-dados`, e o merge aplicou `/api` ao nginx e ao compose) | `main.py:38`; `infra/nginx/nginx.conf:98` |
 | B3 | CSP com resíduo de outro projeto (`/api-financeira/`, que nem é uma expressão válida); `/docs` e `/openapi.json` sem rate limit. **Resolvido**: CSP corrigida (`13f722d`); `/docs` com CSP própria, assets em versão fixa e rate limit (`196d095`); desde o merge, em `/api/docs`, condicionado a `EXPOR_DOCS` | `infra/nginx/nginx.conf:35,64-82` |
-| B4 | Índices e `UNIQUE` redundantes; `Mapped[str]` em colunas anuláveis | `models/indicadores.py:27-28,31-33,47-48,66,77-78` |
-| B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: `core/`, `api/`, `workers/` e `main.py` limpos; em 23/11 restam 24 erros em 7 arquivos (ETL, PCA, multinível, modelagem, Ipeadata e o `fit` sem anotação do `LinearRegressionEngine`; roadmap 1.13b) | `services/consulta_indicadores.py:24,28,54,132,210,295` |
+| B4 | Índices e `UNIQUE` redundantes; `Mapped[str]` em colunas anuláveis. **Parcial** (`e7e4efb`): anuláveis tipadas como opcionais (`Mapped[float \| None]`); os redundantes continuam | `models/indicadores.py:27-28,31-33,47-48,66,77-78` |
+| B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: `core/`, `api/`, `workers/` e `main.py` limpos; em 23/11 restam 24 erros em 7 arquivos (ETL, PCA, multinível, modelagem, Ipeadata e o `fit` sem anotação do `LinearRegressionEngine`; roadmap 1.13b); mesmo número em 06/12 | `services/consulta_indicadores.py:24,28,54,132,210,295` |
 | B6 | Quartis com interpolação `nearest` (padrão do Polars), diferente da interpolação linear do numpy e do pandas | `services/consulta_indicadores.py:278,280` |
 | B7 | Um λ igual a 0 vira `None` (roadmap 2.6b) | `machine_learning/regression_models.py:130` |
 | B8 | O cliente do Ipeadata usa HTTP e cria um `AsyncClient` novo a cada chamada | `services/api_ipea.py:13,19,80` |
 | B9 | Dump SQL de 7,6 MB versionado e defasado (não contém senhas). **Resolvido**: substituído por um dump de 08/11 em formato custom (1,9 MB), com scripts de geração e restauração | `infra/postgres/` |
-| B10 | O README descreve arquivos que não existem (`requirements.in`, `uv.lock`, `.github/workflows`, `db/`, `ml/`, `infra/postgres/init.sql`); os commits não seguem Conventional Commits | `README.md`; `git log` |
+| B10 | O README descreve arquivos que não existem (`requirements.in`, `uv.lock`, `.github/workflows`, `db/`, `ml/`, `infra/postgres/init.sql`); os commits não seguem Conventional Commits. **Resolvido** (`6ca7c5b`): README reescrito sobre a árvore real; commits em Conventional Commits desde 21/10 | `README.md`; `git log` |
 | B11 | `pivot(columns=...)` está depreciado (o parâmetro foi renomeado para `on`) | `services/modelagem_service.py:86` |
 | B12 | Logger com nível DEBUG fixo e códigos ANSI | `core/logger.py:34,38` |
 | B13 | Resíduo de outro projeto ("indicadores financeiros"). **Resolvido** (`a668700`) | `core/repository.py:19` |
@@ -517,7 +529,7 @@ Situação em 23/11/2026 (depois do merge): os itens marcados **Resolvido** ou *
 
 ## 7. Como rodar
 
-### 7.1 Verificado em 23/11/2026 (depois do merge)
+### 7.1 Verificado em 06/12/2026 (Etapa 1)
 
 ```bash
 # Na raiz. Valida o compose sem imprimir as variáveis do .env.
@@ -535,15 +547,22 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
 cd backend
 uv lock --check                                   # lock coerente com o pyproject
 uv sync                                           # runtime = requirements.txt, mais o grupo dev
-uv run pytest                                     # → 31 passed (~3 s; inclui o pool forkserver de verdade)
-uv run ruff check src tests scripts               # → 114 achados (76 E501); core/, api/, workers/, main.py, tests limpos
-uv run mypy src/novos_fatores_violencia           # → 24 erros em 7 arquivos; core/, api/, workers/, main.py limpos
+uv run alembic upgrade head                       # banco de dev em 0002 (head)
+uv run alembic check                              # → "No new upgrade operations detected."
+uv run pytest                                     # → 64 passed (~2 s; inclui o pool forkserver de verdade)
+uv run ruff check src tests scripts migrations    # → 99 achados, todos em arquivos não tocados (ETL, PCA, multinível, Ipeadata)
+uv run mypy src/novos_fatores_violencia           # → 24 erros em 7 arquivos; core/, api/, workers/, models/, main.py limpos
 cd ..
+
+# Schema do banco para consulta (depois de cada migração)
+./infra/postgres/gerar_schema.sh                  # → .claude/schemas/schema.sql
 
 # Stack completa
 docker compose up -d --build backend nginx        # backend healthy; log: "ProcessPool iniciado com 4 workers"
 # Smoke test pelo nginx (curl é negado nas permissões do Claude; httpx com verify=False):
-#   GET  https://localhost:8444/api/health                       → 200
+#   GET  https://localhost:8444/api/health                       → 200, "banco": "ok" (06/12)
+#   GET  /api/dashboard/* repetido                               → 1ª chamada 12–142 ms, 2ª 2–40 ms (cache, 06/12)
+#   GET  /api/dashboard/comparar-indicadores?indicadores=inexistente → 422 (06/12)
 #   GET  /api/docs (swagger-ui-dist@5.34.0, CSP própria)         → 200
 #   GET  /api/dashboard/{lista,agregar,comparar,estatisticas}-*  → 200 (agregar nas 3 unidades)
 #   GET  /api/dashboard/agregar-indicador?unidade_agrupamento=bairro → 422
@@ -558,7 +577,7 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 
 | Comando | Motivo |
 |---|---|
-| `cd backend && uv run python -m novos_fatores_violencia.etl.carga_inicial` | Escreve no banco. O `cod_ibge` já é Int32 nos dois lados da junção (M5), mas nunca rodou contra um banco. Depende de `DB_HOST`/`DB_PORT` do `.env`, que não é lido pelo Claude |
+| `cd backend && uv run python -m novos_fatores_violencia.etl.carga_inicial` | Escreve no banco. O `cod_ibge` já é Int32 nos dois lados da junção (M5), mas nunca rodou contra um banco. Depende de `DB_HOST`/`DB_PORT` do `.env`, que não é lido pelo Claude. Será substituído pelo ETL genérico da Etapa 2 |
 | `cd backend && uv run python -m novos_fatores_violencia.etl.carga_consolidada` | Escreve no banco |
 | `cd backend && uv run python scripts/pca_extractor_manual.py` | Depende do banco de dev; não roda dentro do pytest |
 
@@ -572,6 +591,29 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-06 (Etapa 1)
+
+- **Plano:** o autor aprovou um plano em 8 etapas (2010 completo e o app pronto para 2022); esta sessão fechou a Etapa 1. Decisões: coeficientes mostrados como β na escala transformada com IC 95% e AME na escala da taxa, mais a coluna "replicação TCC"; frontend a partir do `templates-stack` clonado em `~/Documents/projetos/templates-stack` (agora também no KDE).
+- **Commits:**
+  - `e5bf557`: PDF × código (0.8); a Tabela 10 é `inv_boxcox(β, λ) − 1` por coeficiente; referências testáveis das Tabelas 4, 7, 8, 9 e 11 e do ICC em §4.6; ressalva do `CLAUDE.md` corrigida;
+  - `2e23542`: `infra/postgres/gerar_schema.sh` e `.claude/schemas/schema.sql` (0.3);
+  - `e7e4efb`, `6eaddf8`: Alembic com baseline `0001` e conciliação `0002` (1.10); modelos com anuláveis tipadas;
+  - `16ac60b`: `create_all` fora dos ETLs;
+  - `eb83c8c`: `conftest.py` bloqueia o banco em todos os testes; `tests/auxiliares.py`;
+  - `3302808`: health com `SELECT 1` e 503 (2.10);
+  - `ee3a645`: `pop_minima`, `normalizacao` e 422 para indicador desconhecido em `comparar-indicadores` (2.4);
+  - `7fd8a2b`, `afaefee`: `AsyncLRUCache` e cache do dashboard e do OLS (1.8);
+  - `4a208b9`: testes do pool, do semáforo e da config vindos do templates-stack (1.11b);
+  - `6ca7c5b`: README reescrito (0.7).
+- **Verificado:**
+  - 64 testes passando; ruff e mypy limpos nos arquivos tocados (linha de base: 99 achados do ruff e 24 erros do mypy, todos em arquivos não tocados);
+  - `alembic check` sem diferenças; baseline aplicada num banco descartável reproduz o schema do de dev;
+  - stack reconstruída (`docker compose up -d --build backend`) e smoke test pelo nginx: health com banco, cache, 422 de indicador desconhecido, OLS com n = 282 e R² = 0,2118.
+- **Pendências:**
+  - dump versionado ainda é o de 08/11; regenerar depois da carga da Etapa 2;
+  - push de `main` (12 commits à frente do `origin/main`, sem divergência);
+  - Etapa 2: códigos corrigidos (`0003`), PCA versionada (`0004`), ETL genérico com COPY e série MVI 2008–2022.
 
 ### 2026-11-23 (merge KDE × GNOME)
 
