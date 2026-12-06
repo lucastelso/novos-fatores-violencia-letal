@@ -190,3 +190,37 @@ def test_selecao_conta_quem_fica_de_fora() -> None:
 
     assert amostra.dados.get_column("cod_ibge").to_list() == [1]
     assert (amostra.n_pop_minima, amostra.n_sem_y, amostra.n_x_incompleto) == (3, 1, 1)
+
+
+def test_cli_nomeia_o_ajuste_e_valida_o_nome() -> None:
+    from novos_fatores_violencia.etl.gerar_fatores import _argumentos, cod_padrao
+
+    assert cod_padrao(2010, None) == "pca_2010"
+    assert cod_padrao(2022, 2010) == "pca_2022_proj2010"
+    args = _argumentos(["--ano", "2022", "--projetar-com", "pca_2010", "--padrao"])
+    assert (args.ano, args.projetar_com, args.padrao, args.pop_minima) == (
+        2022,
+        "pca_2010",
+        True,
+        POP_MINIMA_PADRAO,
+    )
+    with pytest.raises(SystemExit):
+        _argumentos(["--ano", "2010", "--cod", "Nome Inválido"])
+
+
+def test_escores_viram_linhas_do_consolidado(
+    amostra_2010: AmostraPCA, ajuste_2010: dict[str, Any]
+) -> None:
+    from novos_fatores_violencia.etl.gerar_fatores import TIPOS_ESCORES, tabela_escores
+
+    dados = amostra_2010.dados.with_columns(
+        pl.int_range(pl.len(), dtype=pl.Int32).alias("id_dim_municipio")
+    )
+    linhas = tabela_escores(AmostraPCA(dados, 283, 1, 0), ajuste_2010["escores"])
+
+    assert linhas.columns == list(TIPOS_ESCORES)
+    assert linhas.height == 282
+    assert linhas.get_column("taxa_violencia").to_list() == dados.get_column("taxa_mvi").to_list()
+    np.testing.assert_array_equal(
+        linhas.get_column("fator_emprego").to_numpy(), ajuste_2010["escores"][:, -1]
+    )
