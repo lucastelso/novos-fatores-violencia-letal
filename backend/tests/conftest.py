@@ -1,23 +1,79 @@
+"""
+Fixtures globais.
+
+Garantias aplicadas a TODOS os testes (fixtures autouse):
+- nenhum acesso a banco: AsyncSessionLocal e get_db levantam erro, a menos que o
+  teste peça a fixture sessao_falsa (ou troque o repositório por um falso);
+- caches em memória zerados entre os testes.
+
+Ao criar um módulo que abre sessão por conta própria (sem Depends(get_db)), acrescente-o
+a MODULOS_COM_SESSAO. Ao criar um cache em memória, zere-o em _limpar_estado_em_memoria.
+"""
+
 import os
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 import pytest
 
-# Settings() é instanciado no import do pacote. Valores fictícios: nenhum teste
-# abre conexão com o banco (o repositório é substituído quando necessário).
+# Settings() é instanciado no import do pacote. Valores fictícios, com um host que não
+# resolve: nenhum teste conecta no banco (ver _isolar_banco).
 for _variavel, _valor in {
     "POSTGRES_USER": "teste",
     "POSTGRES_PASSWORD": "teste",
     "POSTGRES_DB": "teste",
-    "DB_HOST": "localhost",
+    "DB_HOST": "banco-de-teste.invalid",
     "DB_PORT": "5432",
 }.items():
-    os.environ.setdefault(_variavel, _valor)
+    os.environ[_variavel] = _valor
+
+from auxiliares import BancoBloqueado, SessaoFalsa  # noqa: E402
+
+from novos_fatores_violencia.core import database  # noqa: E402
+from novos_fatores_violencia.main import app  # noqa: E402
 
 DADOS_LEGADO = (
     Path(__file__).resolve().parents[1] / "src" / "novos_fatores_violencia" / "dados_legado"
 )
+
+# Módulos que abrem sessão por conta própria (sem o Depends(get_db))
+MODULOS_COM_SESSAO = (database,)
+
+
+async def _get_db_bloqueado() -> AsyncIterator[Any]:
+    raise RuntimeError("Banco de dados bloqueado nos testes.")
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _isolar_banco(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    for modulo in MODULOS_COM_SESSAO:
+        monkeypatch.setattr(modulo, "AsyncSessionLocal", BancoBloqueado())
+    app.dependency_overrides[database.get_db] = _get_db_bloqueado
+    yield
+    app.dependency_overrides.pop(database.get_db, None)
+
+
+@pytest.fixture(autouse=True)
+def _limpar_estado_em_memoria() -> Iterator[None]:
+    # Zere aqui os caches em memória, para um teste nunca depender do anterior
+    yield
+
+
+@pytest.fixture
+def sessao_falsa(monkeypatch: pytest.MonkeyPatch) -> SessaoFalsa:
+    """Sessão de banco falsa para os serviços e para o Depends(get_db)."""
+    sessao = SessaoFalsa()
+    for modulo in MODULOS_COM_SESSAO:
+        monkeypatch.setattr(modulo, "AsyncSessionLocal", sessao)
+
+    async def _get_db_falso() -> AsyncIterator[SessaoFalsa]:
+        yield sessao
+
+    app.dependency_overrides[database.get_db] = _get_db_falso
+    return sessao
 
 
 @pytest.fixture(scope="session")
