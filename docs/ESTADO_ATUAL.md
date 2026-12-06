@@ -6,7 +6,7 @@
 >
 > **Convenções.** Só está aqui o que foi verificado: leitura do código, execução (testes, lint, tipos, replicação numérica em memória, smoke test da stack) ou inspeção de artefatos (imagens Docker, dump, parquets, notebooks). Inferências aparecem como **(não verificado)**. Caminhos de código sem prefixo são relativos a `backend/src/novos_fatores_violencia/`.
 >
-> **Estudo de referência.** O `ESTUDO_2010.pdf` está na raiz desde 20/11 (ignorado pelo git), mas **ainda não foi confrontado** com os números daqui (tarefa 0.8 do roadmap). Os números de 2010 citados vêm do código, dos notebooks e do `readme.md` do legado (`legado/`, ignorado pelo git). A seção 4.6 mostra que esses números não são coerentes entre si.
+> **Estudo de referência.** O `ESTUDO_2010.pdf` está na raiz desde 20/11 (ignorado pelo git) e foi confrontado com o código em 06/12 (tarefa 0.8; resultado na seção 4.6). Os demais números de 2010 vêm do código, dos notebooks e do `readme.md` do legado (em `~/Documents/projetos/legados_novos_fatores_violencia/legado/` no KDE, fora do repositório).
 
 ---
 
@@ -316,7 +316,7 @@ A mediana foi de **56 ms por ajuste** nesta máquina.
 
 Reproduzida em memória, com o venv legado e com o venv novo, a partir de `legado/dados_brutos/` e de `dados_legado/`. Em resumo:
 - o OLS bruto bate com o readme;
-- os números divulgados para Box-Cox e para o multinível não batem com o código;
+- os números divulgados para Box-Cox e para o multinível são a inversa da Box-Cox aplicada a cada coeficiente (ver o confronto com o PDF no fim desta seção);
 - o 0,617 e o 0,683 vêm de métricas diferentes.
 
 **Regressão linear (RLM)**
@@ -343,6 +343,35 @@ Reproduzida em memória, com o venv legado e com o venv novo, a partir de `legad
 - É o R² do `modelo_rf_683.pkl` contra a `TAXA_2011`, com 94% dos municípios presentes no treino. O R² de teste real é 0,430.
 
 **Conclusão:** os dois números de destaque (0,617 e 0,683) usam métricas, alvos e partições diferentes e **não são comparáveis**.
+
+**Confronto com o `ESTUDO_2010.pdf` (06/12/2026, tarefa 0.8)**
+
+*Tabela 10 ("coeficientes normalizados").* A nota de rodapé 10 do PDF diz que os coeficientes do Log-RLM, do RLM-BC e do RLMM-BC foram "transformados para a escala original". O cálculo feito foi a inversa da Box-Cox **aplicada a cada coeficiente isoladamente**, `inv_boxcox(β, λ) − 1`, com λ = 0,213803. Verificado em 06/12 com `scipy.special.inv_boxcox`:
+
+| Modelo | β na escala Box-Cox (código/notebook) | `inv_boxcox(β, λ) − 1` | PDF, Tabela 10 |
+|---|---|---|---|
+| RLM-BC | 4,784; 0,112; 0,084; −0,132; −0,704; 0,414 | 25,980; 0,117; 0,087; −0,125; −0,534; 0,487 | 25,978; 0,117; 0,087; −0,125; −0,534; 0,487 |
+| RLMM-BC | 5,293; −0,098; 0,173; −0,157; −0,928; 0,583 | 33,473; −0,094; 0,185; −0,148; −0,645; 0,732 | idêntico |
+
+Isso resolve a "divergência" entre readme e notebook registrada acima: os dois usam o mesmo ajuste, e o readme/PDF publicam a inversa elemento a elemento. Para o intercepto, o resultado é o ŷ na escala da taxa com todos os fatores em zero. Para as inclinações, o número **não é** o efeito marginal na escala original, porque a inversa da Box-Cox não é linear: o efeito de um fator sobre a taxa depende do nível de ŷ. Decisão do autor (06/12): o dashboard mostra o β na escala transformada com IC 95% e o efeito marginal médio (AME) na escala da taxa, e mantém uma coluna "replicação TCC" com os números do PDF e uma ressalva.
+
+*Outras referências do PDF que viram testes* (os valores ficam nos testes quando o código correspondente existir):
+
+| Tabela/trecho do PDF | Valor | Situação |
+|---|---|---|
+| Tab. 2 (Y em 2010) | n = 282; média 31,60; DP 22,59; mediana 25,30; máx. 113,67 | coerente com `TAXA_2010` |
+| Tab. 3 (Y em 2010–2021) | médias, DP e quartis por ano | depende da série no banco (roadmap 3.8) |
+| Tab. 4 (VIF das 18 variáveis) | POP_TOTAL 8.324,28 … AGUA-ESGOTAMENTO 8,15 | a verificar (Etapa 3) |
+| Tab. 5 e 6 (PCA) | variâncias e cargas | já reproduzidas (seção 4.2) |
+| Tab. 7 (VIF dos fatores) | 4,575; 3,233; 3,005; 2,958; 1,707 | a verificar (Etapa 3) |
+| Tab. 8 (pressupostos) | Shapiro-Wilk: RLM 0,910, Log 0,979, BC 0,991 (p = 0,102); Breusch-Pagan: 9,491 (p = 0,091), 6,131 (0,294), 6,736 (0,241) | a verificar (Etapa 4) |
+| Tab. 9 (métricas) | MSE: RLM 400,89; Log 432,87; BC 419,25; RLMM-BC 207,00; RF 150,57 | a verificar (Etapas 4 e 5) |
+| ICC (texto, p. 25) | 0,664/1,896 no modelo nulo; 0,553/1,524 no final | o final bate com `cov_re` e a escala reproduzidos acima |
+| Tab. 11 (importâncias do RF) | 22,92%; 21,98%; 19,56%; 19,52%; 16,02% | a verificar (Etapa 4) |
+
+*Variável dependente.* O PDF descreve `TAXA_VIOLENCIA` como MVI (CVLI + MIAE) por 100 mil habitantes, calculada pelo IPEA com base no DATASUS. Isso confirma que o Y é a série 2008–2022 (seção 3.3) e não a taxa de homicídios gravada na fato.
+
+*Amostra.* O PDF confirma 283 municípios com pelo menos 100 mil habitantes e a exclusão de um município sem taxa (Moji das Cruzes, seção 3.4), chegando a 282.
 
 ### 4.7 Ajustes feitos sobre o dataset inteiro, antes de qualquer partição
 
