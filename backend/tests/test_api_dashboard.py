@@ -89,6 +89,26 @@ def test_comparar_indicadores_no_caminho_padrao(cliente: TestClient, repo: RepoF
         {"unidade": "Salvador - BA", "valor_indicador_1": 60.1, "valor_indicador_2": 9.8}
     ]
     assert repo.chamadas["comparar_indicadores"]["unidade_agrupamento"] == "municipio"
+    assert repo.chamadas["comparar_indicadores"]["pop_minima"] == 100_000
+    assert repo.chamadas["comparar_indicadores"]["normalizacao"] == "nenhuma"
+
+
+def test_comparar_indicadores_repassa_pop_minima_e_normalizacao(
+    cliente: TestClient, repo: RepoFalso
+) -> None:
+    resposta = cliente.get(
+        "/api/dashboard/comparar-indicadores",
+        params={
+            "indicador1": "gini",
+            "indicador2": "theil",
+            "pop_minima": 500_000,
+            "normalizacao": "zscore",
+        },
+    )
+
+    assert resposta.status_code == 200
+    assert repo.chamadas["comparar_indicadores"]["pop_minima"] == 500_000
+    assert repo.chamadas["comparar_indicadores"]["normalizacao"] == "zscore"
 
 
 def test_estatisticas_usa_indicador_existente_por_padrao(
@@ -110,6 +130,11 @@ def test_estatisticas_usa_indicador_existente_por_padrao(
         ("/api/dashboard/agregar-indicador", {"ano": 1990}),
         ("/api/dashboard/agregar-indicador", {"pop_minima": -1}),
         ("/api/dashboard/estatisticas-indicador", {"unidade_agrupamento": "municipio"}),
+        (
+            "/api/dashboard/comparar-indicadores",
+            {"indicador1": "gini", "indicador2": "theil", "normalizacao": "boxcox"},
+        ),
+        ("/api/dashboard/comparar-indicadores", {"indicador1": "x" * 51, "indicador2": "gini"}),
     ],
 )
 def test_parametros_invalidos_respondem_422(

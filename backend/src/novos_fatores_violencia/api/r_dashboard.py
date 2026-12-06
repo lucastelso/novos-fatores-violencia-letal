@@ -20,6 +20,9 @@ Ano = Annotated[int, Query(ge=2000, le=2030, description="Ano de referência par
 Unidade = Annotated[
     UnidadeAgrupamento, Query(description="Unidade de agrupamento: municipio, uf ou regiao")
 ]
+PopMinima = Annotated[
+    int, Query(ge=0, description="População mínima para inclusão no resultado")
+]
 
 
 @router.get(
@@ -41,9 +44,7 @@ async def get_lista_indicadores(repo: IndicadoresRepoDep) -> dict[str, Any]:
 async def get_agregar_indicador(
     repo: IndicadoresRepoDep,
     unidade_agrupamento: Unidade = "municipio",
-    pop_minima: Annotated[
-        int, Query(ge=0, description="População mínima para inclusão no resultado")
-    ] = 100_000,
+    pop_minima: PopMinima = 100_000,
     ano: Ano = 2010,
 ) -> dict[str, Any]:
     """Agrega os indicadores segundo uma unidade de agrupamento (município, UF ou região)."""
@@ -62,18 +63,32 @@ async def get_agregar_indicador(
 )
 async def get_comparar_indicadores(
     repo: IndicadoresRepoDep,
-    indicador1: Annotated[str, Query(description="Código do primeiro indicador")],
-    indicador2: Annotated[str, Query(description="Código do segundo indicador")],
+    indicador1: Annotated[
+        str, Query(max_length=50, description="Código do primeiro indicador")
+    ],
+    indicador2: Annotated[
+        str, Query(max_length=50, description="Código do segundo indicador")
+    ],
     unidade_agrupamento: Unidade = "municipio",
     ano: Ano = 2010,
+    pop_minima: PopMinima = 100_000,
+    normalizacao: Annotated[
+        Literal["nenhuma", "log", "zscore"],
+        Query(description="Transformação dos dois indicadores: nenhuma, ln(x+1) ou escore z"),
+    ] = "nenhuma",
 ) -> dict[str, Any]:
-    """Compara dois indicadores segundo uma unidade de agrupamento (município, UF ou região)."""
+    """
+    Compara dois indicadores segundo uma unidade de agrupamento (município, UF ou região).
+    Indicador fora de dim_indicadores responde 422.
+    """
     df = await com_erros_http(
         repo.comparar_indicadores(
             indicador_1=indicador1,
             indicador_2=indicador2,
             unidade_agrupamento=unidade_agrupamento,
             ano=ano,
+            pop_minima=pop_minima,
+            normalizacao=normalizacao,
         )
     )
     return {"status": "sucesso", "dados": df.to_dicts()}

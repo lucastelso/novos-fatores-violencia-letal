@@ -40,6 +40,17 @@ class IndicadoresBase(FetchFromDB):
 
         return await self.fetch_as_polars(query)
 
+    async def _exigir_indicadores(self, codigos: list[str]) -> None:
+        """EntradaInvalida (422) se algum código não existir em dim_indicadores."""
+        df = await self.fetch_as_polars(
+            "SELECT cod_indicador FROM dim_indicadores WHERE cod_indicador = ANY(:codigos)",
+            params={"codigos": codigos},
+        )
+        existentes = set(df.get_column("cod_indicador").to_list()) if df.height else set()
+        desconhecidos = sorted(set(codigos) - existentes)
+        if desconhecidos:
+            raise EntradaInvalida(f"Indicador desconhecido: {', '.join(desconhecidos)}.")
+
     async def agregar_indicador(
             self,
             unidade_agrupamento: UnidadeAgrupamento = 'municipio',
@@ -59,13 +70,17 @@ class IndicadoresBase(FetchFromDB):
         # Lógica Dinâmica: Colunas e agregações por granularidade
         if unidade_agrupamento == 'municipio':
             colunas_select = f"mun.{col_agrupamento} AS unidade, mun.uf, mun.cod_ibge"
-            calc_valor = "ROUND(fato.valor_indicador::numeric, 2)::double precision AS valor_agregado"
+            calc_valor = (
+                "ROUND(fato.valor_indicador::numeric, 2)::double precision AS valor_agregado"
+            )
             clausula_group_by = ""
             clausula_order_by = f"ORDER BY mun.uf, mun.{col_agrupamento}, ind.nome_indicador"
         else:
             # Para UF e Região, apenas a unidade consolidada basta
             colunas_select = f"mun.{col_agrupamento} AS unidade"
-            calc_valor = "ROUND(AVG(fato.valor_indicador)::numeric, 2)::double precision AS valor_agregado"
+            calc_valor = (
+                "ROUND(AVG(fato.valor_indicador)::numeric, 2)::double precision AS valor_agregado"
+            )
             clausula_group_by = f"""
             GROUP BY
                 mun.{col_agrupamento},
@@ -122,6 +137,7 @@ class IndicadoresBase(FetchFromDB):
         col_agrupamento = self.MAPA_AGRUPAMENTO[unidade_agrupamento]
         indicador_1_cod = dict_nome_indicador_variavel.get(indicador_1, indicador_1)
         indicador_2_cod = dict_nome_indicador_variavel.get(indicador_2, indicador_2)
+        await self._exigir_indicadores([indicador_1_cod, indicador_2_cod])
 
         if unidade_agrupamento == 'municipio':
             colunas_select = "(mun.nome_municipio || ' - ' || mun.uf) AS unidade"
@@ -143,8 +159,12 @@ class IndicadoresBase(FetchFromDB):
             )
             SELECT
                 {colunas_select},
-                ROUND({func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod), 2)::DOUBLE PRECISION AS valor_indicador_1,
-                ROUND({func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_2_cod), 2)::DOUBLE PRECISION AS valor_indicador_2
+                ROUND({func_agg}(fato.valor_indicador::numeric)
+                    FILTER (WHERE ind.cod_indicador = :indicador_1_cod), 2
+                )::DOUBLE PRECISION AS valor_indicador_1,
+                ROUND({func_agg}(fato.valor_indicador::numeric)
+                    FILTER (WHERE ind.cod_indicador = :indicador_2_cod), 2
+                )::DOUBLE PRECISION AS valor_indicador_2
             FROM fato_indicadores_brutos AS fato
             JOIN dim_municipios AS mun
                 ON fato.id_dim_municipio = mun.id_dim_municipio
@@ -155,15 +175,22 @@ class IndicadoresBase(FetchFromDB):
                 AND fato.id_dim_municipio IN (SELECT id_dim_municipio FROM pop_filtrada)
             GROUP BY
                 1
-            HAVING {func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_1_cod) IS NOT NULL
-            AND {func_agg}(fato.valor_indicador::numeric) FILTER (WHERE ind.cod_indicador = :indicador_2_cod) IS NOT NULL
+            HAVING {func_agg}(fato.valor_indicador::numeric)
+                    FILTER (WHERE ind.cod_indicador = :indicador_1_cod) IS NOT NULL
+                AND {func_agg}(fato.valor_indicador::numeric)
+                    FILTER (WHERE ind.cod_indicador = :indicador_2_cod) IS NOT NULL
             ORDER BY
                 1;
         """
 
         df = await self.fetch_as_polars(
             query_sql=query,
-            params={'indicador_1_cod': indicador_1_cod, 'indicador_2_cod': indicador_2_cod, 'ano': ano, 'pop_minima': pop_minima}
+            params={
+                'indicador_1_cod': indicador_1_cod,
+                'indicador_2_cod': indicador_2_cod,
+                'ano': ano,
+                'pop_minima': pop_minima,
+            },
         )
 
         if df.is_empty() or normalizacao == 'nenhuma':

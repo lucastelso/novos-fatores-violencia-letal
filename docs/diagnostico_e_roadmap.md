@@ -113,7 +113,7 @@ Ordem: **0 → 1 → 2**. A Fase 3 depende da 1. A Fase 4 depende da 1 (e da 3 p
 - [x] 2.1 ~~Bug do `normalizacao == 'nenhuma'` + teste~~ **(KDE; teste com repositório falso em `test_api_dashboard.py`)**
 - [x] 2.2 ~~Schema `AgregarIndicador` por granularidade + teste~~ **(KDE: `uf`/`cod_ibge` opcionais; testado nas 3 unidades)**
 - [x] 2.3 ~~`/estatisticas-indicador`: `ano`, `Literal`, 422~~ **(KDE + `EntradaInvalida`/`com_erros_http` do GNOME)**
-- [ ] 2.4 `/comparar-indicadores`: expor `pop_minima` e `normalizacao`; validar o indicador contra `dim_indicadores`
+- [x] 2.4 ~~`/comparar-indicadores`: expor `pop_minima` e `normalizacao`; validar o indicador contra `dim_indicadores`~~ (06/12; indicador desconhecido → 422)
 - [x] 2.5 ~~Remover `resultado_ml.py`, o `Literal[dict.keys()]` e o parâmetro `df`~~ **(KDE)**
 - [x] 2.6 ~~OLS: `response_model` Pydantic, lista branca de `features_x`, rota com `check_thread_capacity` + `executar_no_pool`~~ **(merge: `RespostaOLS`/`OLSPayloadRequest` do KDE + despacho do GNOME; 404 sem dados, 422 com fator desconhecido)**
 - [ ] 2.6b λ = 0 descartado (`if self.lambda_bc` em `regression_models.py` → `is not None`) e transformação inversa da Box-Cox para devolver ŷ na escala original (requisito do scatter ŷ × y)

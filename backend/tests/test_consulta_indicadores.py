@@ -4,6 +4,7 @@ import polars as pl
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from novos_fatores_violencia.core.erros_http import EntradaInvalida
 from novos_fatores_violencia.services.consulta_indicadores import IndicadoresBase
 
 
@@ -12,6 +13,8 @@ def repo_sem_banco(resultado: pl.DataFrame, monkeypatch: pytest.MonkeyPatch) -> 
     repo = IndicadoresBase(cast(AsyncSession, None))
 
     async def fetch_falso(query_sql: str, params: dict[str, Any] | None = None) -> pl.DataFrame:
+        if "FROM dim_indicadores WHERE" in query_sql:  # validação: todos os códigos existem
+            return pl.DataFrame({"cod_indicador": (params or {})["codigos"]})
         return resultado
 
     monkeypatch.setattr(repo, "fetch_as_polars", fetch_falso)
@@ -54,3 +57,17 @@ async def test_unidade_fora_da_lista_branca_e_rejeitada(monkeypatch: pytest.Monk
 
     with pytest.raises(ValueError, match="Unidade Inválida"):
         await repo.agregar_indicador(unidade_agrupamento="uf; DROP TABLE x")  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_comparar_recusa_indicador_desconhecido(monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = IndicadoresBase(cast(AsyncSession, None))
+
+    async def fetch_falso(query_sql: str, params: dict[str, Any] | None = None) -> pl.DataFrame:
+        assert "FROM dim_indicadores" in query_sql  # nada além da validação é consultado
+        return pl.DataFrame({"cod_indicador": ["gini"]})
+
+    monkeypatch.setattr(repo, "fetch_as_polars", fetch_falso)
+
+    with pytest.raises(EntradaInvalida, match="Indicador desconhecido: nao_existe"):
+        await repo.comparar_indicadores("gini", "nao_existe")
