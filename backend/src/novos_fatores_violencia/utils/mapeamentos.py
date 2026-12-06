@@ -10,7 +10,7 @@ dict_nome_indicador_variavel = {
     'Índice de Desenvolvimento Humano Municipal': 'idhm',
     'Índice de Gini': 'gini',
     'Índice de Theil': 'theil',
-    'Taxa de Analfabetismo (15+ anos)': 'analalfabetismo_15_anos',
+    'Taxa de Analfabetismo (15+ anos)': 'analfabetismo_15_anos',
     'Ensino Fundamental Completo (25+ anos)': 'ens_fund_25_anos_ou_mais',
     'Ensino Médio Completo (25+ anos)': 'ens_medio_25_anos_ou_mais',
     'Ensino Superior Completo (25+ anos)': 'ens_superior_25_anos_ou_mais',
@@ -18,7 +18,7 @@ dict_nome_indicador_variavel = {
     'Água e Esgoto Inadequados': 'agua_esgotamento_inadequados',
     'Coleta de Lixo': 'coleta_lixo',
     'Rede de Esgoto': 'rede_esgoto',
-    'Energia Elétrica': 'energia_electrica',
+    'Energia Elétrica': 'energia_eletrica',
     'Renda Domiciliar Per Capita': 'renda_percapita',
     'Renda do 5º Mais Pobre (1º Quinto)': 'renda_percapita_5_mais_pobre',
     'Renda do 2º Quinto Mais Pobre': 'renda_percapita_2_quinto_mais_pobre',
@@ -39,5 +39,5 @@ dict_nome_indicador_variavel = {
     'Homicídios de Homens': 'homicidios_masculino',
     'Homicídios de Jovens (15 a 29 anos)': 'homicidios_15_29_anos_datasus',
     'Homicídios de Jovens do Sexo Masculino': 'homicidios_masculino_15_29_anos',
-    'Taxa de Violência Letal Urbana': 'taxa_violencia'
+    'Taxa de Homicídios (DATASUS)': 'taxa_homicidios_datasus'
 }

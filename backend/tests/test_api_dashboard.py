@@ -119,7 +119,7 @@ def test_estatisticas_usa_indicador_existente_por_padrao(
 
     assert resposta.status_code == 200
     assert repo.chamadas["estatisticas_indicador"] == {
-        "indicador": "taxa_violencia", "unidade_agrupamento": "uf", "ano": 2010
+        "indicador": "taxa_homicidios_datasus", "unidade_agrupamento": "uf", "ano": 2010
     }
 
 

@@ -43,7 +43,8 @@ class DimensaoIndicadores(Base):
     __tablename__ = "dim_indicadores"
 
     id_dim_indicador: Mapped[int] = mapped_column(Integer, primary_key=True)
-    id_ipea: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    # Código da série no Ipeadata; nulo quando o indicador vem de outra fonte
+    id_ipea: Mapped[str | None] = mapped_column(String(20), nullable=True, unique=True)
     cod_indicador: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
     nome_indicador: Mapped[str] = mapped_column(String(255), nullable=False)
     explicacao_indicador: Mapped[str | None] = mapped_column(Text, nullable=True)

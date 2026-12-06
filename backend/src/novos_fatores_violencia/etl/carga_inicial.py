@@ -29,7 +29,7 @@ METADADOS_INDICADORES = [
         {"cod_indicador": "theil", "nome_indicador": "Índice de Theil", "explicacao_indicador": "Medida de desigualdade de renda sensível a transferências na base da distribuição.", "fonte_indicador": "IBGE/PNUD"},
         
         # ---------------- EDUCAÇÃO ----------------
-        {"cod_indicador": "analalfabetismo_15_anos", "nome_indicador": "Taxa de Analfabetismo (15+ anos)", "explicacao_indicador": "Percentual de pessoas com 15 anos ou mais que não sabem ler e escrever.", "fonte_indicador": "IBGE/PNUD"},
+        {"cod_indicador": "analfabetismo_15_anos", "nome_indicador": "Taxa de Analfabetismo (15+ anos)", "explicacao_indicador": "Percentual de pessoas com 15 anos ou mais que não sabem ler e escrever.", "fonte_indicador": "IBGE/PNUD"},
         {"cod_indicador": "ens_fund_25_anos_ou_mais", "nome_indicador": "Ensino Fundamental Completo (25+ anos)", "explicacao_indicador": "Percentual da população de 25 anos ou mais com ensino fundamental completo.", "fonte_indicador": "IBGE/PNUD"},
         {"cod_indicador": "ens_medio_25_anos_ou_mais", "nome_indicador": "Ensino Médio Completo (25+ anos)", "explicacao_indicador": "Percentual da população de 25 anos ou mais com ensino médio completo.", "fonte_indicador": "IBGE/PNUD"},
         {"cod_indicador": "ens_superior_25_anos_ou_mais", "nome_indicador": "Ensino Superior Completo (25+ anos)", "explicacao_indicador": "Percentual da população de 25 anos ou mais com ensino superior completo.", "fonte_indicador": "IBGE/PNUD"},
@@ -39,7 +39,7 @@ METADADOS_INDICADORES = [
         {"cod_indicador": "agua_esgotamento_inadequados", "nome_indicador": "Água e Esgoto Inadequados", "explicacao_indicador": "Percentual da população com acesso inadequado a água e esgotamento sanitário.", "fonte_indicador": "IBGE/PNUD"},
         {"cod_indicador": "coleta_lixo", "nome_indicador": "Coleta de Lixo", "explicacao_indicador": "Percentual da população em domicílios com coleta de lixo.", "fonte_indicador": "IBGE/PNUD"},
         {"cod_indicador": "rede_esgoto", "nome_indicador": "Rede de Esgoto", "explicacao_indicador": "Percentual da população em domicílios ligados à rede geral de esgoto ou pluvial.", "fonte_indicador": "IBGE/PNUD"},
-        {"cod_indicador": "energia_electrica", "nome_indicador": "Energia Elétrica", "explicacao_indicador": "Percentual da população em domicílios com acesso a energia elétrica.", "fonte_indicador": "IBGE/PNUD"},
+        {"cod_indicador": "energia_eletrica", "nome_indicador": "Energia Elétrica", "explicacao_indicador": "Percentual da população em domicílios com acesso a energia elétrica.", "fonte_indicador": "IBGE/PNUD"},
         
         # ---------------- RENDA E POBREZA ----------------
         {"cod_indicador": "renda_percapita", "nome_indicador": "Renda Domiciliar Per Capita", "explicacao_indicador": "Renda média mensal por habitante.", "fonte_indicador": "IBGE/PNUD"},
@@ -66,7 +66,7 @@ METADADOS_INDICADORES = [
         {"cod_indicador": "homicidios_masculino", "nome_indicador": "Homicídios de Homens", "explicacao_indicador": "Óbitos masculinos por agressão.", "fonte_indicador": "DATASUS"},
         {"cod_indicador": "homicidios_15_29_anos_datasus", "nome_indicador": "Homicídios de Jovens (15 a 29 anos)", "explicacao_indicador": "Óbitos por agressão na faixa etária de 15 a 29 anos.", "fonte_indicador": "DATASUS"},
         {"cod_indicador": "homicidios_masculino_15_29_anos", "nome_indicador": "Homicídios de Jovens do Sexo Masculino", "explicacao_indicador": "Óbitos por agressão de homens na faixa etária de 15 a 29 anos.", "fonte_indicador": "DATASUS"},
-        {"cod_indicador": "taxa_violencia", "nome_indicador": "Taxa de Violência Letal Urbana", "explicacao_indicador": "Taxa de Mortes Violentas Intencionais (MVI) padronizada por 100.000 habitantes.", "fonte_indicador": "IPEA/FBSP"}
+        {"cod_indicador": "taxa_homicidios_datasus", "nome_indicador": "Taxa de Homicídios (DATASUS)", "explicacao_indicador": "Homicídios registrados no DATASUS por 100 mil habitantes (homicidios_datasus / pop_total_residente × 10⁵). Não é a taxa de MVI do estudo.", "fonte_indicador": "DATASUS; IBGE"}
         ]
 
 async def carregar_dimensao_municipios(df_raw: pl.DataFrame):
@@ -192,7 +192,7 @@ async def main():
         "GINI_2010":"gini",
         "THEIL_2010":"theil",
         "ESPERANCA_VIDA_NASCER":"esperanca_vida_nascer",
-        "ANALFABETISMO_15_ANOS":"analalfabetismo_15_anos",
+        "ANALFABETISMO_15_ANOS":"analfabetismo_15_anos",
         "ENS_FUND_25_ANOS_OU_MAIS":"ens_fund_25_anos_ou_mais",
         "ENS_MEDIO_25_ANOS_OU_MAIS":"ens_medio_25_anos_ou_mais",
         "ENS_SUPERIOR_25_ANOS_OU_MAIS":"ens_superior_25_anos_ou_mais",
@@ -200,7 +200,7 @@ async def main():
         "AGUA-ESGOTAMENTO_INADEQUADOS":"agua_esgotamento_inadequados",
         "COLETA_LIXO":"coleta_lixo",
         "REDE_ESGOTO":"rede_esgoto",
-        "ENERGIA_ELETRICA":"energia_electrica",
+        "ENERGIA_ELETRICA":"energia_eletrica",
         "RENDA_PERCAPITA":"renda_percapita",
         "RENDA_PERCAPITA_5_MAIS_POBRE":"renda_percapita_5_mais_pobre",
         "RENDA_PERCAPITA_2°_QUINTO_MAIS_POBRE":"renda_percapita_2_quinto_mais_pobre",
@@ -221,7 +221,7 @@ async def main():
         "POP_OCUP_FUND_COMPLETO":"pop_ocup_fund_completo",
         "POP_OCUP_MEDIO_COMPLETO":"pop_ocup_medio_completo",
         "TAXA_DESOCUP_18_MAIS":"taxa_desocup_18_mais",
-        "TAXA_VIOLENCIA":"taxa_violencia"
+        "TAXA_VIOLENCIA":"taxa_homicidios_datasus"
     }
 
     # Rename explicitamente para criar um DataFrame de base consistente
