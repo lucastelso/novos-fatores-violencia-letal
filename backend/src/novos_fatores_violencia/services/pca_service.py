@@ -24,7 +24,11 @@ from novos_fatores_violencia.machine_learning.temas_pca import (
     cod_fator,
     variaveis_pca,
 )
-from novos_fatores_violencia.workers.pca_workers import worker_ajustar_pca, worker_projetar_pca
+from novos_fatores_violencia.workers.pca_workers import (
+    worker_ajustar_pca,
+    worker_diagnostico_pca,
+    worker_projetar_pca,
+)
 
 INDICADOR_POPULACAO = "pop_total_residente"
 
@@ -163,6 +167,50 @@ class PCAService(FetchFromDB):
                 for campo in ("coeficiente", "media", "desvio")
             }
         return artefatos
+
+    async def diagnostico_do_ajuste(self, cod_ajuste: str) -> dict[str, Any]:
+        """
+        VIF e correlações das 18 variáveis brutas e dos 5 fatores do ajuste, nos
+        municípios que têm escores gravados (no pool de processos). As variáveis vêm do
+        ano e da população mínima do próprio ajuste.
+        """
+        meta = await self.fetch_as_polars(
+            query_sql="SELECT ano_dados, pop_minima FROM pca_ajuste WHERE cod_ajuste = :cod",
+            params={"cod": cod_ajuste},
+        )
+        if meta.is_empty():
+            raise NaoEncontrado(f"Ajuste {cod_ajuste} não existe.")
+        ano, pop_minima = meta.row(0)
+
+        # Identificadores vêm da constante TEMAS_PCA, não do pedido
+        fatores = [cod_fator(t) for t in TEMAS_PCA]
+        escores = await self.fetch_as_polars(
+            query_sql=f"""
+                SELECT c.id_dim_municipio, {", ".join(f"c.{f}" for f in fatores)}
+                FROM consolidado_modelagem AS c
+                JOIN pca_ajuste AS a ON a.id_pca_ajuste = c.id_pca_ajuste
+                WHERE a.cod_ajuste = :cod
+            """,
+            params={"cod": cod_ajuste},
+        )
+        if escores.is_empty():
+            raise NaoEncontrado(f"O ajuste {cod_ajuste} não tem escores gravados.")
+        amostra = await self.matriz_do_ano(ano, pop_minima)
+        colunas = variaveis_pca()
+
+        def _alinhar() -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+            juntos = amostra.dados.join(escores, on="id_dim_municipio", how="inner").drop_nulls(
+                fatores
+            )
+            return (
+                juntos.select(colunas).to_numpy().astype(np.float64),
+                juntos.select(fatores).to_numpy().astype(np.float64),
+            )
+
+        X, F = await asyncio.to_thread(_alinhar)
+        if X.shape[0] <= len(colunas) + 1:
+            raise NaoEncontrado(f"Amostra do ajuste {cod_ajuste} pequena demais para o VIF.")
+        return await executar_no_pool(worker_diagnostico_pca, X, colunas, F, fatores)
 
     async def listar_ajustes(self) -> pl.DataFrame:
         query = """

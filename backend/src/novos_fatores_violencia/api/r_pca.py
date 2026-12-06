@@ -5,16 +5,18 @@ linha de comando (`etl/gerar_fatores.py`).
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Depends, Path
 
-from novos_fatores_violencia.api.cache_respostas import CACHE_DASHBOARD
+from novos_fatores_violencia.api.cache_respostas import CACHE_DASHBOARD, CACHE_MODELOS
 from novos_fatores_violencia.api.dependencias import PCARepoDep
+from novos_fatores_violencia.core.check_thread_capacity import check_thread_capacity
 from novos_fatores_violencia.core.erros_http import NaoEncontrado, com_erros_http
 from novos_fatores_violencia.schemas.schema_dashboard import APIResponse
 from novos_fatores_violencia.schemas.schema_pca import (
     AjustePCA,
     AnoDisponivel,
     RespostaDetalheAjuste,
+    RespostaDiagnostico,
 )
 
 router = APIRouter(tags=["PCA"])
@@ -43,6 +45,24 @@ async def detalhar_ajuste(cod_ajuste: CodAjuste, repo: PCARepoDep) -> dict[str, 
         return {"ajuste": ajuste[0], "fatores": fatores.to_dicts(), "cargas": cargas.to_dicts()}
 
     dados = await com_erros_http(CACHE_DASHBOARD.obter(("pca_ajuste", cod_ajuste), carregar))
+    return {"status": "sucesso", "dados": dados}
+
+
+@router.get(
+    "/pca/ajustes/{cod_ajuste}/diagnostico",
+    response_model=RespostaDiagnostico,
+    dependencies=[Depends(check_thread_capacity)],
+)
+async def diagnosticar_ajuste(cod_ajuste: CodAjuste, repo: PCARepoDep) -> dict[str, Any]:
+    """
+    VIF e correlações de Pearson das variáveis brutas e dos fatores (Tabelas 4 e 7,
+    Figuras 12 e 13 do TCC), calculados num worker do pool.
+    """
+    dados = await com_erros_http(
+        CACHE_MODELOS.obter(
+            ("pca_diagnostico", cod_ajuste), lambda: repo.diagnostico_do_ajuste(cod_ajuste)
+        )
+    )
     return {"status": "sucesso", "dados": dados}
 
 

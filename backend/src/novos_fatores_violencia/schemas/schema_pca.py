@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class AjustePCA(BaseModel):
@@ -55,3 +55,31 @@ class AnoDisponivel(BaseModel):
     tem_y: bool
     ajustes: list[str]
     ajuste_padrao: str | None = None
+
+
+class VifVariavel(BaseModel):
+    variavel: str
+    vif: float | None = Field(description="VIF usual, com intercepto (None = infinito)")
+    vif_sem_constante: float | None = Field(description="Como na Tabela 4 do TCC")
+
+
+class VifFator(BaseModel):
+    fator: str
+    vif: float | None
+
+
+class DiagnosticoAjuste(BaseModel):
+    """Multicolinearidade antes (18 variáveis) e depois (5 fatores) da PCA."""
+
+    n: int
+    vif_bruto: list[VifVariavel]
+    vif_fatores: list[VifFator]
+    variaveis: list[str]
+    correlacao_bruta: list[list[float]]
+    fatores: list[str]
+    correlacao_fatores: list[list[float]]
+
+
+class RespostaDiagnostico(BaseModel):
+    status: str
+    dados: DiagnosticoAjuste
