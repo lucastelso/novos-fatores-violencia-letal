@@ -28,7 +28,7 @@ legado
 dados_novos
 
 # Documentos e configuração local
-# .claude/ é versionado (regras, schemas, hooks, settings.json); só o local fica fora
-.claude/settings.local.json
+.claude
 ESTUDO_2010.pdf
 refactor
+CLAUDE.md
