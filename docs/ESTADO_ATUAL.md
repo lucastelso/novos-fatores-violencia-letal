@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 1 do plano (`e5bf557`…`6ca7c5b`)** (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 2 do plano (branch `feat/dados-n-anos`)** (ver §1 e o Changelog).
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
@@ -12,7 +12,9 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (06/12/2026, Etapa 1):** o schema passou a ser gerido pelo Alembic (baseline `0001` idêntica ao banco existente, `0002` concilia os índices com o ORM; `alembic check` limpo). O `/api/health` confere o banco (503 sem ele), `comparar-indicadores` ganhou `pop_minima` e `normalizacao` e recusa indicador desconhecido com 422, e as consultas do dashboard e o OLS são cacheados em memória (`AsyncLRUCache`). Os testes subiram de 31 para 64, todos sem banco. O `ESTUDO_2010.pdf` foi confrontado com o código: a Tabela 10 é `inv_boxcox(β, λ) − 1` por coeficiente (§4.6). O README foi reescrito. PCA ligada, Random Forest, multinível e frontend continuam pendentes (Etapas 2 a 6 do plano).
+**Agora (06/12/2026, Etapa 2, branch `feat/dados-n-anos`):** o banco está pronto para N anos. A migração `0003` corrigiu os códigos de indicadores e separou a taxa de homicídios do DATASUS (`taxa_homicidios_datasus`) da taxa de MVI, a variável dependente (`taxa_mvi`). A `0004` versionou a PCA: cada conjunto de escores pertence a um ajuste (`pca_ajuste`), e os escores do TCC são o ajuste `legado_2010`, padrão de 2010. O ETL foi refeito por fontes declarativas, com COPY e upsert idempotente, e a série de MVI de 2008 a 2022 entrou no banco (inclusive o Y de 2022). `backend/scripts/reproduzir_2010.sh` reconstrói o banco do zero com schema e conteúdo idênticos aos do banco de dev (verificado por hash). São 77 testes. A PCA ainda não é recalculada pelo pipeline (Etapa 3).
+
+**Na Etapa 1 (06/12/2026):** o schema passou a ser gerido pelo Alembic (baseline `0001` idêntica ao banco existente, `0002` concilia os índices com o ORM; `alembic check` limpo). O `/api/health` confere o banco (503 sem ele), `comparar-indicadores` ganhou `pop_minima` e `normalizacao` e recusa indicador desconhecido com 422, e as consultas do dashboard e o OLS são cacheados em memória (`AsyncLRUCache`). Os testes subiram de 31 para 64, todos sem banco. O `ESTUDO_2010.pdf` foi confrontado com o código: a Tabela 10 é `inv_boxcox(β, λ) − 1` por coeficiente (§4.6). O README foi reescrito. PCA ligada, Random Forest, multinível e frontend continuam pendentes (Etapas 2 a 6 do plano).
 
 **Em 23/11/2026, depois do merge:** o código junta a arquitetura do GNOME (pool forkserver com recriação, `check_thread_capacity`, `erros_http`, infra endurecida) e o trabalho do KDE (testes, schemas, correções). A stack sobe inteira pelo nginx (`https://localhost:8444`, backend `healthy`). As 4 rotas do dashboard e o `POST /api/ml/regressao-linear` respondem com o banco real, e o OLS reproduz o legado (n = 282, R² = 0,2118; Box-Cox λ = 0,2138). Eram 31 testes passando. PCA, multinível e Random Forest continuavam fora da API, e não havia frontend nem migrations.
 
@@ -31,7 +33,8 @@ Duas máquinas (KDE e GNOME) partiram de `7d4b8f0` e trabalharam em paralelo. Em
 | 21/10–08/11 (KDE) | `7d7eca6`…`5ff9ce5` | Este documento; chave TLS fora do git; `.dockerignore`; grupo dev e `uv.lock`; scripts manuais em `backend/scripts/`; DataFrame entre as camadas; ProcessPool com spawn e BLAS em 1 thread; prefixo `/api`; Shapiro-Francia corrigido; 30 testes; Swagger fixo; dump `.dump` com scripts de geração e restauração |
 | 20–23/11 (GNOME) | `00bb184`…`852c305` | `cod_ibge` inteiro no ETL; peças do templates-stack (`core/process_pool.py` com forkserver, `check_thread_capacity`, `erros_http`, `database`/`repository` endurecidos, Dockerfile e `.dockerignore` em lista branca, nginx com snippets); `workers/`; `CLAUDE.md` novo; refatoração do PCA; `diagnostico_e_roadmap.md` (fora do git até o merge) |
 | 23/11 | `653ae43` e seguintes | Merge KDE × GNOME (detalhes no Changelog); roadmap e `.claude/` versionados |
-| 06/12 | `e5bf557`…`6ca7c5b` | Etapa 1: PDF × código (0.8), schema gerado do container, Alembic (0001/0002), health com banco, cache, testes do templates-stack, README reescrito |
+| 06/12 | `e5bf557`…`f11b4a0` | Etapa 1: PDF × código (0.8), schema gerado do container, Alembic (0001/0002), health com banco, cache, testes do templates-stack, README reescrito |
+| 06/12 (`feat/dados-n-anos`) | `de7afd3`…`c0353ee` | Etapa 2: códigos corrigidos (0003), PCA versionada (0004), catálogo, ETL por fonte com COPY, série MVI 2008–2022, escores legados como ajuste, reconstrução do zero, dump novo |
 
 ### Onde parou (diagnóstico da retomada de 21/10)
 
@@ -90,7 +93,7 @@ flowchart LR
     end
 
     repo -->|"SQLAlchemy async + psycopg 3"| db[("PostgreSQL 17.10")]
-    pq[("dados_legado/*.parquet")] --> etl["etl/carga_inicial.py<br/>etl/carga_consolidada.py<br/>execução manual"]
+    pq[("dados_legado/*.parquet")] --> etl["etl/carregar.py<br/>etl/carga_fatores_legado.py<br/>linha de comando"]
     etl -->|"create_all + INSERT"| db
 
     subgraph nl["Não importados pela API"]
@@ -129,7 +132,13 @@ flowchart LR
   - Cache de respostas (`api/cache_respostas.py`): `CACHE_DASHBOARD` (256 entradas, 64 MB, TTL de 6 h) e `CACHE_MODELOS` (64 entradas, TTL de 6 h). A chave tem todos os parâmetros e não inclui o repositório, que vive uma requisição. Depois de um ETL, reinicie o backend.
   - Swagger em `/api/docs` e contrato em `/api/openapi.json`, só com `EXPOR_DOCS=true`; assets do `swagger-ui-dist` fixados em 5.34.0.
   - Modelo de concorrência: I/O assíncrono; conversões leves em thread; ML num processo do pool, limitado pelo semáforo (uma tarefa por requisição).
-- **ETL** (`etl/`): scripts manuais que inserem os parquets de `dados_legado/`; `cod_ibge` como Int32 (GNOME, `00bb184`). Desde `16ac60b` não fazem mais `create_all`: pressupõem `alembic upgrade head`.
+- **ETL** (`etl/`, linha de comando; pressupõe `alembic upgrade head`):
+  - `catalogo.py`: metadados de `dim_indicadores` (42, com `taxa_mvi`) e `dim_fatores_pca` (5); fonte única, carregada por upsert;
+  - `fontes.py`: fontes declarativas (`censo_2010`, `taxas_mvi`), cada uma com o seu arquivo e o seu mapa de colunas, todas devolvendo municípios e fatos em formato longo;
+  - `copia.py`: COPY do psycopg (CSV em lotes) para uma tabela temporária da transação;
+  - `carregar.py`: CLI `--catalogo` / `--fonte`; upsert que só regrava o que mudou (`IS DISTINCT FROM`), uma transação por etapa, relatório de válidos e nulos por indicador; recusa código fora do catálogo;
+  - `carga_fatores_legado.py`: escores do TCC no ajuste `legado_2010`;
+  - `backend/scripts/reproduzir_2010.sh`: migrações e as cargas acima, em ordem.
 - **Migrações** (`backend/migrations/`, `backend/alembic.ini`): Alembic assíncrono com psycopg, engine própria sem o `statement_timeout` da API, `target_metadata = Base.metadata` e `compare_type=True`.
 - **Infra:**
   - O compose sobe `postgres`, `backend` (com healthcheck em `/api/health`) e `nginx`, com as portas presas a `${APP_BIND_IP:-127.0.0.1}`.
@@ -157,27 +166,34 @@ flowchart LR
 
 ### 3.1 Tabelas (ORM em `models/indicadores.py`)
 
-A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/indicadores.py:22-28`). Não há `CHECK`, e as FKs usam `NO ACTION`. Desde 06/12 as colunas anuláveis estão tipadas como `Mapped[... | None]`; os índices redundantes foram mantidos, porque removê-los exige migração e não traz ganho medido.
+A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/indicadores.py:22-28`). Desde a `0004` há CHECKs de ano (1990–2100) em `fato_indicadores_brutos`, `consolidado_modelagem` e `pca_ajuste`, e de taxa não negativa em `consolidado_modelagem`. As FKs usam `NO ACTION`, exceto as que saem de `pca_ajuste` (`ON DELETE CASCADE`: apagar um ajuste apaga a sua variância, os seus coeficientes e os seus escores). Desde 06/12 as colunas anuláveis estão tipadas como `Mapped[... | None]`; os índices redundantes foram mantidos, porque removê-los exige migração e não traz ganho medido.
 
 | Tabela | Colunas | Chaves e restrições | Índices |
 |---|---|---|---|
 | `dim_municipios` | `id_dim_municipio`, `cod_ibge` (int), `nome_municipio`, `uf` (2), `regiao` (20) | PK; `UNIQUE(cod_ibge)` | `cod_ibge` (redundante com a UNIQUE), `id_dim_municipio` (redundante com a PK), `uf` |
-| `dim_indicadores` | `id_dim_indicador`, `id_ipea` (20), `cod_indicador` (50), `nome_indicador`, `explicacao_indicador`, `fonte_indicador` | PK; `UNIQUE(id_ipea)`; `UNIQUE(cod_indicador)`; `UNIQUE(id_ipea, cod_indicador)` (redundante) | `id_ipea` e `cod_indicador` (redundantes) |
+| `dim_indicadores` | `id_dim_indicador`, `id_ipea` (20, anulável desde a `0003`), `cod_indicador` (50), `nome_indicador`, `explicacao_indicador`, `fonte_indicador` | PK; `UNIQUE(id_ipea)`; `UNIQUE(cod_indicador)`; `UNIQUE(id_ipea, cod_indicador)` (redundante) | `id_ipea` e `cod_indicador` (redundantes) |
 | `fato_indicadores_brutos` | `id_fato`, `id_dim_municipio` (FK), `id_dim_indicador` (FK), `ano_referencia` (smallint), `valor_indicador` (double, not null) | PK; `UNIQUE(ano_referencia, id_dim_municipio, id_dim_indicador)` | `(ano_referencia, id_dim_municipio)` (prefixo da UNIQUE, redundante) |
-| `dim_fatores_pca` | `id_dim_fator`, `cod_fator`, `nome_fator`, `construcao_fator`, `explicacao_fator` | PK; `UNIQUE(cod_fator)` | nenhum. A tabela não tem relação com outras e estava vazia no dump |
-| `consolidado_modelagem` | `id_consolidado`, `id_dim_municipio` (FK), `ano_referencia`, `taxa_violencia`, `fator_populacao`, `fator_educacao`, `fator_infraestrutura`, `fator_pobreza_desigualdade`, `fator_emprego` (todas anuláveis) | PK; `UNIQUE(ano_referencia, id_dim_municipio)` | `(ano_referencia, taxa_violencia)` |
+| `dim_fatores_pca` | `id_dim_fator`, `cod_fator`, `nome_fator`, `construcao_fator`, `explicacao_fator` | PK; `UNIQUE(cod_fator)` | nenhum. Preenchida pelo catálogo (5 fatores) |
+| `consolidado_modelagem` | `id_consolidado`, `id_pca_ajuste` (FK), `id_dim_municipio` (FK), `ano_referencia`, `taxa_violencia` (a MVI do ano), `fator_populacao`, `fator_educacao`, `fator_infraestrutura`, `fator_pobreza_desigualdade`, `fator_emprego` (fatores e taxa anuláveis) | PK; `UNIQUE(id_pca_ajuste, ano_referencia, id_dim_municipio)`; CHECKs | `(ano_referencia, taxa_violencia)` |
+| `pca_ajuste` | `id_pca_ajuste`, `cod_ajuste`, `ano_dados`, `origem` (`legado`, `recalculado`, `projetado`), `id_ajuste_base` (FK para si, só na projeção), `pop_minima`, `n_amostra`, `random_state`, `versao_sklearn`, `eh_padrao`, `descricao`, `criado_em` | PK; `UNIQUE(cod_ajuste)`; CHECKs de origem, de base só na projeção, de ano e de amostra | `UNIQUE (ano_dados) WHERE eh_padrao` (um padrão por ano) |
+| `pca_fator_ajuste` | `id_pca_ajuste`, `id_dim_fator`, `autovalor`, `variancia_explicada`, `sinal_invertido` | PK composta; CHECK da variância em (0, 1] | — |
+| `pca_carga` | `id_pca_ajuste`, `id_dim_indicador`, `id_dim_fator`, `coeficiente` (autovetor com o sinal do fator, o "peso" da Tabela 6), `media`, `desvio` (StandardScaler, ddof = 0) | PK composta; FK composta para `pca_fator_ajuste`; CHECK `desvio > 0` | — |
 
 ### 3.2 Estado do banco
 
 - O schema do banco em execução está em `.claude/schemas/schema.sql`, gerado por `infra/postgres/gerar_schema.sh` (`pg_dump --schema-only` dentro do container; substitui o antigo `schemas_postgres.md`, escrito à mão). Em 06/12 ele confirmou `cod_ibge integer` e os dois índices de `consolidado_modelagem` que divergiam do ORM (abaixo). Em 23/11 o banco de dev respondeu às rotas com 41 indicadores, 11.603 linhas em `agregar-indicador` por município (pop ≥ 100 mil) e 282 municípios no OLS.
-- O dump versionado (`infra/postgres/backup_fatores_violencia_20261108_201636.dump`, de 08/11, pg_dump 17.10, formato custom, sem dono nem privilégios) substituiu o de 27/08. Nele `cod_ibge` já é `integer`, alinhado ao ORM. Os índices de `consolidado_modelagem` ainda **divergem do ORM**: o índice `(ano_referencia, taxa_violencia)` se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`) e existe um `ix_consolidado_ano_taxa_desc` `(ano_referencia, taxa_violencia DESC NULLS LAST)` que o ORM não declara. A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
+- **Dump versionado desde 06/12:** `infra/postgres/backup_fatores_violencia_20261206_180105.dump` (2,5 MB, migração 0004). Contagens: `dim_municipios` 5.596; `dim_indicadores` 42; `fato_indicadores_brutos` 310.951 (227.851 de 2010 + 83.100 de `taxa_mvi` 2008–2022); `dim_fatores_pca` 5; `pca_ajuste` 1 (`legado_2010`); `consolidado_modelagem` 282. Restauração testada num banco descartável.
+- **Migrações 0003 e 0004 (06/12):** aplicadas no banco de dev e testadas em `downgrade` e `upgrade`; a 0004 criou o `legado_2010` a partir dos 282 escores existentes.
+- O dump anterior (`backup_fatores_violencia_20261108_201636.dump`, de 08/11, pg_dump 17.10, formato custom, sem dono nem privilégios) substituiu o de 27/08. Nele `cod_ibge` já é `integer`, alinhado ao ORM. Os índices de `consolidado_modelagem` ainda **divergem do ORM**: o índice `(ano_referencia, taxa_violencia)` se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`) e existe um `ix_consolidado_ano_taxa_desc` `(ano_referencia, taxa_violencia DESC NULLS LAST)` que o ORM não declara. A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
 - **Alembic (06/12):** `0001_baseline` reproduz o schema do banco como estava, inclusive os dois índices divergentes (verificado num banco descartável: diff vazio contra o de dev). `0002_concilia_indices_orm` renomeia `ix_consolidado_ano_uf` → `ix_consolidado_ano_taxa` e remove o `ix_consolidado_ano_taxa_desc`. No banco de dev: `alembic stamp 0001` → `upgrade head`; `alembic check` sem diferenças. Banco novo: `alembic upgrade head`. Backup anterior ao stamp guardado fora do repositório. O dump versionado ainda é o de 08/11 (sem a tabela `alembic_version`); será regenerado quando os dados mudarem (Etapa 2).
-- Contagens no dump: `dim_municipios` 5.596; `dim_indicadores` 41; `fato_indicadores_brutos` 227.851; `consolidado_modelagem` 282; `dim_fatores_pca` 0. O dump não contém roles nem senhas.
+- Contagens no dump de 08/11: `dim_municipios` 5.596; `dim_indicadores` 41; `fato_indicadores_brutos` 227.851; `consolidado_modelagem` 282; `dim_fatores_pca` 0. O dump não contém roles nem senhas.
 - Gerar e carregar o dump: `infra/postgres/gerar_dump.sh` e `infra/postgres/restaurar_banco.sh` (ver README). A restauração foi testada num container descartável com outro usuário: o banco restaurado bate com o dump em schema, dados e sequences.
 
 ### 3.3 Onde vive a Taxa de Violência
 
-Existem **duas medidas diferentes com o mesmo nome**:
+> **Resolvido em 06/12 (A5):** a migração `0003` renomeou o código da fato para `taxa_homicidios_datasus`, com nome e definição corretos, e a MVI entrou como `taxa_mvi` (série 2008–2022). Em `consolidado_modelagem`, a coluna `taxa_violencia` continua sendo a MVI do ano do ajuste. O texto abaixo descreve a situação anterior.
+
+Existiam **duas medidas diferentes com o mesmo nome**:
 
 | Local | Origem | O que é (verificado) |
 |---|---|---|
@@ -195,7 +211,7 @@ Existem **duas medidas diferentes com o mesmo nome**:
 - Há 283 municípios com 100 mil habitantes ou mais, mas a amostra do estudo tem 282. **Moji das Cruzes/SP (3530607)** ficou de fora porque todas as suas taxas de 2008 a 2022 são nulas na base de taxas, e o notebook aplica `dropna()` em todos os anos. A causa da nulidade não foi verificada; a hipótese é a grafia Moji/Mogi na junção com a fonte.
 
 **2022**
-- Não há nenhum dado de 2022 no banco.
+- Desde 06/12, o banco tem a `taxa_mvi` de 2022 (o Y), para 5.540 municípios. Não há nenhum indicador explicativo (X) de 2022.
 - Localmente, fora do git, `TAXA_2022` existe para 5.540 municípios, incluindo os 282 da amostra.
 - `dados_novos/` tem 7 `.xls` do Ipeadata: rede de esgoto, IFDM, analfabetismo (total, homens, mulheres) e população urbana e rural. Eles cobrem só parte das 18 variáveis da PCA e não foram lidos, porque nenhum leitor de Excel está instalado.
 - `dados_novos/base_de_dados_completa.parquet` é **idêntico** ao de 2010.
@@ -203,9 +219,9 @@ Existem **duas medidas diferentes com o mesmo nome**:
 
 ### 3.5 O que falta em relação ao necessário
 
-1. Uma única definição de Y por código de indicador, com fonte e ano explícitos.
-2. A série anual de taxas 2008–2022 no banco, para o Y de 2022 e para validação temporal.
-3. Os artefatos da PCA: média e escala do scaler, loadings, variância explicada, amostra de ajuste e versão. Sem eles não é possível projetar 2022 nos loadings de 2010 nem auditar a PCA.
+1. ~~Uma única definição de Y por código de indicador, com fonte e ano explícitos.~~ Feito em 06/12 (`taxa_mvi`).
+2. ~~A série anual de taxas 2008–2022 no banco, para o Y de 2022 e para validação temporal.~~ Feito em 06/12.
+3. Os artefatos da PCA: média e escala do scaler, loadings, variância explicada, amostra de ajuste e versão. Sem eles não é possível projetar 2022 nos loadings de 2010 nem auditar a PCA. **Schema pronto em 06/12** (`pca_ajuste`, `pca_fator_ajuste`, `pca_carga`); falta o pipeline que os calcula (Etapa 3).
 4. Um registro das execuções de modelo: parâmetros, semente, partição, λ da Box-Cox e métricas.
 5. A vigência dos códigos IBGE (5.565 municípios em 2010, 5.570 em 2022) e a marcação de quais entram na amostra.
 6. Migrations (Alembic) e `CHECK` de domínio (ano válido, taxa ≥ 0).
@@ -445,11 +461,16 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `machine_learning/random_forest.py` | Vazio. |
 | `utils/statstests.py` | Jarque-Bera, Shapiro-Wilk, Shapiro-Francia (Blom + Royston), Breusch-Pagan e VIF. |
 | `utils/mapeamentos.py` | Dicionário que mapeia o nome legível para o código do indicador. |
-| `etl/carga_inicial.py` | Carrega municípios, indicadores e fatos a partir do parquet de 2010 (pressupõe `alembic upgrade head`). |
-| `etl/carga_consolidada.py` | Carrega os fatores da PCA e a taxa de 2010 em `consolidado_modelagem`. |
+| `etl/catalogo.py` | Catálogo dos indicadores (42) e dos fatores (5): fonte única dos metadados. |
+| `etl/fontes.py` | Fontes declarativas (`censo_2010`, `taxas_mvi`): arquivo, mapa de colunas e leitura para o formato longo. |
+| `etl/copia.py` | COPY do psycopg para tabela temporária, em lotes CSV. |
+| `etl/carregar.py` | CLI da carga (`--catalogo`, `--fonte`), com upsert idempotente e relatório por indicador. |
+| `etl/carga_fatores_legado.py` | Escores do TCC no ajuste `legado_2010`. |
+| `machine_learning/temas_pca.py` | Especificação da PCA temática: 18 variáveis, 5 temas, sinais invertidos, população mínima e indicador Y. |
+| `backend/scripts/reproduzir_2010.sh` | Reconstrói os dados de 2010 do zero (migrações e cargas). |
 | `backend/alembic.ini`, `backend/migrations/` | Alembic assíncrono: `env.py`, modelo `script.py.mako`, `versions/0001_baseline.py` e `0002_concilia_indices_orm.py`. |
-| `dados_legado/*.parquet` | Base de 2010 (5.596 municípios) e fatores dos 282, em duas cópias (float32 com `COD`; float64 sem `COD`). |
-| `backend/tests/` | 64 testes pytest, sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
+| `dados_legado/*.parquet` | Base de 2010 (5.596 municípios), fatores dos 282 em duas cópias (float32 com `COD`; float64 sem `COD`) e, desde 06/12, a série de MVI 2008–2022 (`taxas_mvi_2008_2022.parquet`, cópia byte a byte do legado, sha256 `b46aaa8b…26dd5d`). |
+| `backend/tests/` | 77 testes pytest (13 novos na Etapa 2: ETL, catálogo, COPY, filtro por ajuste), sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
 | `backend/scripts/` | Scripts manuais (Ipeadata, consulta ao banco e PCA), fora da coleta do pytest e da imagem. |
 | `backend/Dockerfile` | Build em dois estágios (uv 0.11.26, venv em `/opt/venv`, `COPY src/`) com runtime non-root e `--proxy-headers --forwarded-allow-ips`. |
 | `backend/.dockerignore` | Lista branca: só `pyproject.toml`, `requirements.txt` e `src/` (sem `src/tests` e `dados_legado`). |
@@ -459,7 +480,7 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `docker-compose.yml` | Sobe nginx, postgres e backend (healthcheck em `/api/health`), com portas em `${APP_BIND_IP:-127.0.0.1}`; o serviço de frontend está comentado. |
 | `infra/nginx/nginx.conf` + `snippets/` | TLS, cabeçalhos de segurança por location, CSP, gzip, rate limit (API e `/api/ml/`) e proxy de `/api`. |
 | `infra/nginx/certs/` (ignorado, exceto o README) | `local.pem` e `local-key.pem`, gerados em cada máquina (§7.1). Os antigos `certificado.crt`/`chave.key` do KDE não são mais usados e podem ser apagados. |
-| `infra/postgres/backup_*.dump` | Dump de 08/11 (formato custom do pg_dump). |
+| `infra/postgres/backup_*.dump` | Dump de 06/12 (formato custom do pg_dump, migração 0004). |
 | `infra/postgres/gerar_dump.sh`, `restaurar_banco.sh` | Geram o dump a partir do container e o carregam em outra máquina. |
 | `infra/postgres/gerar_schema.sh` | `pg_dump --schema-only` dentro do container → `.claude/schemas/schema.sql`. |
 | `README.md`, `roadmap.md`, `novos.md` | README reescrito em 06/12 (ganhos sobre o TCC, metodologia, documentação técnica, árvore real); roadmap original e ideias soltas do autor. |
@@ -482,7 +503,7 @@ Situação em 06/12/2026 (Etapa 1): os itens marcados **Resolvido** ou **Parcial
 | A2 | O OLS quebra mesmo com os imports corrigidos: `.is_empty()` é chamado sobre um `dict`. **Resolvido** (`1343adf`) | `services/linear_models_service.py:28-30`; `services/consulta_indicadores.py:342-345` |
 | A3 | Shapiro-Francia com p-valor errado, o que inverte conclusões. **Resolvido** (`7b018d6`) | `utils/statstests.py:58,66-68` (tabela da seção 4.3) |
 | A4 | Chave privada TLS, não cifrada, versionada em 2 commits. **Parcial**: fora do índice e rotacionada (`b70bd02`); reescrever o histórico depende de D6 | `infra/nginx/certs/chave.key` (`50d59ef`, `91d53f5`); visibilidade do repositório no GitHub **não verificada** |
-| A5 | Duas "taxas de violência" sob o mesmo código, e o metadado não corresponde ao dado | `etl/carga_inicial.py:69,225`; `etl/carga_consolidada.py:14`; `models/indicadores.py:92` |
+| A5 | Duas "taxas de violência" sob o mesmo código, e o metadado não corresponde ao dado. **Resolvido** (`de7afd3`, `68d7b21`): `taxa_homicidios_datasus` e `taxa_mvi` | `etl/carga_inicial.py:69,225`; `etl/carga_consolidada.py:14`; `models/indicadores.py:92` |
 | A6 | Números de 2010 incoerentes entre readme e notebook, e não comparáveis entre si (0,617 × 0,683) | `legado/readme.md`; `legado/treinamento_random_forest.py:71-106`; seção 4.6 |
 | A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox (roadmap 2.6b, necessário para o scatter y × ŷ) | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `services/modelagem_service.py:135` |
 | A8 | A imagem do backend inclui o `.venv` local (camada `COPY . .` de 769 MB) e não tem Julia nem sysimage. **Parcial**: com o `.dockerignore` (`2603a4e`), a camada caiu para 291 kB e a imagem de 2,34 para 1,34 GB. Desde o merge, `.dockerignore` em lista branca e `COPY src/` (GNOME); imagem de 1,34 GB em 23/11. Falta Julia (roadmap 4.1) | o contexto `./backend` não tem `.dockerignore` próprio (`docker-compose.yml:37`); `backend/Dockerfile:26,53` |
@@ -496,7 +517,7 @@ Situação em 06/12/2026 (Etapa 1): os itens marcados **Resolvido** ou **Parcial
 | M2 | Rotas do dashboard que respondem 500: `comparar-indicadores` (o caminho padrão devolve `DataFrame`), `estatisticas-indicador` (o indicador padrão `taxa_violencia_letal` não existe) e `agregar-indicador` com `uf` ou `regiao` (o schema exige `uf` e `cod_ibge`). **Resolvido** (`1343adf`) | `services/consulta_indicadores.py:184-185,253-254`; `api/r_dashboard.py:95`; `schemas/schema_dashboard.py:27-28` |
 | M3 | `str(e)` é exposto ao cliente, e a captura genérica transforma 4xx em 500. **Resolvido** (`1343adf`) | `api/r_dashboard.py:32-36,58-62,84-88,108-112` |
 | M4 | Sem Alembic (o pacote está instalado, mas não há `alembic.ini` nem `versions/`); o schema é criado com `create_all`; já houve drift. **Resolvido** (`e7e4efb`, `6eaddf8`, `16ac60b`): baseline `0001`, conciliação `0002`, `create_all` removido dos ETLs, `alembic check` limpo | `etl/carga_inicial.py:177-178`; `etl/carga_consolidada.py:83-84`; dump × `models/indicadores.py:41,104` |
-| M5 | ETL inicial incompatível com o ORM atual: a junção texto × inteiro dá `SchemaError` no Polars 1.43.2 (comportamento verificado; não executado contra o banco). **Parcial**: o GNOME passou `cod_ibge` para Int32 nos dois lados da junção (`00bb184`); ainda não executado contra um banco. Também não usa COPY, fixa o ano em 2010, e o `DO NOTHING` não corrige valores já gravados | `etl/carga_inicial.py:78,126-129,143-165,239`; `etl/carga_consolidada.py:34,61-63` |
+| M5 | ETL inicial incompatível com o ORM atual: a junção texto × inteiro dá `SchemaError` no Polars 1.43.2 (comportamento verificado; não executado contra o banco). **Parcial**: o GNOME passou `cod_ibge` para Int32 nos dois lados da junção (`00bb184`); ainda não executado contra um banco. Também não usa COPY, fixa o ano em 2010, e o `DO NOTHING` não corrige valores já gravados. **Resolvido** (`5bc49b3`, `edb1eb8`): ETL substituído por fontes declarativas, COPY e upsert com `DO UPDATE`; executado no banco de dev e num banco vazio | `etl/carga_inicial.py:78,126-129,143-165,239`; `etl/carga_consolidada.py:34,61-63` |
 | M6 | A API conecta ao banco como superusuário do Postgres | `core/config.py:6-7`; `docker-compose.yml:21-22,40-41` |
 | M7 | Nenhum teste: os scripts em `tests/` não têm funções `test_*`, e `api_test.py` chama `main()` sem argumentos e depende da rede. **Parcial**: 30 testes sem banco (`72238e1`, `1343adf`, `7b018d6`) e scripts movidos para `backend/scripts/` (`09df5ac`); 64 em 06/12 (`eb83c8c`, `4a208b9`), com o banco bloqueado em todos; faltam testes de integração | `backend/src/tests/api_test.py:5,79`; `backend/src/tests/fetch_data_test.py` |
 | M8 | Dependências não reprodutíveis: sem `uv.lock`, sem hashes, dependências de dev ausentes, `uv:latest`, imagens por tag, pacotes Julia sem versão. **Parcial**: `uv.lock` e ferramentas de dev fixadas (`1f1f43b`); uv do build fixado em 0.11.26 (GNOME). Faltam hashes, digests das imagens e versões do Julia | `backend/pyproject.toml:14-38`; `backend/Dockerfile:16`; `docker-compose.yml:3,18`; `machine_learning/mixed_models_regression.py:23` |
@@ -547,11 +568,14 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
 cd backend
 uv lock --check                                   # lock coerente com o pyproject
 uv sync                                           # runtime = requirements.txt, mais o grupo dev
-uv run alembic upgrade head                       # banco de dev em 0002 (head)
+uv run alembic upgrade head                       # banco de dev em 0004 (head)
 uv run alembic check                              # → "No new upgrade operations detected."
-uv run pytest                                     # → 64 passed (~2 s; inclui o pool forkserver de verdade)
-uv run ruff check src tests scripts migrations    # → 99 achados, todos em arquivos não tocados (ETL, PCA, multinível, Ipeadata)
-uv run mypy src/novos_fatores_violencia           # → 24 erros em 7 arquivos; core/, api/, workers/, models/, main.py limpos
+uv run pytest                                     # → 77 passed (~2 s; inclui o pool forkserver de verdade)
+uv run ruff check src tests scripts migrations    # → 48 achados, todos em arquivos não tocados (PCA, multinível, modelagem, Ipeadata, scripts)
+uv run mypy src/novos_fatores_violencia           # → 14 erros em 5 arquivos (machine_learning/, modelagem_service, api_ipea); core/, api/, workers/, models/, etl/, main.py limpos
+
+# Dados de 2010 do zero (idempotente; num banco já carregado informa 0 linhas alteradas)
+./scripts/reproduzir_2010.sh                      # ~5 s; POSTGRES_DB=<outro> para um banco descartável
 cd ..
 
 # Schema do banco para consulta (depois de cada migração)
@@ -571,14 +595,17 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 #   POST /api/ml/regressao-linear {}  → 200, Box-Cox λ = 0,2138, R² = 0,2288
 #   POST /api/ml/regressao-linear {"ano_referencia":2022} → 404
 #   GET  /api-dados/health → 404 (prefixo antigo removido)
+# Acrescentados na Etapa 2 (06/12, backend reconstruído):
+#   GET  /api/dashboard/lista-indicadores                        → 200, 42 indicadores
+#   GET  /api/dashboard/estatisticas-indicador (padrão taxa_mvi) → 200; ano=2022 por região → 200, 5 linhas
+#   POST /api/ml/regressao-linear → metadados.ajuste_pca = "legado_2010"; {"ajuste_pca":"pca_1999"} → 404;
+#        {"ajuste_pca":"X;--"} → 422 (padrão do nome); em sequência rápida o nginx responde 429 (1 r/s)
 ```
 
 ### 7.2 Não executado
 
 | Comando | Motivo |
 |---|---|
-| `cd backend && uv run python -m novos_fatores_violencia.etl.carga_inicial` | Escreve no banco. O `cod_ibge` já é Int32 nos dois lados da junção (M5), mas nunca rodou contra um banco. Depende de `DB_HOST`/`DB_PORT` do `.env`, que não é lido pelo Claude. Será substituído pelo ETL genérico da Etapa 2 |
-| `cd backend && uv run python -m novos_fatores_violencia.etl.carga_consolidada` | Escreve no banco |
 | `cd backend && uv run python scripts/pca_extractor_manual.py` | Depende do banco de dev; não roda dentro do pytest |
 
 ---
@@ -591,6 +618,32 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-06 (Etapa 2, branch `feat/dados-n-anos`)
+
+- **Branch:** no meio da sessão, o autor acrescentou ao `CLAUDE.md` a regra de que features novas exigem uma branch nova. Os três primeiros commits da Etapa 2, feitos em `main`, foram levados para `feat/dados-n-anos`, e `main` voltou a `f11b4a0` (nada publicado; para desfazer, `git branch -f main eee2c7b`).
+- **Commits:**
+  - `de7afd3`: migração `0003` (`analfabetismo_15_anos`, `energia_eletrica`, `taxa_homicidios_datasus`; `id_ipea` anulável e sem os marcadores `LEGADO_N`);
+  - `d57c979`: migração `0004` (PCA versionada, `legado_2010`, CHECKs); `get_fatores` e o OLS filtram pelo ajuste (`ajuste_pca`, padrão do ano se omitido; a resposta informa o ajuste usado);
+  - `eee2c7b`: `etl/catalogo.py` e `machine_learning/temas_pca.py`;
+  - `5bc49b3`: `etl/copia.py`, `etl/fontes.py` (`censo_2010`), `etl/carregar.py`; sai a `carga_inicial.py`;
+  - `68d7b21`: série MVI 2008–2022 (`taxa_mvi`), padrão das estatísticas do dashboard;
+  - `edb1eb8`: `etl/carga_fatores_legado.py`; sai a `carga_consolidada.py`;
+  - `4145f5b`: `backend/scripts/reproduzir_2010.sh`;
+  - `87a00fd`: dump novo; `c0353ee`: README (modelo de dados, ETL, reprodução do zero).
+- **Verificado:**
+  - recarregar 2010 no banco de dev com o ETL novo alterou 0 municípios, 0 fatos e 0 escores: o ETL novo grava os mesmos f64 que o antigo, e o CSV do COPY não perde precisão;
+  - segunda rodada completa: 0 linhas alteradas em todas as tabelas (idempotência);
+  - banco descartável montado do zero com `reproduzir_2010.sh` em 4,7 s: schema (`pg_dump --schema-only`) e conteúdo (md5 por chaves naturais das 5 tabelas) idênticos aos do banco de dev; banco removido;
+  - `taxa_mvi` 2010 idêntica ao Y do TCC nos 282 municípios (|Δ| = 0);
+  - migrações 0003 e 0004 em `downgrade` e `upgrade`; nomes de constraints do ORM iguais aos do banco; `alembic check` limpo;
+  - 77 testes; ruff e mypy limpos nos arquivos tocados;
+  - smoke test pelo nginx com o backend reconstruído (§7.1).
+- **Pendências:**
+  - merge de `feat/dados-n-anos` em `main` (decisão do autor) e push;
+  - o banco de dev está em `0004`; o código de `main` (`0002`) ainda consulta o código antigo `taxa_violencia` como padrão das estatísticas;
+  - o autor alterou o `.gitignore` para ignorar `.claude` inteiro, o que contradiz o `CLAUDE.md` ("`.claude/` é versionado"); os arquivos já rastreados continuam rastreados. Alteração não commitada, à espera do autor;
+  - Etapa 3: pipeline da PCA (`gerar_fatores`), teste 3.2 contra o legado, `/api/pca` e `/api/meta/anos`.
 
 ### 2026-12-06 (Etapa 1)
 

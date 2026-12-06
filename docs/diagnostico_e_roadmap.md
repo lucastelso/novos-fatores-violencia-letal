@@ -30,6 +30,8 @@ Base da análise: li todo o backend (~2,3 mil linhas), a infra, o README, o road
 
 > Depois do merge de 23/11: Sprint 3 em ~45% (as 4 rotas do dashboard corrigidas e testadas; OLS com `response_model`, lista branca e pool) e Sprint 5 em ~30% (31 testes sem banco, entre eles o OLS de 2010 reproduzido de ponta a ponta). **Total: ~35%.**
 >
+> Em 06/12 (Etapa 2, branch `feat/dados-n-anos`): Sprint 2 em ~70% (ETL genérico por fonte com COPY, série MVI 2008–2022, catálogo, reconstrução do zero; falta 2022 e a geração dos fatores). **Total: ~43%.**
+>
 > Em 06/12 (Etapa 1 do plano aprovado): Sprint 1 em ~85% (Alembic com baseline e conciliação, `.claude/schemas/schema.sql` gerado do container; falta o mypy strict no projeto todo) e Sprint 5 em ~35% (64 testes sem banco, health com banco, cache). **Total: ~38%.**
 
 ---
@@ -70,11 +72,11 @@ Linhas referentes ao código de 20/11 (antes do merge). Linhas riscadas: resolvi
 - ~~**Worker fora de `workers/`**: `services/ml_workers.py`, e o PCA despacha um `@staticmethod` que recebe `pl.DataFrame` por pickle. → Mover para `workers/` (funções puras que recebem numpy ou listas).~~ **(parcial: OLS movido para `workers/`; o PCA fica para a Fase 3)**
 - ~~**`core/database.py`**: sem `hide_parameters`, `pool_timeout` nem `pool_recycle`; `get_db` não faz rollback; `statement_timeout` de 60 s igual ao timeout padrão do nginx (deveria ficar abaixo).~~ **(feito em 2026-11-20)**
 - ~~**`core/repository.py`**: sem `infer_schema_length=None`, então uma coluna nula nas primeiras 100 linhas quebra a construção do DataFrame; sem modo lazy.~~ **(feito em 2026-11-20)**
-- **Schema vs. banco divergem**: o dump tem `ix_consolidado_ano_uf` e o modelo declara `ix_consolidado_ano_taxa`. → Baseline do Alembic.
-- **ETL**: `to_dicts()` de cerca de 250 mil linhas (memória); ano 2010 fixo no código; erros de digitação em `cod_indicador` (`analalfabetismo_15_anos`, `energia_electrica`); `taxa_violencia` duplicada em `fato_indicadores_brutos` e `consolidado_modelagem`.
+- ~~**Schema vs. banco divergem**: o dump tem `ix_consolidado_ano_uf` e o modelo declara `ix_consolidado_ano_taxa`. → Baseline do Alembic.~~ **(06/12: migrações 0001 e 0002)**
+- ~~**ETL**: `to_dicts()` de cerca de 250 mil linhas (memória); ano 2010 fixo no código; erros de digitação em `cod_indicador` (`analalfabetismo_15_anos`, `energia_electrica`); `taxa_violencia` duplicada em `fato_indicadores_brutos` e `consolidado_modelagem`.~~ **(06/12: ETL por fonte com COPY; migração 0003 corrige os códigos e separa `taxa_homicidios_datasus` de `taxa_mvi`)**
 - ~~**Infra**: o CSP do nginx tem `/api-financeira/` (sobra de outro projeto); `add_header` no nível `http` (as locations com header próprio não herdam); sem gzip, sem `client_max_body_size`, sem timeouts; portas 8088/8444 abertas em `0.0.0.0`; backend sem healthcheck; `uv:latest` sem versão fixa.~~ **(feito em 2026-11-20, exceto o frontend no nginx e no compose)**
 - ~~**pyproject**: ruff sem `select`; `mypy --strict` ligado, mas o código está longe de passar (faltam anotações de retorno); sem configuração do pytest.~~ **(parcial: ferramentas configuradas; o código ainda não passa no mypy strict fora de `core/`, `api/`, `workers/` e `main.py`. Em 23/11: mypy com 24 erros em 7 arquivos; ruff com 114 achados, 76 deles E501, que só passou a valer com o `select = ["E", ...]`)**
-- **README**: a árvore de pastas não bate com a real (`db/`, `ml/`, `requirements.in` e `uv.lock` não existem).
+- ~~**README**: a árvore de pastas não bate com a real (`db/`, `ml/`, `requirements.in` e `uv.lock` não existem).~~ **(06/12: README reescrito)**
 
 ---
 
@@ -129,9 +131,11 @@ Ordem: **0 → 1 → 2**. A Fase 3 depende da 1. A Fase 4 depende da 1 (e da 3 p
 - [ ] 3.2 Teste de reprodutibilidade: o PCA de 2010 recalculado ≈ `dados_legado/fatores_pca.parquet` (com tolerância e sinal)
 - [ ] 3.3 **Spike de fontes 2022**: tabela "indicador × fonte 2022" para os 40 indicadores (Censo 2022/SIDRA, DATASUS-SIM para homicídios, IPEA). Marcar os que não existem por município em 2022 (IDHM, Gini, Theil, quintis de renda podem não sair) e decidir substitutos. Documento em `refactor/`
 - [ ] 3.4 Cliente SIDRA/IBGE (no padrão do `IpeaAPI`: httpx async + Polars em `to_thread`); trocar `http://` por `https://` no IPEA e reutilizar um único `AsyncClient`
-- [ ] 3.5 ETL genérico por ano (sem 2010 fixo no código), com carga via `COPY` do psycopg (`cursor.copy`) em vez de `to_dicts()`
-- [ ] 3.6 (Opcional) Migração para corrigir `analalfabetismo` e `energia_electrica`
+- [x] 3.5 ~~ETL genérico por ano (sem 2010 fixo no código), com carga via `COPY` do psycopg (`cursor.copy`) em vez de `to_dicts()`~~ (06/12: `etl/catalogo.py`, `etl/fontes.py` com `censo_2010` e `taxas_mvi`, `etl/copia.py` e a CLI `etl.carregar`; upsert que só regrava o que mudou; `etl/carga_fatores_legado.py`; `backend/scripts/reproduzir_2010.sh` reconstrói o banco do zero com schema e conteúdo idênticos aos do banco de dev)
+- [x] 3.6 ~~(Opcional) Migração para corrigir `analalfabetismo` e `energia_electrica`~~ (06/12: migração 0003, que também renomeia a `taxa_violencia` da fato para `taxa_homicidios_datasus` e torna o `id_ipea` anulável)
 - [ ] 3.7 Carregar 2022, gerar os fatores de 2022 e validar contagens e nulos
+- [x] 3.8 ~~Versionar a PCA: ajustes (`pca_ajuste`, com origem legado, recalculado ou projetado), variância por fator, coeficientes, médias e desvios por indicador, e escores por ajuste em `consolidado_modelagem`~~ (06/12: migração 0004; `get_fatores` e o OLS filtram pelo ajuste, padrão do ano se omitido)
+- [x] 3.9 ~~Série de MVI 2008–2022 no banco (`taxa_mvi`): Y de 2022 e base da validação temporal~~ (06/12: 83.100 valores; 2010 idêntico ao Y do TCC)
 
 ### Fase 4: Modelos avançados (1–1,5 semana)
 - [ ] 4.1 Dockerfile: estágio que instala o Julia e pré-compila MixedModels, DataFrames e Arrow num `JULIA_DEPOT_PATH` dentro da imagem (sysimage com PackageCompiler é opcional). Tirar o `Pkg.add` do import
