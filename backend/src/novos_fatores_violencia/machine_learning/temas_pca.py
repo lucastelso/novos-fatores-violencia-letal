@@ -3,10 +3,14 @@ Especificação da PCA temática do estudo (Tabelas 5 e 6 do ESTUDO_2010.pdf).
 
 As 18 variáveis são agrupadas em 5 temas, e cada tema vira um fator: o primeiro
 componente principal das suas variáveis padronizadas. A ordem das variáveis repete a do
-legado (`componentes_principais.py`) para reproduzir os escores, inclusive o sinal.
+legado (`componentes_principais.py`).
 
-Os fatores Infraestrutura e Emprego têm o sinal invertido (nota 9 do estudo), para que
-valores altos indiquem melhor infraestrutura e melhor situação no mercado de trabalho.
+O sinal de cada fator é fixado por uma variável âncora com coeficiente positivo
+(`ANCORAS_SINAL`). As âncoras reproduzem a orientação da Tabela 6, inclusive a inversão
+de Infraestrutura e Emprego (nota 9 do estudo: valores altos indicam melhor
+infraestrutura e melhor situação no mercado de trabalho). O TCC multiplicava esses dois
+temas por −1, mas o sinal de partida do scikit-learn não é estável entre versões
+(`pca_extractor.py`); a âncora dá o mesmo resultado em qualquer versão.
 """
 
 from typing import Final
@@ -36,7 +40,13 @@ TEMAS_PCA: Final[dict[str, tuple[str, ...]]] = {
     "emprego": ("taxa_desocup_18_mais", "pop_econ_ativa"),
 }
 
-TEMAS_INVERTER_SINAL: Final[tuple[str, ...]] = ("infraestrutura", "emprego")
+ANCORAS_SINAL: Final[dict[str, str]] = {
+    "populacao": "pop_total_residente",
+    "educacao": "ens_fund_25_anos_ou_mais",
+    "infraestrutura": "pop_agua_encanada",
+    "pobreza_desigualdade": "prop_pobres",
+    "emprego": "pop_econ_ativa",
+}
 
 # Recorte da amostra do estudo: municípios com pelo menos 100 mil habitantes
 POP_MINIMA_PADRAO: Final[int] = 100_000

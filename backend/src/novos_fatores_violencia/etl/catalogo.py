@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from novos_fatores_violencia.machine_learning.temas_pca import (
-    TEMAS_INVERTER_SINAL,
+    ANCORAS_SINAL,
     TEMAS_PCA,
     cod_fator,
 )
@@ -44,9 +44,9 @@ class Fator:
     @property
     def construcao(self) -> str:
         variaveis = ", ".join(TEMAS_PCA[self.tema])
-        sinal = " Sinal invertido." if self.tema in TEMAS_INVERTER_SINAL else ""
         return (
-            f"1º componente principal das variáveis padronizadas: {variaveis}.{sinal}"
+            f"1º componente principal das variáveis padronizadas: {variaveis}. "
+            f"Sinal orientado para que {ANCORAS_SINAL[self.tema]} tenha peso positivo."
         )
 
 
