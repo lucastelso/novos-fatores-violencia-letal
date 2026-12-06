@@ -7,6 +7,7 @@ import polars as pl
 import pytest
 
 from novos_fatores_violencia.etl import copia
+from novos_fatores_violencia.etl.carga_fatores_legado import TIPOS_ESCORES, ler_escores_legado
 from novos_fatores_violencia.etl.carregar import (
     ErroDeCarga,
     _argumentos,
@@ -44,6 +45,16 @@ def test_taxas_mvi_vira_serie_longa_e_2010_e_o_y_do_estudo(fatores_2010: pl.Data
     juntos = fatores_2010.select("cod", "taxa_violencia").join(taxa_2010, on="cod")
     assert juntos.height == 282
     assert (juntos["taxa_violencia"] - juntos["valor_indicador"]).abs().max() == 0
+
+
+def test_escores_legados_sao_os_282_do_tcc(fatores_2010: pl.DataFrame) -> None:
+    escores = ler_escores_legado()
+
+    assert escores.columns == list(TIPOS_ESCORES)
+    assert escores.height == 282
+    assert escores.null_count().sum_horizontal().item() == 0
+    esperado = fatores_2010.select(pl.col("cod").cast(pl.Int32).alias("cod_ibge"), "fator_emprego")
+    assert escores.select("cod_ibge", "fator_emprego").equals(esperado)
 
 
 def test_catalogo_cobre_a_pca_sem_codigos_repetidos() -> None:

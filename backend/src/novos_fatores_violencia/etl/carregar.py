@@ -134,7 +134,8 @@ async def _executar(sessao: AsyncSession, comando: str) -> int:
     return int(getattr(resultado, "rowcount", 0) or 0)
 
 
-async def _iniciar(sessao: AsyncSession) -> None:
+async def iniciar_carga(sessao: AsyncSession) -> None:
+    """Abre a transação da carga com um tempo limite de consulta maior que o da API."""
     await sessao.execute(text(f"SET LOCAL statement_timeout = '{TEMPO_LIMITE_ETL}'"))
 
 
@@ -164,7 +165,7 @@ def tabela_catalogo() -> tuple[pl.DataFrame, pl.DataFrame]:
 async def carregar_catalogo() -> None:
     indicadores, fatores = tabela_catalogo()
     async with AsyncSessionLocal() as sessao:
-        await _iniciar(sessao)
+        await iniciar_carga(sessao)
         await copiar_para_temporaria(sessao, indicadores, "_carga_indicadores", TIPOS_INDICADORES)
         n_indicadores = await _executar(sessao, SQL_INDICADORES)
         await copiar_para_temporaria(sessao, fatores, "_carga_fatores", TIPOS_FATORES)
@@ -217,7 +218,7 @@ async def carregar_fonte(nome: str) -> None:
     validos = await asyncio.to_thread(fatos_validos, dados.fatos)
 
     async with AsyncSessionLocal() as sessao:
-        await _iniciar(sessao)
+        await iniciar_carga(sessao)
         await copiar_para_temporaria(
             sessao, dados.municipios, "_carga_municipios", TIPOS_MUNICIPIOS
         )
