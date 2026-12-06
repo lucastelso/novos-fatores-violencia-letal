@@ -16,6 +16,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 |---|---|---|---|
 | **Reprodução verificável dos números** | Os coeficientes publicados não podiam ser obtidos a partir do código sem conhecer etapas não documentadas | Testes automatizados reproduzem o OLS de 2010 (coeficientes com erro < 10⁻⁴, R² = 0,2118), o λ da Box-Cox (0,2138) e o teste de Shapiro-Francia do pacote de referência | Feito |
 | **Correção da Tabela 10** | Os coeficientes "normalizados" do RLM-BC e do RLMM-BC eram a inversa da Box-Cox aplicada a cada coeficiente, o que não corresponde ao efeito na escala da taxa | Verificado e documentado; o painel mostra o β na escala transformada com IC 95% e o efeito marginal médio (AME) na escala da taxa, mantendo uma coluna de replicação com os números originais | Diagnóstico feito; apresentação na Etapa 4 |
+| **Variável dependente sem ambiguidade** | Duas variáveis diferentes com o mesmo nome `TAXA_VIOLENCIA`: homicídios do DATASUS por habitante na base completa e a taxa de MVI do IPEA na base de modelagem (diferentes em 281 dos 282 municípios) | Códigos distintos no catálogo (`taxa_mvi`, a variável dependente, e `taxa_homicidios_datasus`), cada um com definição e fonte | Feito |
 | **Métricas comparáveis entre modelos** | O R² ≈ 0,617 (multinível) e o R² ≈ 0,683 (*random forest*) vinham de métricas, alvos e partições diferentes | Todos os modelos avaliados nas mesmas partições de validação cruzada repetida e com as mesmas métricas | Planejado (Etapa 4) |
 | **Validação sem vazamento de informação** | PCA, padronização, λ da Box-Cox e hiperparâmetros ajustados na amostra inteira antes de qualquer partição | Transformações ajustadas apenas no treino de cada partição; a amostra completa continua sendo usada para a inferência sobre os coeficientes de 2010, como na replicação | Planejado (Etapa 4) |
 | **Pressupostos verificados de forma sistemática** | Normalidade, heterocedasticidade e VIF | Acrescenta intervalos de confiança, ICC, autocorrelação espacial dos resíduos (I de Moran) e dependência parcial (PDP) para o *random forest* | Parcial |
@@ -26,8 +27,9 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | Melhoria | Original (2025) | Este projeto | Situação |
 |---|---|---|---|
 | **Banco de dados de verdade** | Coleção de arquivos `.parquet` intermediários (brutos, filtrados, fatores) | PostgreSQL 17 com schema versionado por migrações (Alembic) e dump versionado, para que qualquer máquina suba o mesmo banco | Feito |
-| **Dados longitudinais** | Uma tabela larga com o ano fixo no nome das colunas | Tabela fato em formato longo (município × indicador × ano): o Censo de 2022 entra como linhas novas, sem mudar o schema | Feito (o ETL genérico por ano vem na Etapa 2) |
-| **PCA auditável e versionada** | Escores salvos sem cargas, médias ou desvios | Cada ajuste da PCA guarda cargas, variância explicada e parâmetros da padronização, o que permite projetar 2022 nas cargas de 2010 ou reajustar a PCA | Planejado (Etapas 2 e 3) |
+| **Reconstrução do zero** | O pipeline partia de arquivos intermediários gerados em notebooks (base filtrada, `fatores_pca.parquet`), sem um caminho único dos dados brutos ao resultado | Um comando (`backend/scripts/reproduzir_2010.sh`) reconstrói o banco a partir dos arquivos versionados; o resultado tem schema e conteúdo idênticos aos do banco de desenvolvimento (verificado por hash) | Feito |
+| **Dados longitudinais** | Uma tabela larga com o ano fixo no nome das colunas | Tabela fato em formato longo (município × indicador × ano), carregada por fontes declarativas: o Censo de 2022 entra como uma fonte nova, sem mudar o schema nem a carga. A série de MVI de 2008 a 2022 já está no banco | Feito |
+| **PCA auditável e versionada** | Escores salvos sem cargas, médias ou desvios | Cada ajuste da PCA guarda cargas, variância explicada e parâmetros da padronização, o que permite projetar 2022 nas cargas de 2010 ou reajustar a PCA | Schema pronto; cálculo na Etapa 3 |
 | **Ambiente fixado** | `requirements.txt` com faixas de versão (`>=`, `<`), sem lock | `uv.lock` com todas as versões, imagem Docker com versões fixas e sementes aleatórias fixas | Feito (Julia na Etapa 5) |
 
 ### 1.3 Engenharia do sistema
@@ -40,7 +42,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
 | **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo | Planejado (Etapa 6) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
-| **Testes** | Nenhum | 64 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
+| **Testes** | Nenhum | 77 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
 
 ---
 
@@ -119,7 +121,23 @@ Navegador ──HTTPS──▶ Nginx (TLS, cabeçalhos, limite de requisições)
 
 Princípios: E/S sempre assíncrona; trabalho de CPU sempre num *pool* de processos (contexto `forkserver`, uma thread de BLAS por worker, recriado se um worker morrer); nenhum endpoint de escrita (a carga de dados só roda por linha de comando); tempos-limite em ordem crescente (banco 18 s < proxy 20 s < cliente 25 s).
 
-### 3.2 Estrutura do repositório
+### 3.2 Modelo de dados
+
+| Tabela | Conteúdo |
+|---|---|
+| `dim_municipios` | Um registro por código IBGE (5.596 na base de 2010; municípios novos de 2022 entram sem mudança de schema) |
+| `dim_indicadores` | Catálogo dos indicadores (`etl/catalogo.py`): código, nome, definição e fonte |
+| `fato_indicadores_brutos` | Observações em formato longo: município × indicador × ano |
+| `dim_fatores_pca` | Os cinco fatores temáticos, as variáveis que os compõem e a interpretação (Tabela 6 do TCC) |
+| `pca_ajuste` | Cada ajuste da PCA: ano dos dados, amostra, origem (`legado`, `recalculado` ou `projetado`) e, na projeção, o ajuste de base; um ajuste padrão por ano |
+| `pca_fator_ajuste`, `pca_carga` | Variância explicada por fator; coeficientes do autovetor, média e desvio da padronização por indicador |
+| `consolidado_modelagem` | Matriz de modelagem: os escores de um ajuste e a taxa de MVI do ano, por município |
+
+Dois indicadores de violência coexistem e não devem ser confundidos: `taxa_mvi`, a variável dependente (MVI por 100 mil habitantes, IPEA, 2008–2022), e `taxa_homicidios_datasus` (homicídios do DATASUS por 100 mil habitantes, só 2010).
+
+O versionamento da PCA responde a uma escolha de método para 2022. Reajustar a PCA com os dados de 2022 produz fatores com cargas próprias, comparáveis com 2010 apenas quanto à estrutura. Projetar os dados de 2022 nas cargas e na padronização de 2010 mantém fixa a métrica dos fatores e permite comparar coeficientes entre os anos. As duas opções ficam disponíveis como ajustes distintos, e os modelos indicam qual ajuste usaram.
+
+### 3.3 Estrutura do repositório
 
 ```
 novos-fatores-violencia-letal/
@@ -133,12 +151,12 @@ novos-fatores-violencia-letal/
 │   │   ├── utils/             # testes estatísticos (Shapiro-Francia, Breusch-Pagan, VIF...)
 │   │   ├── models/            # ORM SQLAlchemy (schema)
 │   │   ├── schemas/           # contratos Pydantic da API
-│   │   ├── etl/               # cargas por linha de comando
-│   │   ├── dados_legado/      # dados de 2010 versionados (parquet)
+│   │   ├── etl/               # catálogo, fontes declarativas e cargas (COPY + upsert) por linha de comando
+│   │   ├── dados_legado/      # dados versionados (parquet): base de 2010, série MVI 2008–2022, escores do TCC
 │   │   └── main.py
 │   ├── migrations/            # migrações Alembic
 │   ├── tests/                 # pytest, sem banco
-│   ├── scripts/               # scripts manuais (precisam de banco ou rede)
+│   ├── scripts/               # reproduzir_2010.sh e scripts manuais (precisam de banco ou rede)
 │   ├── Dockerfile             # build multi-stage, debian-slim, usuário sem root
 │   ├── pyproject.toml, uv.lock, requirements.txt
 │   └── alembic.ini
@@ -152,39 +170,46 @@ novos-fatores-violencia-letal/
 └── docker-compose.yml
 ```
 
-### 3.3 Como reproduzir
+### 3.4 Como reproduzir
 
 **Pré-requisitos:** Docker com o plugin `compose`, [uv](https://docs.astral.sh/uv/) e Python 3.12.
 
 1. **Variáveis de ambiente.** Crie um `.env` na raiz (não versionado) com `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DB_HOST` (`localhost` para rodar comandos no host), `DB_PORT` e, opcionalmente, `MAX_WORKERS_ML`, `EXPOR_DOCS` e `APP_BIND_IP`.
 2. **Certificado TLS local.** Veja [`infra/nginx/certs/README.md`](infra/nginx/certs/README.md).
-3. **Banco de dados.** Restaure o dump versionado e aplique as migrações pendentes:
-   ```bash
-   ./infra/postgres/restaurar_banco.sh        # sobe o postgres e restaura o dump mais recente
-   cd backend && uv sync && uv run alembic upgrade head && cd ..
-   ```
-   Um banco já existente criado antes das migrações deve ser marcado uma vez com `uv run alembic stamp 0001` antes do `upgrade`.
+3. **Banco de dados.** Há dois caminhos, que levam ao mesmo resultado (schema e conteúdo idênticos, verificado):
+   - **do zero, a partir dos dados versionados** (banco vazio):
+     ```bash
+     docker compose up -d postgres_db
+     cd backend && uv sync && ./scripts/reproduzir_2010.sh && cd ..
+     ```
+     O script aplica as migrações e carrega o catálogo, os indicadores de 2010, a série de MVI de 2008 a 2022 e os escores da PCA do TCC. Cada passo é idempotente e informa quantas linhas inseriu ou alterou;
+   - **a partir do dump versionado:**
+     ```bash
+     ./infra/postgres/restaurar_banco.sh        # sobe o postgres e restaura o dump mais recente
+     cd backend && uv sync && uv run alembic upgrade head && cd ..
+     ```
+     Um banco criado antes das migrações deve ser marcado uma vez com `uv run alembic stamp 0001` antes do `upgrade`.
 4. **Aplicação.**
    ```bash
    docker compose up -d --build
    ```
    A API fica em `https://localhost:8444/api` e a documentação interativa em `https://localhost:8444/api/docs` (com `EXPOR_DOCS=true`).
 
-A partir da Etapa 2, o banco poderá ser reconstruído do zero, a partir dos dados versionados, com um único comando, sem depender do dump.
-
-### 3.4 Desenvolvimento
+### 3.5 Desenvolvimento
 
 ```bash
 cd backend
 uv sync                                         # ambiente idêntico ao uv.lock
-uv run pytest                                   # 64 testes, sem banco
+uv run pytest                                   # 77 testes, sem banco
 uv run ruff check src tests scripts migrations  # estilo
 uv run mypy src/novos_fatores_violencia         # tipagem estrita
 ```
 
 Mudanças no schema são feitas só por migração (`uv run alembic revision -m "..."`, `upgrade` e `downgrade` escritos à mão, conferidos com `uv run alembic check`). Depois de migrar, `./infra/postgres/gerar_schema.sh` atualiza o schema de referência em `.claude/schemas/schema.sql`; depois de mudar dados, `./infra/postgres/gerar_dump.sh` gera um novo dump (apague o anterior). Depois de uma carga de dados, reinicie o backend para esvaziar o cache.
 
-### 3.5 Endpoints atuais
+Cargas avulsas: `uv run python -m novos_fatores_violencia.etl.carregar --catalogo --fonte <nome>` (as fontes estão em `etl/fontes.py`; `--help` lista as disponíveis). Um ano novo entra como uma fonte nova nesse módulo, e indicadores novos entram antes no catálogo.
+
+### 3.6 Endpoints atuais
 
 | Método e rota | Descrição |
 |---|---|
@@ -193,15 +218,15 @@ Mudanças no schema são feitas só por migração (`uv run alembic revision -m 
 | `GET /api/dashboard/agregar-indicador` | Indicadores por município, UF ou região, com população mínima e ano |
 | `GET /api/dashboard/comparar-indicadores` | Dois indicadores lado a lado (base do gráfico de dispersão), com normalização opcional |
 | `GET /api/dashboard/estatisticas-indicador` | Resumo de cinco números, média e variância por UF ou região (base dos boxplots) |
-| `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta e diagnósticos |
+| `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta e diagnósticos; `ajuste_pca` escolhe o ajuste (padrão: o do ano) |
 
-### 3.6 Mudanças de stack em relação ao legado
+### 3.7 Mudanças de stack em relação ao legado
 
 | Legado | Este projeto |
 |---|---|
 | Python 3.11, NumPy 1.26 | Python 3.12, NumPy 2.5 |
 | pandas | Polars |
-| arquivos `.parquet` | PostgreSQL 17 + Alembic |
+| arquivos `.parquet` intermediários | PostgreSQL 17 + Alembic; carga por `COPY` com upsert idempotente |
 | `statsmodels.formula` (DataFrame do pandas) | `statsmodels.api` (arrays NumPy) |
 | `MixedLM` (statsmodels) | MixedModels.jl via juliacall (Etapa 5) |
 | `statstests` | Shapiro-Francia reimplementado com SciPy, testado contra o `statstests` |
