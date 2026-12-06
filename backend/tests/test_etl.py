@@ -30,6 +30,22 @@ def test_censo_2010_reproduz_a_carga_do_banco_de_dev() -> None:
     exigir_catalogo(dados.fatos)
 
 
+def test_taxas_mvi_vira_serie_longa_e_2010_e_o_y_do_estudo(fatores_2010: pl.DataFrame) -> None:
+    dados = ler_fonte("taxas_mvi")
+
+    anos = dados.fatos.get_column("ano_referencia").unique().sort().to_list()
+    assert anos == list(range(2008, 2023))
+    assert dados.fatos.height == 5596 * 15
+    assert set(dados.fatos.get_column("cod_indicador")) == {"taxa_mvi"}
+
+    taxa_2010 = dados.fatos.filter(pl.col("ano_referencia") == 2010).select(
+        pl.col("cod_ibge").cast(pl.Int64).alias("cod"), "valor_indicador"
+    )
+    juntos = fatores_2010.select("cod", "taxa_violencia").join(taxa_2010, on="cod")
+    assert juntos.height == 282
+    assert (juntos["taxa_violencia"] - juntos["valor_indicador"]).abs().max() == 0
+
+
 def test_catalogo_cobre_a_pca_sem_codigos_repetidos() -> None:
     codigos = [indicador.cod for indicador in INDICADORES]
 
@@ -166,4 +182,7 @@ async def test_copiar_recusa_colunas_diferentes_dos_tipos() -> None:
 def test_cli_exige_catalogo_ou_fonte() -> None:
     with pytest.raises(SystemExit):
         _argumentos([])
-    assert _argumentos(["--fonte", "censo_2010"]).fonte == ["censo_2010"]
+    assert _argumentos(["--fonte", "censo_2010", "--fonte", "taxas_mvi"]).fonte == [
+        "censo_2010",
+        "taxas_mvi",
+    ]

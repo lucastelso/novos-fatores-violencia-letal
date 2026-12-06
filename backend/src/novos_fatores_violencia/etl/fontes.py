@@ -8,11 +8,15 @@ uma fonte nova neste módulo, com o seu mapa de colunas, e indicadores novos ent
 antes no catálogo (`etl/catalogo.py`).
 
 - `censo_2010` (`base_de_dados_completa.parquet`): 41 indicadores de 2010 (IBGE, Atlas DH,
-  IPEA, DATASUS) para os 5.596 códigos IBGE.
+  IPEA, DATASUS) para os 5.596 códigos IBGE;
+- `taxas_mvi` (`taxas_mvi_2008_2022.parquet`): taxa de MVI por 100 mil habitantes (IPEA),
+  anual, de 2008 a 2022.
 
-Os arquivos vêm do TCC (`legado/dados_brutos/`).
+Os arquivos vêm do TCC (`legado/dados_brutos/`); a série MVI é cópia byte a byte de
+`taxas_de_violencia_2008_2022.parquet` (sha256 `b46aaa8b…26dd5d`).
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -138,6 +142,31 @@ def _ler_censo_2010(arquivo: Path) -> DadosFonte:
     return DadosFonte(municipios=_municipios(lf), fatos=fatos)
 
 
+COLUNA_TAXA_ANUAL: Final = re.compile(r"TAXA_(\d{4})")
+
+
+def _ler_taxas_mvi(arquivo: Path) -> DadosFonte:
+    """Série larga da MVI (`TAXA_2008` … `TAXA_2022`) → `taxa_mvi` por ano."""
+    lf = pl.scan_parquet(arquivo)
+    colunas_ano = [c for c in lf.collect_schema().names() if COLUNA_TAXA_ANUAL.fullmatch(c)]
+    if not colunas_ano:
+        raise ValueError(f"Nenhuma coluna TAXA_<ano> em {arquivo.name}.")
+    fatos = (
+        lf.select(
+            pl.col("COD").cast(pl.Int32).alias("cod_ibge"),
+            *(pl.col(c).cast(pl.Float64) for c in colunas_ano),
+        )
+        .unpivot(index="cod_ibge", variable_name="coluna", value_name="valor_indicador")
+        .with_columns(
+            pl.col("coluna").str.extract(r"(\d{4})").cast(pl.Int16).alias("ano_referencia"),
+            pl.lit("taxa_mvi").alias("cod_indicador"),
+        )
+        .select(*ESQUEMA_FATOS)
+        .collect()
+    )
+    return DadosFonte(municipios=_municipios(lf), fatos=fatos)
+
+
 FONTES: Final[dict[str, Fonte]] = {
     fonte.nome: fonte
     for fonte in (
@@ -147,6 +176,13 @@ FONTES: Final[dict[str, Fonte]] = {
             arquivo=DADOS_LEGADO / "base_de_dados_completa.parquet",
             ler=_ler_censo_2010,
             atualiza_municipios=True,
+        ),
+        Fonte(
+            nome="taxas_mvi",
+            descricao="Taxa de MVI por 100 mil habitantes, 2008 a 2022 (IPEA)",
+            arquivo=DADOS_LEGADO / "taxas_mvi_2008_2022.parquet",
+            ler=_ler_taxas_mvi,
+            atualiza_municipios=False,
         ),
     )
 }

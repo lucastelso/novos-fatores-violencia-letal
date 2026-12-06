@@ -212,7 +212,7 @@ class IndicadoresBase(FetchFromDB):
 
     async def estatisticas_indicador(
             self,
-            indicador: str | list[str] = "taxa_homicidios_datasus",
+            indicador: str | list[str] = "taxa_mvi",
             unidade_agrupamento: Literal['uf', 'regiao'] = 'uf',
             ano: int = 2010
         ) -> pl.DataFrame:

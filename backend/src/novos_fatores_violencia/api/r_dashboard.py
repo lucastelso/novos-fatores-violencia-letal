@@ -113,7 +113,7 @@ async def get_estatisticas_indicador(
     repo: IndicadoresRepoDep,
     indicador: Annotated[
         str, Query(description="Código do indicador para estatísticas")
-    ] = "taxa_homicidios_datasus",
+    ] = "taxa_mvi",
     unidade_agrupamento: Annotated[
         Literal["uf", "regiao"], Query(description="Unidade de agrupamento: uf ou regiao")
     ] = "uf",
