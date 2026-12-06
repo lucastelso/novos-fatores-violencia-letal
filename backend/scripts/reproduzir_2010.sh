@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Reconstrói os dados de 2010 do estudo a partir dos arquivos versionados.
+#
+#   ./backend/scripts/reproduzir_2010.sh
+#
+# Funciona num banco vazio (só com o usuário e o database criados) ou num banco já
+# carregado: cada passo é idempotente e informa quantas linhas inseriu ou alterou.
+# A conexão vem do .env (POSTGRES_*, DB_HOST, DB_PORT); variáveis de ambiente têm
+# precedência, então POSTGRES_DB=outro_banco ./backend/scripts/reproduzir_2010.sh
+# carrega um banco descartável sem mexer no de desenvolvimento.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+echo "1/3 Schema (Alembic)"
+uv run alembic upgrade head
+
+echo "2/3 Catálogo, indicadores de 2010 e série de MVI 2008–2022"
+uv run python -m novos_fatores_violencia.etl.carregar \
+    --catalogo --fonte censo_2010 --fonte taxas_mvi
+
+echo "3/3 Escores da PCA do TCC (ajuste legado_2010)"
+uv run python -m novos_fatores_violencia.etl.carga_fatores_legado
+
+echo "Pronto. Reinicie o backend para limpar o cache das respostas."
