@@ -282,7 +282,7 @@ Loadings e variância explicada na amostra de 282 (verificados):
 - Nos 282 municípios, as 18 variáveis de `dados_legado/base_de_dados_completa.parquet` são idênticas às da base filtrada do legado. Os dados versionados bastam para refazer a PCA.
 
 **Construto** (os fatos são verificados; a interpretação cabe ao autor)
-- `POP_ECON_ATIVA` é uma contagem (de 38.823 a 5.998.740) e praticamente não se correlaciona com `TAXA_DESOCUP_18_MAIS` (r = −0,004). O fator Emprego mistura, com pesos iguais, o tamanho da força de trabalho e a desocupação.
+- `POP_ECON_ATIVA` é uma contagem (de 38.823 a 5.998.740) e praticamente não se correlaciona com `TAXA_DESOCUP_18_MAIS` (r = −0,004). O fator Emprego mistura, com pesos iguais, o tamanho da força de trabalho e a desocupação. Correção planejada no roadmap 3.10: taxa de atividade como indicador novo, mantendo `pop_econ_ativa` e o ajuste original para reprodutibilidade.
 - O fator População mede tamanho, não densidade.
 - A maior |r| entre os 5 fatores é 0,784.
 
@@ -548,7 +548,7 @@ Situação em 06/12/2026 (Etapa 3): os itens marcados **Resolvido** ou **Parcial
 | M8 | Dependências não reprodutíveis: sem `uv.lock`, sem hashes, dependências de dev ausentes, `uv:latest`, imagens por tag, pacotes Julia sem versão. **Parcial**: `uv.lock` e ferramentas de dev fixadas (`1f1f43b`); uv do build fixado em 0.11.26 (GNOME). Faltam hashes, digests das imagens e versões do Julia | `backend/pyproject.toml:14-38`; `backend/Dockerfile:16`; `docker-compose.yml:3,18`; `machine_learning/mixed_models_regression.py:23` |
 | M9 | Código morto ou duplicado. **Parcial**: `services/resultado_ml.py` removido (`a668700`); `services/modelagem_service.py` removido (`4795c11`) | `services/resultado_ml.py:5,33` (segunda `LinearModelService`, com `await` em método síncrono); `machine_learning/mixed_models_regression.py`; `machine_learning/random_forest.py` (vazio) |
 | M10 | `@formula` recebe uma `String`; o R² de Nakagawa só é correto para intercepto aleatório (no legado, também usa variâncias relativas à escala) | `machine_learning/mixed_models_regression.py:104,128`; `legado/models.py:406-407` |
-| M11 | Validade de construto dos fatores Emprego e População (decisão do autor). A correlação de 0,695 entre os dois fatores (diagnóstico de 06/12) reforça que o Emprego carrega tamanho populacional | seção 4.2 |
+| M11 | Validade de construto dos fatores Emprego e População (decisão do autor). A correlação de 0,695 entre os dois fatores (diagnóstico de 06/12) reforça que o Emprego carrega tamanho populacional. **Planejado** (roadmap 3.10): indicador derivado `taxa_pea` e ajuste novo, preservando o do TCC | seção 4.2 |
 | M12 | Insumos e referência fora do git (`legado/`, `dados_novos/`, `ESTUDO_2010.pdf`). **Parcial**: o PDF está na raiz desde 20/11, ignorado pelo git por decisão do autor | `.gitignore` |
 | M13 | Hardening de containers pendente para produção: o código pertence ao `appuser`; o compose não define `read_only`, `cap_drop`, `no-new-privileges` nem limites de recursos. **Parcial** (GNOME): healthcheck do backend no compose, `--proxy-headers --forwarded-allow-ips` restrito à rede Docker e portas em `127.0.0.1`; falta o resto (roadmap 6.3b) | `backend/Dockerfile:50,53,59`; `docker-compose.yml` |
 | M14 | Qualidade dos códigos IBGE e definição da amostra: 31 códigos sem população em 2010; Moji das Cruzes fora | seção 3.4 |
