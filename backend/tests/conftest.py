@@ -31,6 +31,7 @@ for _variavel, _valor in {
 
 from auxiliares import BancoBloqueado, SessaoFalsa  # noqa: E402
 
+from novos_fatores_violencia.api.cache_respostas import CACHES  # noqa: E402
 from novos_fatores_violencia.core import database  # noqa: E402
 from novos_fatores_violencia.main import app  # noqa: E402
 
@@ -59,7 +60,11 @@ def _isolar_banco(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def _limpar_estado_em_memoria() -> Iterator[None]:
     # Zere aqui os caches em memória, para um teste nunca depender do anterior
+    for cache in CACHES:
+        cache.limpar()
     yield
+    for cache in CACHES:
+        cache.limpar()
 
 
 @pytest.fixture

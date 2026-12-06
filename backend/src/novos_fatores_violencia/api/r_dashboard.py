@@ -2,6 +2,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
 
+from novos_fatores_violencia.api.cache_respostas import CACHE_DASHBOARD
 from novos_fatores_violencia.api.dependencias import IndicadoresRepoDep
 from novos_fatores_violencia.core.erros_http import com_erros_http
 from novos_fatores_violencia.schemas.schema_dashboard import (
@@ -32,7 +33,9 @@ PopMinima = Annotated[
 )
 async def get_lista_indicadores(repo: IndicadoresRepoDep) -> dict[str, Any]:
     """Lista os indicadores disponíveis para consulta no dashboard."""
-    df = await com_erros_http(repo.listar_dim_indicadores())
+    df = await com_erros_http(
+        CACHE_DASHBOARD.obter(("lista_indicadores",), repo.listar_dim_indicadores)
+    )
     return {"status": "sucesso", "dados": df.to_dicts()}
 
 
@@ -49,8 +52,11 @@ async def get_agregar_indicador(
 ) -> dict[str, Any]:
     """Agrega os indicadores segundo uma unidade de agrupamento (município, UF ou região)."""
     df = await com_erros_http(
-        repo.agregar_indicador(
-            unidade_agrupamento=unidade_agrupamento, pop_minima=pop_minima, ano=ano
+        CACHE_DASHBOARD.obter(
+            ("agregar", unidade_agrupamento, pop_minima, ano),
+            lambda: repo.agregar_indicador(
+                unidade_agrupamento=unidade_agrupamento, pop_minima=pop_minima, ano=ano
+            ),
         )
     )
     return {"status": "sucesso", "dados": df.to_dicts()}
@@ -82,13 +88,17 @@ async def get_comparar_indicadores(
     Indicador fora de dim_indicadores responde 422.
     """
     df = await com_erros_http(
-        repo.comparar_indicadores(
-            indicador_1=indicador1,
-            indicador_2=indicador2,
-            unidade_agrupamento=unidade_agrupamento,
-            ano=ano,
-            pop_minima=pop_minima,
-            normalizacao=normalizacao,
+        CACHE_DASHBOARD.obter(
+            ("comparar", indicador1, indicador2, unidade_agrupamento, ano, pop_minima,
+             normalizacao),
+            lambda: repo.comparar_indicadores(
+                indicador_1=indicador1,
+                indicador_2=indicador2,
+                unidade_agrupamento=unidade_agrupamento,
+                ano=ano,
+                pop_minima=pop_minima,
+                normalizacao=normalizacao,
+            ),
         )
     )
     return {"status": "sucesso", "dados": df.to_dicts()}
@@ -111,8 +121,11 @@ async def get_estatisticas_indicador(
 ) -> dict[str, Any]:
     """Estatísticas descritivas de um indicador por UF ou região (base dos boxplots)."""
     df = await com_erros_http(
-        repo.estatisticas_indicador(
-            indicador=indicador, unidade_agrupamento=unidade_agrupamento, ano=ano
+        CACHE_DASHBOARD.obter(
+            ("estatisticas", indicador, unidade_agrupamento, ano),
+            lambda: repo.estatisticas_indicador(
+                indicador=indicador, unidade_agrupamento=unidade_agrupamento, ano=ano
+            ),
         )
     )
     return {"status": "sucesso", "dados": df.to_dicts()}

@@ -99,7 +99,7 @@ Ordem: **0 → 1 → 2**. A Fase 3 depende da 1. A Fase 4 depende da 1 (e da 3 p
 - [x] 1.5 ~~`core/database.py`: `hide_parameters=True`, `pool_timeout=5`, `pool_recycle=1800`, rollback no `get_db`, `statement_timeout=18000` (abaixo dos 20 s do nginx)~~
 - [x] 1.6 ~~`core/repository.py`: `infer_schema_length=None` e overload `lazy` do template (mantém o nome `FetchFromDB`)~~
 - [x] 1.7 ~~`core/config.py`: `EXPOR_DOCS`, `MAX_WORKERS_ML`, tipagem. `main.py`: `/docs` e `/openapi.json` só com `EXPOR_DOCS` (sem permissão)~~ A documentação fica em `/api/docs` (Swagger com assets de versão fixa, `location` e CSP próprios no nginx); ReDoc desligado.
-- [ ] 1.8 Trazer `core/cache_async_lru.py` e aplicar às consultas do dashboard (dado estático por ano) e ao OLS (cache pelo payload)
+- [x] 1.8 ~~Trazer `core/cache_async_lru.py` e aplicar às consultas do dashboard (dado estático por ano) e ao OLS (cache pelo payload)~~ (06/12: com `obter(chave, carregar)` para chaves explícitas; instâncias em `api/cache_respostas.py`; depois de ETL, reiniciar o backend)
 - [x] 1.9 ~~Criar `workers/regressao_workers.py` (mover `services/ml_workers.py`) e `workers/pca_workers.py` (recebe numpy, não `pl.DataFrame`)~~ Só a parte do OLS (`workers/regressao_workers.py`, com tipagem).
 - [ ] 1.9b `workers/pca_workers.py` recebendo numpy e `modelagem_service.py` usando `executar_no_pool` (junto com a 3.1)
 - [x] 1.10 ~~Alembic: `alembic init`, baseline a partir do banco de dev, conciliar o índice divergente, tirar o `create_all` do ETL~~ (06/12: `0001_baseline` idêntica ao `pg_dump` do banco de dev, testada num banco descartável; `0002` concilia os índices; `alembic check` limpo)

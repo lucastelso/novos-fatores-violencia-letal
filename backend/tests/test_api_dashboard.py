@@ -158,3 +158,18 @@ def test_erro_inesperado_nao_vaza_detalhes(repo: RepoFalso) -> None:
 
     assert resposta.status_code == 500
     assert "segredo" not in resposta.text
+
+
+def test_consulta_repetida_vem_do_cache(cliente: TestClient, repo: RepoFalso) -> None:
+    params = {"unidade_agrupamento": "uf", "ano": 2010}
+    assert cliente.get("/api/dashboard/agregar-indicador", params=params).status_code == 200
+    repo.chamadas.clear()
+
+    resposta = cliente.get("/api/dashboard/agregar-indicador", params=params)
+
+    assert resposta.status_code == 200
+    assert "agregar_indicador" not in repo.chamadas  # o repositório não foi chamado de novo
+    assert cliente.get(
+        "/api/dashboard/agregar-indicador", params={**params, "ano": 2022}
+    ).status_code == 200
+    assert repo.chamadas["agregar_indicador"]["ano"] == 2022  # outro parâmetro, outra chave

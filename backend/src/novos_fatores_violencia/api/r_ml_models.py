@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
+from novos_fatores_violencia.api.cache_respostas import CACHE_MODELOS
 from novos_fatores_violencia.api.dependencias import IndicadoresRepoDep
 from novos_fatores_violencia.core.check_thread_capacity import check_thread_capacity
 from novos_fatores_violencia.core.erros_http import com_erros_http
@@ -23,13 +24,24 @@ async def rodar_regressao_linear(
 ) -> dict[str, Any]:
     """Regressão linear OLS sobre os fatores da PCA, ajustada num worker do pool."""
     servico = LinearModelService(db_repo=repo)
+    chave = (
+        "ols",
+        payload.ano_referencia,
+        tuple(payload.features_x),
+        payload.transformation,
+        payload.cov_type,
+        payload.test_norm,
+    )
     dados = await com_erros_http(
-        servico.get_resultado_regressao(
-            ano_referencia=payload.ano_referencia,
-            features_x=payload.features_x,
-            transformacao=payload.transformation,
-            cov_type=payload.cov_type,
-            test_norm=payload.test_norm,
+        CACHE_MODELOS.obter(
+            chave,
+            lambda: servico.get_resultado_regressao(
+                ano_referencia=payload.ano_referencia,
+                features_x=payload.features_x,
+                transformacao=payload.transformation,
+                cov_type=payload.cov_type,
+                test_norm=payload.test_norm,
+            ),
         )
     )
     return {"status": "sucesso", "dados": dados}
