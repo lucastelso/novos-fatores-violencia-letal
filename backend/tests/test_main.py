@@ -1,5 +1,7 @@
 import pytest
+from auxiliares import SessaoFalsa
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 from threadpoolctl import threadpool_info
 
 from novos_fatores_violencia.core.process_pool import calcular_workers_ml, obter_pool
@@ -36,3 +38,20 @@ def test_docs_usa_assets_do_swagger_com_versao_fixa() -> None:
     assert f"{SWAGGER_UI_DIST}/swagger-ui-bundle.js" in resposta.text
     assert "/api/openapi.json" in resposta.text
     assert "fastapi.tiangolo.com" not in resposta.text  # favicon externo bloqueado pela CSP
+
+
+def test_health_confere_o_banco(sessao_falsa: SessaoFalsa) -> None:
+    resposta = TestClient(app).get("/api/health")
+
+    assert resposta.status_code == 200
+    assert resposta.json()["banco"] == "ok"
+    assert sessao_falsa.sqls() == ["SELECT 1"]
+
+
+def test_health_sem_banco_responde_503(sessao_falsa: SessaoFalsa) -> None:
+    sessao_falsa.falhar("SELECT 1", OperationalError("SELECT 1", {}, Exception("recusada")))
+
+    resposta = TestClient(app).get("/api/health")
+
+    assert resposta.status_code == 503
+    assert resposta.json() == {"detail": "Banco de dados indisponível."}

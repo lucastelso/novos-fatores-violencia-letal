@@ -120,7 +120,7 @@ Ordem: **0 → 1 → 2**. A Fase 3 depende da 1. A Fase 4 depende da 1 (e da 3 p
 - [x] 2.7 ~~Corrigir o Shapiro-Francia + testes contra valores de referência~~ **(KDE, `7b018d6`: reproduz o statstests 1.0.9 do notebook legado em W' ± 5e-5 e p rel. 1e-3)**
 - [x] 2.8 ~~Testes de `LinearRegressionEngine` com dados sintéticos~~ **(KDE, com dados reais: os 282 municípios de 2010 reproduzem os coeficientes do notebook legado em 1e-4, R² = 0,2118 e λ da Box-Cox = 0,2138)**
 - [ ] 2.9 Novo endpoint "perfil de uma unidade" (item 4 de `services/readme.md`)
-- [ ] 2.10 `/health` checa o banco (para o healthcheck do compose)
+- [x] 2.10 ~~`/health` checa o banco (para o healthcheck do compose)~~ (06/12: `SELECT 1` com 3 s de limite; 503 sem banco)
 
 ### Fase 3: Pipeline de dados (PCA + Censo 2022) (1–2 semanas, depende das fontes)
 - [ ] 3.1 Ligar o PCA: CLI `python -m novos_fatores_violencia.etl.gerar_fatores --ano N` → worker → upsert em `consolidado_modelagem` e `dim_fatores_pca` (loadings e variância explicada; a tabela pode precisar de colunas novas, via migração). Usar `on=` no pivot

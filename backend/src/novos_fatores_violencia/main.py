@@ -1,14 +1,19 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from novos_fatores_violencia.api.r_dashboard import router as dashboard_router
 from novos_fatores_violencia.api.r_ml_models import router as ml_router
 from novos_fatores_violencia.core.config import settings
+from novos_fatores_violencia.core.database import get_db
 from novos_fatores_violencia.core.logger import logger
 from novos_fatores_violencia.core.process_pool import (
     MAX_WORKERS,
@@ -67,10 +72,24 @@ if settings.EXPOR_DOCS:
 api_router = APIRouter(prefix=PREFIXO_API)
 
 
+# Abaixo do timeout do healthcheck do compose (5 s)
+TEMPO_LIMITE_HEALTH_S = 3.0
+
+
 @api_router.get("/health", tags=["Sistema"])
-async def get_health() -> dict[str, str]:
+async def get_health(session: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, str]:
+    """Saúde da API e do banco (usado pelo healthcheck do compose): 503 sem banco."""
+    try:
+        await asyncio.wait_for(session.execute(text("SELECT 1")), TEMPO_LIMITE_HEALTH_S)
+    except (SQLAlchemyError, OSError, TimeoutError):
+        logger.warning("Healthcheck: banco de dados indisponível.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Banco de dados indisponível.",
+        ) from None
     return {
         "status": "API FUNCIONAL!",
+        "banco": "ok",
         "saudacao": ("Boas Vindas ao endpoint do projeto: NOVOS FATORES DA VIOLÊNCIA LETAL URBANA"),
     }
 
