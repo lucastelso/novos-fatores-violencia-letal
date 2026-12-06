@@ -33,6 +33,28 @@ async def test_get_fatores_devolve_dataframe(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.asyncio
+async def test_get_fatores_usa_o_ajuste_padrao_ou_o_pedido(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = IndicadoresBase(cast(AsyncSession, None))
+    chamadas: list[tuple[str, dict[str, Any]]] = []
+
+    async def fetch_falso(query_sql: str, params: dict[str, Any] | None = None) -> pl.DataFrame:
+        chamadas.append((query_sql, params or {}))
+        return pl.DataFrame()
+
+    monkeypatch.setattr(repo, "fetch_as_polars", fetch_falso)
+    await repo.get_fatores(2010)
+    await repo.get_fatores(2022, ajuste_pca="pca_2022_proj2010")
+
+    (sql_padrao, params_padrao), (sql_pedido, params_pedido) = chamadas
+    assert "a.eh_padrao" in sql_padrao
+    assert params_padrao == {"ano": 2010}
+    assert "a.cod_ajuste = :ajuste" in sql_pedido
+    assert params_pedido == {"ano": 2022, "ajuste": "pca_2022_proj2010"}
+
+
+@pytest.mark.asyncio
 async def test_comparar_indicadores_com_zscore(monkeypatch: pytest.MonkeyPatch) -> None:
     valores = pl.DataFrame(
         {

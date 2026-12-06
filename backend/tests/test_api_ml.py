@@ -12,12 +12,16 @@ class RepoFatores:
     """Entrega os fatores de 2010 versionados no lugar de consolidado_modelagem."""
 
     def __init__(self, fatores: pl.DataFrame) -> None:
-        self.fatores = fatores
+        self.fatores = fatores.with_columns(pl.lit("legado_2010").alias("ajuste_pca"))
 
     async def get_fatores(
-        self, ano_referencia: int, get_nome_municipio: bool = False
+        self,
+        ano_referencia: int,
+        get_nome_municipio: bool = False,
+        ajuste_pca: str | None = None,
     ) -> pl.DataFrame:
-        return self.fatores if ano_referencia == 2010 else self.fatores.clear()
+        encontrado = ano_referencia == 2010 and ajuste_pca in (None, "legado_2010")
+        return self.fatores if encontrado else self.fatores.clear()
 
 
 @pytest.fixture(scope="module")
@@ -38,6 +42,7 @@ def test_ols_no_pool_reproduz_a_rlm_de_2010(cliente: TestClient) -> None:
     assert resposta.status_code == 200
     dados = resposta.json()["dados"]
     assert dados["metadados"]["n_observacoes"] == 282
+    assert dados["metadados"]["ajuste_pca"] == "legado_2010"
     # Valores do notebook legado (modelos_parametricos.ipynb, célula 9)
     coeficientes = dados["parametros"]["coeficientes"]
     assert coeficientes["Intercepto"] == pytest.approx(31.6083, abs=1e-4)
@@ -50,6 +55,18 @@ def test_ano_sem_dados_responde_404(cliente: TestClient) -> None:
     resposta = cliente.post("/api/ml/regressao-linear", json={"ano_referencia": 2022})
 
     assert resposta.status_code == 404
+
+
+def test_ajuste_inexistente_responde_404(cliente: TestClient) -> None:
+    resposta = cliente.post("/api/ml/regressao-linear", json={"ajuste_pca": "pca_1999"})
+
+    assert resposta.status_code == 404
+
+
+def test_ajuste_com_caracteres_invalidos_responde_422(cliente: TestClient) -> None:
+    resposta = cliente.post("/api/ml/regressao-linear", json={"ajuste_pca": "x'; DROP"})
+
+    assert resposta.status_code == 422
 
 
 def test_fator_desconhecido_responde_422(cliente: TestClient) -> None:

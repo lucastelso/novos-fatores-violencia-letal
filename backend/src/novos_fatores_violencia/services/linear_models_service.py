@@ -28,9 +28,12 @@ class LinearModelService:
         transformacao: TRANSFORMATIONS = "boxcox",
         cov_type: COV_TYPES = "HC3",
         test_norm: TESTS_NORMALIDADE = "shapiro-francia",
+        ajuste_pca: str | None = None,
     ) -> dict[str, Any]:
-        # 1. Coleta assíncrona no banco (I/O bound)
-        df = await self.db.get_fatores(ano_referencia=ano_referencia, get_nome_municipio=True)
+        # 1. Coleta assíncrona no banco (I/O bound); sem ajuste_pca, o padrão do ano
+        df = await self.db.get_fatores(
+            ano_referencia=ano_referencia, get_nome_municipio=True, ajuste_pca=ajuste_pca
+        )
 
         # Limpeza de nulos apenas nas colunas que usaremos
         colunas_alvo = [*features_x, "taxa_violencia", "nome_municipio"]
@@ -38,7 +41,11 @@ class LinearModelService:
 
         # Depois do drop_nulls: um ano só com nulos também não tem dados de modelagem
         if df_clean.is_empty():
-            raise NaoEncontrado(f"Nenhum dado de modelagem para o ano {ano_referencia}.")
+            if ajuste_pca is None:
+                raise NaoEncontrado(f"Nenhum dado de modelagem para o ano {ano_referencia}.")
+            raise NaoEncontrado(
+                f"Nenhum dado de modelagem para o ajuste {ajuste_pca} no ano {ano_referencia}."
+            )
 
         # 2. Separação de matrizes (Polars -> NumPy)
         X_matrix = df_clean.select(features_x).to_numpy()
@@ -48,7 +55,7 @@ class LinearModelService:
         labels = df_clean.get_column("nome_municipio").to_list()
 
         # 3. CPU bound: o OLS roda num worker do pool, liberando o event loop
-        return await executar_no_pool(
+        resultado: dict[str, Any] = await executar_no_pool(
             worker_ols_treinamento,
             X_matrix,
             y_matrix,
@@ -58,3 +65,5 @@ class LinearModelService:
             cov_type,
             test_norm,
         )
+        resultado["metadados"]["ajuste_pca"] = df_clean.get_column("ajuste_pca")[0]
+        return resultado

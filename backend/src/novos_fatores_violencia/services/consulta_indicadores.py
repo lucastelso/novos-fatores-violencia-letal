@@ -1,5 +1,5 @@
 import asyncio
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 import polars as pl
 
@@ -285,15 +285,19 @@ class IndicadoresBase(FetchFromDB):
             ano_referencia: int,
             get_nome_municipio: bool = False,
             get_uf: bool = False,
-            get_regiao: bool = False
+            get_regiao: bool = False,
+            ajuste_pca: str | None = None,
         ) -> pl.DataFrame:
         """
-        Coleta os fatores calculados pela PCA para o ano de referência.
+        Coleta os escores da PCA de um ajuste para o ano de referência: o ajuste
+        `ajuste_pca` (cod_ajuste) ou, se omitido, o padrão do ano. A coluna `ajuste_pca`
+        diz qual foi usado. Ajuste de outro ano devolve o DataFrame vazio.
         Monta dinamicamente a query SQL injetando apenas as colunas espaciais necessárias,
         poupando banda de rede e processamento.
         """
 
         colunas_select = [
+            "a.cod_ajuste AS ajuste_pca",
             "f.id_dim_municipio",
             "f.ano_referencia",
             "f.taxa_violencia",
@@ -320,15 +324,21 @@ class IndicadoresBase(FetchFromDB):
         # Converte a lista do Python em uma string formatada para o SQL
         colunas_sql = ",\n            ".join(colunas_select)
 
+        params: dict[str, Any] = {"ano": ano_referencia}
+        if ajuste_pca is None:
+            filtro_ajuste = "a.eh_padrao"
+        else:
+            filtro_ajuste = "a.cod_ajuste = :ajuste"
+            params["ajuste"] = ajuste_pca
+
         query = f"""
             SELECT
                 {colunas_sql}
             FROM consolidado_modelagem AS f
+            JOIN pca_ajuste AS a ON a.id_pca_ajuste = f.id_pca_ajuste
             {join_clausula}
             WHERE f.ano_referencia = :ano
+                AND {filtro_ajuste}
         """
 
-        return await self.fetch_as_polars(
-            query_sql=query,
-            params={"ano": ano_referencia}
-        )
+        return await self.fetch_as_polars(query_sql=query, params=params)

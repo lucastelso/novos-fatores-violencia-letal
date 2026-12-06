@@ -31,6 +31,7 @@ async def rodar_regressao_linear(
         payload.transformation,
         payload.cov_type,
         payload.test_norm,
+        payload.ajuste_pca,
     )
     dados = await com_erros_http(
         CACHE_MODELOS.obter(
@@ -41,6 +42,7 @@ async def rodar_regressao_linear(
                 transformacao=payload.transformation,
                 cov_type=payload.cov_type,
                 test_norm=payload.test_norm,
+                ajuste_pca=payload.ajuste_pca,
             ),
         )
     )

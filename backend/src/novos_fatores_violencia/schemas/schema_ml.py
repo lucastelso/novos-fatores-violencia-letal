@@ -23,6 +23,8 @@ class OLSPayloadRequest(BaseModel):
     transformation: Literal["boxcox", "log10", "ln", "nenhuma"] = "boxcox"
     cov_type: Literal["nonrobust", "HC0", "HC1", "HC2", "HC3"] = "HC3"
     test_norm: Literal["shapiro-wilk", "shapiro-francia", "nenhum"] = "shapiro-francia"
+    # cod_ajuste da PCA (GET /api/pca/ajustes); omitido, o ajuste padrão do ano
+    ajuste_pca: str | None = Field(None, pattern=r"^[a-z0-9_]{1,50}$")
 
     @field_validator("features_x")
     @classmethod
@@ -50,6 +52,7 @@ class DiagnosticosOLS(BaseModel):
 
 
 class MetadadosOLS(BaseModel):
+    ajuste_pca: str
     transformacao_y: str
     lambda_boxcox: float | None
     covariancia_tipo: str
