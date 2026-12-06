@@ -5,10 +5,10 @@ from pathlib import Path
 from sqlalchemy import insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from novos_fatores_violencia.core.database import AsyncSessionLocal, engine
+from novos_fatores_violencia.core.database import AsyncSessionLocal
 from novos_fatores_violencia.core.logger import logger
 from novos_fatores_violencia.models.indicadores import (
-    DimensaoMunicipios, DimensaoIndicadores, FatoIndicadoresBrutos, Base
+    DimensaoMunicipios, DimensaoIndicadores, FatoIndicadoresBrutos
 )
 
 
@@ -174,9 +174,7 @@ async def main():
 
     df_raw = pl.read_parquet(source=caminho_parquet)
 
-    logger.info("Verificando e criando estrutura das tabelas no PostgreSQL...")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # O schema vem das migrações: rode `uv run alembic upgrade head` antes desta carga
 
     map_columns = {
         'COD':"cod_municipio",

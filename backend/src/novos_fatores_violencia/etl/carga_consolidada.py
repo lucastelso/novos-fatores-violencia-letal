@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from pathlib import Path
 
 from novos_fatores_violencia.core.logger import logger
-from novos_fatores_violencia.core.database import engine, AsyncSessionLocal
+from novos_fatores_violencia.core.database import AsyncSessionLocal
 from novos_fatores_violencia.models.indicadores import (
     ConsolidadoModelagem, DimensaoMunicipios
 )
@@ -79,10 +79,7 @@ async def inserir_dados(df_consolidado: pl.DataFrame):
     logger.info("Carga concluída com absoluto sucesso.")
 
 async def main():
-    # Garante que as tabelas existem antes de qualquer ação
-    async with engine.begin() as conn:
-        await conn.run_sync(ConsolidadoModelagem.metadata.create_all)
-
+    # O schema vem das migrações: rode `uv run alembic upgrade head` antes desta carga
     caminho_parquet = Path(__file__).resolve().parent.parent / "dados_legado" / "fatores_pca.parquet"
     
     if not caminho_parquet.exists():
