@@ -512,7 +512,7 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `docs/diagnostico_e_roadmap.md` | O plano vigente (fases 0–7 com checkboxes). |
 | `legado/` (ignorado) | Código, notebooks, dados e modelos do TCC (Python 3.11, pandas). |
 | `dados_novos/` (ignorado) | Arquivos XLS do Ipeadata para 2022 e uma cópia da base de 2010. |
-| `.claude/`, `CLAUDE.md` | Regras por pasta, schema do banco, hook e permissões do assistente; versionados desde 23/11 (exceto `.claude/settings.local.json`). |
+| `.claude/`, `CLAUDE.md` (ignorados) | Regras por pasta, schema do banco (`.claude/schemas/schema.sql`, gerado por `infra/postgres/gerar_schema.sh`), hook e permissões do assistente. Foram versionados de 23/11 a 06/12; em 06/12 saíram do git e de todo o histórico, e ficam só no disco de cada máquina (copie à mão, se precisar delas na outra). |
 
 ---
 
@@ -657,6 +657,16 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-06 (merge, push e saída dos arquivos do assistente)
+
+- **Merge:** `feat/dados-n-anos` e `feat/pipeline-pca` entraram em `main` por fast-forward; 100 testes passando; o autor fez o push.
+- **Histórico reescrito:** a pedido do autor, `CLAUDE.md` e `.claude/` foram removidos de todos os commits das branches locais (`git filter-branch --index-filter`, com `--prune-empty`); a árvore de arquivos do projeto ficou idêntica à anterior, menos esses 13 arquivos. **Todos os hashes mudaram**, então os hashes citados neste documento e no roadmap (Etapas 1 a 3) apontam para commits que deixaram de existir depois do force-push; o assunto de cada commit permanece igual e serve de chave de busca. Os arquivos continuam no disco, agora ignorados.
+- **Pendências:**
+  - o `origin/main` ainda tem o histórico antigo até um force-push (`git push --force-with-lease origin main`, feito pelo autor; vai contra a regra "nunca force-push" do `CLAUDE.md`, aberta por decisão dele nesta sessão);
+  - a máquina GNOME precisa refazer o clone (ou `git fetch` e `git reset --hard origin/main`) depois do force-push;
+  - o `CLAUDE.md` ainda afirma que `.claude/` é versionado, e o rascunho dele fica só no disco;
+  - remover do GitHub não apaga cópias já feitas (forks, caches de visualização, clones); não verifiquei se algum desses arquivos continha dado sensível (**não verificado**); confira o bundle de backup antes de dar o assunto por encerrado.
 
 ### 2026-12-06 (Etapa 3, branch `feat/pipeline-pca`)
 
