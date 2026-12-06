@@ -26,7 +26,11 @@ from novos_fatores_violencia.services.pca_service import (
     selecionar_amostra,
     temas_como_listas,
 )
-from novos_fatores_violencia.workers.pca_workers import worker_ajustar_pca, worker_projetar_pca
+from novos_fatores_violencia.workers.pca_workers import (
+    worker_ajustar_pca,
+    worker_diagnostico_pca,
+    worker_projetar_pca,
+)
 
 # Tabela 5: variância explicada (%) por fator
 TABELA_5 = {
@@ -57,6 +61,37 @@ TABELA_6 = {
     "renda_percapita_5_mais_pobre": -0.441,
     "pop_econ_ativa": 0.707,
     "taxa_desocup_18_mais": -0.707,
+}
+
+# Tabela 4: VIF das variáveis brutas, calculado sem intercepto (ver o worker)
+TABELA_4 = {
+    "pop_total_residente": 8324.28,
+    "pop_urbana_residente": 6376.48,
+    "energia_eletrica": 4283.77,
+    "gini": 3849.12,
+    "ens_fund_25_anos_ou_mais": 2227.32,
+    "coleta_lixo": 1421.66,
+    "pop_agua_encanada": 1148.04,
+    "ens_medio_25_anos_ou_mais": 991.21,
+    "theil": 914.43,
+    "pop_econ_ativa": 829.25,
+    "prop_pobres": 594.90,
+    "prop_vulneraveis_pobreza": 631.51,
+    "renda_percapita_5_mais_pobre": 119.23,
+    "prop_extrem_pobres": 88.29,
+    "taxa_desocup_18_mais": 32.56,
+    "analfabetismo_15_anos": 28.47,
+    "rede_esgoto": 11.67,
+    "agua_esgotamento_inadequados": 8.15,
+}
+
+# Tabela 7: VIF dos fatores
+TABELA_7 = {
+    "fator_populacao": 3.005,
+    "fator_educacao": 1.707,
+    "fator_infraestrutura": 2.958,
+    "fator_pobreza_desigualdade": 4.575,
+    "fator_emprego": 3.233,
 }
 
 
@@ -224,3 +259,57 @@ def test_escores_viram_linhas_do_consolidado(
     np.testing.assert_array_equal(
         linhas.get_column("fator_emprego").to_numpy(), ajuste_2010["escores"][:, -1]
     )
+
+
+@pytest.fixture(scope="module")
+def diagnostico_2010(amostra_2010: AmostraPCA, ajuste_2010: dict[str, Any]) -> dict[str, Any]:
+    X = amostra_2010.dados.select(variaveis_pca()).to_numpy()
+    fatores = [cod_fator(t) for t in TEMAS_PCA]
+    return worker_diagnostico_pca(X, variaveis_pca(), ajuste_2010["escores"], fatores)
+
+
+def test_vif_sem_constante_reproduz_a_tabela_4(diagnostico_2010: dict[str, Any]) -> None:
+    assert diagnostico_2010["n"] == 282
+    for linha in diagnostico_2010["vif_bruto"]:
+        referencia = TABELA_4[linha["variavel"]]
+        # A tabela tem 2 casas; no topo, a diferença de 0,01 vem do float32 do TCC
+        assert linha["vif_sem_constante"] == pytest.approx(
+            referencia, rel=1e-5, abs=0.006
+        ), linha["variavel"]
+
+
+def test_vif_centrado_e_bem_menor_nas_variaveis_de_media_alta(
+    diagnostico_2010: dict[str, Any],
+) -> None:
+    vif = {linha["variavel"]: linha for linha in diagnostico_2010["vif_bruto"]}
+    # Sem intercepto o VIF de gini e energia elétrica (médias altas, pouca variação) é
+    # artefato; com intercepto, a colinearidade que sobra é a das populações
+    assert vif["gini"]["vif"] < 100 < vif["gini"]["vif_sem_constante"]
+    assert vif["energia_eletrica"]["vif"] < 10
+    assert vif["pop_total_residente"]["vif"] > 1000
+    assert all(linha["vif"] <= linha["vif_sem_constante"] for linha in vif.values())
+
+
+def test_vif_dos_fatores_reproduz_a_tabela_7(diagnostico_2010: dict[str, Any]) -> None:
+    for linha in diagnostico_2010["vif_fatores"]:
+        assert linha["vif"] == pytest.approx(TABELA_7[linha["fator"]], abs=5e-4), linha["fator"]
+
+
+def test_correlacoes_sao_simetricas_com_diagonal_unitaria(
+    diagnostico_2010: dict[str, Any],
+) -> None:
+    for chave, nomes in (("correlacao_bruta", "variaveis"), ("correlacao_fatores", "fatores")):
+        matriz = np.array(diagnostico_2010[chave])
+        assert matriz.shape == (len(diagnostico_2010[nomes]),) * 2
+        np.testing.assert_allclose(matriz, matriz.T)
+        np.testing.assert_allclose(np.diag(matriz), 1.0)
+    # Os dois indicadores de população são quase a mesma variável
+    variaveis = diagnostico_2010["variaveis"]
+    bruta = np.array(diagnostico_2010["correlacao_bruta"])
+    i, j = variaveis.index("pop_total_residente"), variaveis.index("pop_urbana_residente")
+    assert bruta[i, j] > 0.999
+
+
+def test_diagnostico_exige_linhas_alinhadas() -> None:
+    with pytest.raises(ValueError, match="mesmas linhas"):
+        worker_diagnostico_pca(np.ones((10, 2)), ["a", "b"], np.ones((9, 1)), ["f"])
