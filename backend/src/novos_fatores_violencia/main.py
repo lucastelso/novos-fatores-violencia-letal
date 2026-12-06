@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from novos_fatores_violencia.api.r_dashboard import router as dashboard_router
 from novos_fatores_violencia.api.r_ml_models import router as ml_router
+from novos_fatores_violencia.api.r_pca import router as pca_router
 from novos_fatores_violencia.core.config import settings
 from novos_fatores_violencia.core.database import get_db
 from novos_fatores_violencia.core.logger import logger
@@ -96,5 +97,6 @@ async def get_health(session: Annotated[AsyncSession, Depends(get_db)]) -> dict[
 
 api_router.include_router(dashboard_router)
 api_router.include_router(ml_router)
+api_router.include_router(pca_router)
 
 app.include_router(api_router)
