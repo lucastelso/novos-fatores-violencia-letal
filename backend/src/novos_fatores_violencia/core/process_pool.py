@@ -52,6 +52,7 @@ _CONTEXTO = multiprocessing.get_context("forkserver")
 # com eles. Todo módulo de workers deve constar aqui. "__main__" é o padrão do Python.
 MODULOS_DOS_WORKERS = [
     "novos_fatores_violencia.workers.regressao_workers",
+    "novos_fatores_violencia.workers.pca_workers",
 ]
 _CONTEXTO.set_forkserver_preload(["__main__", *MODULOS_DOS_WORKERS])
 
