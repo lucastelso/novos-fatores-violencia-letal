@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 2 do plano (branch `feat/dados-n-anos`)** (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 3 do plano (branch `feat/pipeline-pca`)** (ver §1 e o Changelog).
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
@@ -12,7 +12,9 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (06/12/2026, Etapa 2, branch `feat/dados-n-anos`):** o banco está pronto para N anos. A migração `0003` corrigiu os códigos de indicadores e separou a taxa de homicídios do DATASUS (`taxa_homicidios_datasus`) da taxa de MVI, a variável dependente (`taxa_mvi`). A `0004` versionou a PCA: cada conjunto de escores pertence a um ajuste (`pca_ajuste`), e os escores do TCC são o ajuste `legado_2010`, padrão de 2010. O ETL foi refeito por fontes declarativas, com COPY e upsert idempotente, e a série de MVI de 2008 a 2022 entrou no banco (inclusive o Y de 2022). `backend/scripts/reproduzir_2010.sh` reconstrói o banco do zero com schema e conteúdo idênticos aos do banco de dev (verificado por hash). São 77 testes. A PCA ainda não é recalculada pelo pipeline (Etapa 3).
+**Agora (06/12/2026, Etapa 3, branch `feat/pipeline-pca`, empilhada sobre `feat/dados-n-anos`):** a PCA temática é recalculada pelo pipeline e lida pela API. A CLI `etl.gerar_fatores --ano N` ajusta a PCA no pool de processos (ou projeta o ano nos componentes de outro ajuste, com `--projetar-com`) e grava, numa transação, o ajuste, a variância por fator, os coeficientes, as médias e os desvios do scaler e os escores. O ajuste `pca_2010` reproduz os escores do TCC (|Δ| < 2×10⁻⁴) e as Tabelas 4, 5, 6 e 7 do PDF. O sinal de cada fator passou a ser fixado por uma variável âncora, porque o scikit-learn 1.9 inverte o fator Emprego em relação à versão do TCC (§4.2). A API ganhou `GET /api/pca/ajustes`, `/api/pca/ajustes/{cod}`, `/api/pca/ajustes/{cod}/diagnostico` (VIF e correlações) e `/api/meta/anos`, por onde o frontend vai descobrir 2022. São 100 testes.
+
+**Na Etapa 2 (06/12/2026, branch `feat/dados-n-anos`):** o banco ficou pronto para N anos. A migração `0003` corrigiu os códigos de indicadores e separou a taxa de homicídios do DATASUS (`taxa_homicidios_datasus`) da taxa de MVI, a variável dependente (`taxa_mvi`). A `0004` versionou a PCA: cada conjunto de escores pertence a um ajuste (`pca_ajuste`), e os escores do TCC são o ajuste `legado_2010`, padrão de 2010. O ETL foi refeito por fontes declarativas, com COPY e upsert idempotente, e a série de MVI de 2008 a 2022 entrou no banco (inclusive o Y de 2022). `backend/scripts/reproduzir_2010.sh` reconstrói o banco do zero com schema e conteúdo idênticos aos do banco de dev (verificado por hash). Eram 77 testes.
 
 **Na Etapa 1 (06/12/2026):** o schema passou a ser gerido pelo Alembic (baseline `0001` idêntica ao banco existente, `0002` concilia os índices com o ORM; `alembic check` limpo). O `/api/health` confere o banco (503 sem ele), `comparar-indicadores` ganhou `pop_minima` e `normalizacao` e recusa indicador desconhecido com 422, e as consultas do dashboard e o OLS são cacheados em memória (`AsyncLRUCache`). Os testes subiram de 31 para 64, todos sem banco. O `ESTUDO_2010.pdf` foi confrontado com o código: a Tabela 10 é `inv_boxcox(β, λ) − 1` por coeficiente (§4.6). O README foi reescrito. PCA ligada, Random Forest, multinível e frontend continuam pendentes (Etapas 2 a 6 do plano).
 
@@ -34,7 +36,8 @@ Duas máquinas (KDE e GNOME) partiram de `7d4b8f0` e trabalharam em paralelo. Em
 | 20–23/11 (GNOME) | `00bb184`…`852c305` | `cod_ibge` inteiro no ETL; peças do templates-stack (`core/process_pool.py` com forkserver, `check_thread_capacity`, `erros_http`, `database`/`repository` endurecidos, Dockerfile e `.dockerignore` em lista branca, nginx com snippets); `workers/`; `CLAUDE.md` novo; refatoração do PCA; `diagnostico_e_roadmap.md` (fora do git até o merge) |
 | 23/11 | `653ae43` e seguintes | Merge KDE × GNOME (detalhes no Changelog); roadmap e `.claude/` versionados |
 | 06/12 | `e5bf557`…`f11b4a0` | Etapa 1: PDF × código (0.8), schema gerado do container, Alembic (0001/0002), health com banco, cache, testes do templates-stack, README reescrito |
-| 06/12 (`feat/dados-n-anos`) | `de7afd3`…`c0353ee` | Etapa 2: códigos corrigidos (0003), PCA versionada (0004), catálogo, ETL por fonte com COPY, série MVI 2008–2022, escores legados como ajuste, reconstrução do zero, dump novo |
+| 06/12 (`feat/dados-n-anos`) | `de7afd3`…`8cb7a70` | Etapa 2: códigos corrigidos (0003), PCA versionada (0004), catálogo, ETL por fonte com COPY, série MVI 2008–2022, escores legados como ajuste, reconstrução do zero, dump novo |
+| 06/12 (`feat/pipeline-pca`) | `c984305`…`570ec52` | Etapa 3: âncoras de sinal, worker e serviço da PCA, `gerar_fatores`, rotas `/pca` e `/meta/anos`, VIF e correlações, dump com `pca_2010` |
 
 ### Onde parou (diagnóstico da retomada de 21/10)
 
@@ -68,9 +71,11 @@ flowchart LR
 
     subgraph be["backend · uvicorn, 1 processo, non-root"]
         app["main.py · FastAPI, prefixo /api<br/>lifespan: iniciar_pool + Semaphore(MAX_WORKERS)"]
-        dep["api/dependencias.py · IndicadoresRepoDep"]
+        dep["api/dependencias.py · IndicadoresRepoDep, PCARepoDep"]
         rd["api/r_dashboard.py · 4 GET /dashboard/*"]
         rm["api/r_ml_models.py · POST /ml/regressao-linear<br/>check_thread_capacity (429)"]
+        rp["api/r_pca.py · GET /pca/ajustes[/{cod}[/diagnostico]]<br/>GET /meta/anos"]
+        pcs["services/pca_service.py · PCAService"]
         err["core/erros_http.py · com_erros_http<br/>422 · 404 · 504"]
         ind["services/consulta_indicadores.py · IndicadoresBase"]
         lms["services/linear_models_service.py"]
@@ -78,26 +83,35 @@ flowchart LR
         pool[["core/process_pool.py · forkserver<br/>BLAS 1 thread · recria se quebrar"]]
         wk["workers/regressao_workers.py"]
         ols["machine_learning/regression_models.py<br/>+ utils/statstests.py"]
+        wp["workers/pca_workers.py"]
+        pex["machine_learning/pca_extractor.py<br/>+ temas_pca.py"]
         app --> rd
         app --> rm
+        app --> rp
         rd --> dep
         rm --> dep
+        rp --> dep
         rd -.-> err
         rm -.-> err
+        rp -.-> err
         dep --> ind
+        dep --> pcs
         rm --> lms
         lms --> ind
         ind --> repo
+        pcs --> repo
         lms -->|"executar_no_pool"| pool
+        pcs -->|"executar_no_pool"| pool
         pool --> wk --> ols
+        pool --> wp --> pex
     end
 
     repo -->|"SQLAlchemy async + psycopg 3"| db[("PostgreSQL 17.10")]
     pq[("dados_legado/*.parquet")] --> etl["etl/carregar.py<br/>etl/carga_fatores_legado.py<br/>linha de comando"]
-    etl -->|"create_all + INSERT"| db
+    etl -->|"COPY + upsert"| db
+    gf["etl/gerar_fatores.py<br/>linha de comando"] -->|"PCAService + pool"| pcs
 
     subgraph nl["Não importados pela API"]
-        pca["services/modelagem_service.py → machine_learning/pca_extractor.py"]
         mm["machine_learning/mixed_models_regression.py → juliacall"]
         rf["machine_learning/random_forest.py (vazio)"]
     end
@@ -122,12 +136,12 @@ flowchart LR
 - **Serviços** (`services/`):
   - `IndicadoresBase`: consultas do dashboard e dos fatores; devolve `pl.DataFrame` (o envelope da resposta é montado na rota); unidade fora da lista branca → `EntradaInvalida`.
   - `LinearModelService`: busca os fatores, descarta nulos (`NaoEncontrado` se nada sobrar) e despacha o OLS com `executar_no_pool`.
-  - `ConsolidacaoModelagemService`: pivot e PCA; não está ligado à API.
+  - `PCAService` (`services/pca_service.py`): monta a matriz de um ano a partir da tabela fato (pivot com `on=`), aplica a regra da amostra (população ≥ `pop_minima`, Y do ano presente, as 18 variáveis completas), despacha ajuste, projeção e diagnóstico ao pool e lê os ajustes gravados. Gravar é só pela CLI.
   - Cliente do Ipeadata: não está ligado à API.
-- **Workers** (`workers/`): funções puras despachadas ao pool (`regressao_workers.worker_ols_treinamento`) e o initializer de BLAS. O contrato está no docstring de `workers/__init__.py`.
-- **Engines** (`machine_learning/`, `utils/statstests.py`): código síncrono e sem I/O. Hoje só `LinearRegressionEngine` é alcançável pela API.
+- **Workers** (`workers/`): funções puras despachadas ao pool (`regressao_workers.worker_ols_treinamento`; `pca_workers.worker_ajustar_pca`, `worker_projetar_pca` e `worker_diagnostico_pca`) e o initializer de BLAS. O contrato está no docstring de `workers/__init__.py`.
+- **Engines** (`machine_learning/`, `utils/statstests.py`): código síncrono e sem I/O. `LinearRegressionEngine` e `ExtratorPCATematico` (com `projetar_tema`) são alcançáveis pela API ou pela CLI.
 - **API** (`main.py`, `api/`):
-  - Prefixo `/api`, com o router `/dashboard` (4 GET) e o router `/ml` (1 POST). O repositório é injetado por `api/dependencias.py` (`IndicadoresRepoDep`).
+  - Prefixo `/api`, com os routers `/dashboard` (4 GET), `/ml` (1 POST) e o da PCA (`/pca/ajustes`, `/pca/ajustes/{cod}`, `/pca/ajustes/{cod}/diagnostico`, `/meta/anos`; só GET). Os repositórios são injetados por `api/dependencias.py` (`IndicadoresRepoDep`, `PCARepoDep`).
   - `GET /api/health` executa `SELECT 1` com teto de 3 s e responde 503 se o banco não responder.
   - Cache de respostas (`api/cache_respostas.py`): `CACHE_DASHBOARD` (256 entradas, 64 MB, TTL de 6 h) e `CACHE_MODELOS` (64 entradas, TTL de 6 h). A chave tem todos os parâmetros e não inclui o repositório, que vive uma requisição. Depois de um ETL, reinicie o backend.
   - Swagger em `/api/docs` e contrato em `/api/openapi.json`, só com `EXPOR_DOCS=true`; assets do `swagger-ui-dist` fixados em 5.34.0.
@@ -138,6 +152,7 @@ flowchart LR
   - `copia.py`: COPY do psycopg (CSV em lotes) para uma tabela temporária da transação;
   - `carregar.py`: CLI `--catalogo` / `--fonte`; upsert que só regrava o que mudou (`IS DISTINCT FROM`), uma transação por etapa, relatório de válidos e nulos por indicador; recusa código fora do catálogo;
   - `carga_fatores_legado.py`: escores do TCC no ajuste `legado_2010`;
+  - `gerar_fatores.py`: CLI `--ano N [--cod] [--pop-minima] [--projetar-com <ajuste>] [--padrao] [--substituir]`; ajusta ou projeta no pool e grava ajuste, variância, coeficientes, médias, desvios e escores numa transação; recusa substituir um ajuste que é base de projeções;
   - `backend/scripts/reproduzir_2010.sh`: migrações e as cargas acima, em ordem.
 - **Migrações** (`backend/migrations/`, `backend/alembic.ini`): Alembic assíncrono com psycopg, engine própria sem o `statement_timeout` da API, `target_metadata = Base.metadata` e `compare_type=True`.
 - **Infra:**
@@ -182,7 +197,7 @@ A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/i
 ### 3.2 Estado do banco
 
 - O schema do banco em execução está em `.claude/schemas/schema.sql`, gerado por `infra/postgres/gerar_schema.sh` (`pg_dump --schema-only` dentro do container; substitui o antigo `schemas_postgres.md`, escrito à mão). Em 06/12 ele confirmou `cod_ibge integer` e os dois índices de `consolidado_modelagem` que divergiam do ORM (abaixo). Em 23/11 o banco de dev respondeu às rotas com 41 indicadores, 11.603 linhas em `agregar-indicador` por município (pop ≥ 100 mil) e 282 municípios no OLS.
-- **Dump versionado desde 06/12:** `infra/postgres/backup_fatores_violencia_20261206_180105.dump` (2,5 MB, migração 0004). Contagens: `dim_municipios` 5.596; `dim_indicadores` 42; `fato_indicadores_brutos` 310.951 (227.851 de 2010 + 83.100 de `taxa_mvi` 2008–2022); `dim_fatores_pca` 5; `pca_ajuste` 1 (`legado_2010`); `consolidado_modelagem` 282. Restauração testada num banco descartável.
+- **Dump versionado desde 06/12 (Etapa 3):** `infra/postgres/backup_fatores_violencia_20261206_182510.dump` (2,5 MB, migração 0004). Contagens: `dim_municipios` 5.596; `dim_indicadores` 42; `fato_indicadores_brutos` 310.951 (227.851 de 2010 + 83.100 de `taxa_mvi` 2008–2022); `dim_fatores_pca` 5; `pca_ajuste` 2 (`legado_2010`, padrão de 2010, e `pca_2010`); `pca_fator_ajuste` 5 e `pca_carga` 18 (só o `pca_2010`: o TCC não guardou os artefatos); `consolidado_modelagem` 564 (282 por ajuste). Restaurado num banco descartável com as mesmas contagens. Substitui o dump das 18:01, que não tinha o `pca_2010`.
 - **Migrações 0003 e 0004 (06/12):** aplicadas no banco de dev e testadas em `downgrade` e `upgrade`; a 0004 criou o `legado_2010` a partir dos 282 escores existentes.
 - O dump anterior (`backup_fatores_violencia_20261108_201636.dump`, de 08/11, pg_dump 17.10, formato custom, sem dono nem privilégios) substituiu o de 27/08. Nele `cod_ibge` já é `integer`, alinhado ao ORM. Os índices de `consolidado_modelagem` ainda **divergem do ORM**: o índice `(ano_referencia, taxa_violencia)` se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`) e existe um `ix_consolidado_ano_taxa_desc` `(ano_referencia, taxa_violencia DESC NULLS LAST)` que o ORM não declara. A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
 - **Alembic (06/12):** `0001_baseline` reproduz o schema do banco como estava, inclusive os dois índices divergentes (verificado num banco descartável: diff vazio contra o de dev). `0002_concilia_indices_orm` renomeia `ix_consolidado_ano_uf` → `ix_consolidado_ano_taxa` e remove o `ix_consolidado_ano_taxa_desc`. No banco de dev: `alembic stamp 0001` → `upgrade head`; `alembic check` sem diferenças. Banco novo: `alembic upgrade head`. Backup anterior ao stamp guardado fora do repositório. O dump versionado ainda é o de 08/11 (sem a tabela `alembic_version`); será regenerado quando os dados mudarem (Etapa 2).
@@ -221,11 +236,11 @@ Existiam **duas medidas diferentes com o mesmo nome**:
 
 1. ~~Uma única definição de Y por código de indicador, com fonte e ano explícitos.~~ Feito em 06/12 (`taxa_mvi`).
 2. ~~A série anual de taxas 2008–2022 no banco, para o Y de 2022 e para validação temporal.~~ Feito em 06/12.
-3. Os artefatos da PCA: média e escala do scaler, loadings, variância explicada, amostra de ajuste e versão. Sem eles não é possível projetar 2022 nos loadings de 2010 nem auditar a PCA. **Schema pronto em 06/12** (`pca_ajuste`, `pca_fator_ajuste`, `pca_carga`); falta o pipeline que os calcula (Etapa 3).
+3. Os artefatos da PCA: média e escala do scaler, loadings, variância explicada, amostra de ajuste e versão. Sem eles não é possível projetar 2022 nos loadings de 2010 nem auditar a PCA. **Feito em 06/12:** schema na Etapa 2 (`pca_ajuste`, `pca_fator_ajuste`, `pca_carga`) e pipeline na Etapa 3 (`etl/gerar_fatores.py`).
 4. Um registro das execuções de modelo: parâmetros, semente, partição, λ da Box-Cox e métricas.
 5. A vigência dos códigos IBGE (5.565 municípios em 2010, 5.570 em 2022) e a marcação de quais entram na amostra.
-6. Migrations (Alembic) e `CHECK` de domínio (ano válido, taxa ≥ 0).
-7. Suporte a versões de PCA: `consolidado_modelagem` tem 5 colunas de fator fixas e não comporta mais de uma versão.
+6. ~~Migrations (Alembic) e `CHECK` de domínio (ano válido, taxa ≥ 0).~~ Feito em 06/12 (Etapas 1 e 2).
+7. ~~Suporte a versões de PCA: `consolidado_modelagem` tem 5 colunas de fator fixas e não comporta mais de uma versão.~~ Feito em 06/12: cada linha pertence a um ajuste (`id_pca_ajuste`).
 8. Geometrias ou centroides municipais, para o mapa coroplético e para a matriz de vizinhança do I de Moran.
 
 ---
@@ -237,7 +252,7 @@ Existiam **duas medidas diferentes com o mesmo nome**:
 | Etapa | Arquivo | Estado | Na API? |
 |---|---|---|---|
 | Testes de diagnóstico | `utils/statstests.py` | implementado; Shapiro-Francia corrigido em `7b018d6` | via OLS |
-| PCA temática | `machine_learning/pca_extractor.py` | implementado. A versão anterior reproduzia o legado; a refatoração do GNOME (`86a8b73`: atributos `*_` ao estilo sklearn, máscara de linhas finitas) **ainda não foi verificada** contra o legado (roadmap 3.2) | não |
+| PCA temática | `machine_learning/pca_extractor.py`, `workers/pca_workers.py`, `etl/gerar_fatores.py` | verificada contra o TCC em 06/12 (escores e Tabelas 4 a 7; `tests/test_pca.py`); sinal fixado por âncoras; artefatos gravados por ajuste | sim (`GET /api/pca/*`, só leitura) |
 | OLS (y sem transformação, log10, ln ou Box-Cox) | `machine_learning/regression_models.py` | implementado, sem IC e sem transformação inversa | sim (`POST /api/ml/regressao-linear`) |
 | Multinível (RLMM-BC) | `machine_learning/mixed_models_regression.py` | esboço, **nunca executado** | não |
 | Random Forest | `machine_learning/random_forest.py` | **arquivo vazio** | não |
@@ -245,7 +260,9 @@ Existiam **duas medidas diferentes com o mesmo nome**:
 
 ### 4.2 PCA temática
 
-Para cada tema, o código aplica `StandardScaler` e depois `PCA(n_components=1, random_state=42)`. Os temas Infraestrutura e Emprego têm o sinal invertido. O `fit` descarta as linhas com nulos dentro de cada tema, e o `transform` faz left join por `id_dim_municipio`. As 18 variáveis e os 5 temas são os mesmos do legado (`legado/componentes_principais.py:46-63`).
+Para cada tema, o código aplica `StandardScaler` e depois `PCA(n_components=1, random_state=42)`. O `fit` descarta as linhas com nulos dentro de cada tema, e o `transform` faz left join por `id_dim_municipio`. As 18 variáveis e os 5 temas são os mesmos do legado (`legado/componentes_principais.py:46-63`) e ficam em `machine_learning/temas_pca.py`.
+
+**Sinal por âncora (06/12).** O sinal de um componente principal não é identificado (v e −v explicam a mesma variância). O TCC invertia à mão os temas Infraestrutura e Emprego, mas a regra com que o scikit-learn escolhe o sinal mudou entre a 1.5.2 do TCC e a 1.9.0: no fator Emprego, cujos dois coeficientes são ±1/√2, a 1.9.0 devolve o sinal oposto, e a inversão fixa passou a produzir o fator ao contrário. Desde a Etapa 3, cada tema tem uma variável âncora que precisa ter coeficiente positivo (`ANCORAS_SINAL`): `pop_total_residente`, `ens_fund_25_anos_ou_mais`, `pop_agua_encanada`, `prop_pobres` e `pop_econ_ativa`. Isso reproduz a orientação do estudo em qualquer versão e explicita a leitura (mais água encanada = valor maior do fator Infraestrutura). O campo `sinal_invertido` de `pca_fator_ajuste` registra se a âncora inverteu o componente devolvido pelo scikit-learn.
 
 Loadings e variância explicada na amostra de 282 (verificados):
 
@@ -259,7 +276,9 @@ Loadings e variância explicada na amostra de 282 (verificados):
 
 **Reprodutibilidade**
 - O código legado (scikit-learn 1.5.2) reproduz `fatores_pca.parquet` com diferença 0.
-- O código novo (Polars e scikit-learn 1.9.0) chega a correlação de +1,000000 e |Δ| ≤ 1,3×10⁻⁴, sem inversão de sinal entre as versões.
+- O pipeline novo (Polars, scikit-learn 1.9.0 e âncoras) reproduz `fatores_pca.parquet` com |Δ| < 2×10⁻⁴ e correlação > 1 − 10⁻⁹ em todos os fatores (`tests/test_pca.py`). O maior |Δ|, 6,5×10⁻⁵ no fator Emprego (escores de até 9,6; erro relativo de 7×10⁻⁶), vem dos dados float32 do TCC. Uma verificação anterior, sem âncoras, registrava "sem inversão de sinal entre as versões"; com a 1.9.0 isso não vale para o Emprego.
+- Variância explicada (Tabela 5) com diferença ≤ 0,005 ponto percentual e pesos (Tabela 6) com diferença ≤ 5×10⁻⁴.
+- Projetar os 282 municípios nos artefatos gravados (`Σ coeficiente · (x − média)/desvio`, `projetar_tema`) reproduz os escores do ajuste com |Δ| < 10⁻¹⁰: é o mecanismo que vai projetar 2022 nos componentes de 2010.
 - Nos 282 municípios, as 18 variáveis de `dados_legado/base_de_dados_completa.parquet` são idênticas às da base filtrada do legado. Os dados versionados bastam para refazer a PCA.
 
 **Construto** (os fatos são verificados; a interpretação cabe ao autor)
@@ -267,7 +286,9 @@ Loadings e variância explicada na amostra de 282 (verificados):
 - O fator População mede tamanho, não densidade.
 - A maior |r| entre os 5 fatores é 0,784.
 
-**O que não existe:** `sklearn.Pipeline`, validação cruzada e persistência dos parâmetros ajustados. Os fatores armazenados no banco foram ajustados na amostra inteira (seção 4.7).
+**Multicolinearidade antes e depois da PCA (06/12; `GET /api/pca/ajustes/{cod}/diagnostico`).** O VIF da Tabela 4 foi calculado **sem intercepto**: o worker reproduz as 18 linhas assim (de 8.324,28 a 8,15). Sem intercepto, o R² auxiliar é não centrado, e o VIF fica inflado nas variáveis cuja média é alta em relação ao desvio. Com o VIF usual (com intercepto), 12 das 18 variáveis continuam acima de 10 (populações ≈ 7.000 e 5.400, `pop_econ_ativa` 698, proporções de pobreza de 64 a 269, Theil 57, Gini 54, escolaridade 42 e 50, renda do 5º mais pobre 17, analfabetismo 12), o que mantém a justificativa da PCA. Mas as variáveis de infraestrutura ficam abaixo de 10 (energia elétrica 5,1 contra 4.283,77 na Tabela 4; coleta de lixo 2,7; água encanada 3,9; rede de esgoto 2,3): a colinearidade severa que a Tabela 4 atribui a elas é artefato da fórmula. A rota devolve as duas versões. O VIF dos fatores reproduz a Tabela 7 (diferença ≤ 5×10⁻⁴); como os escores têm média zero, aí as duas versões coincidem. As correlações entre fatores mais altas são Infraestrutura × Pobreza (−0,784) e População × Emprego (0,695); a segunda reflete a `pop_econ_ativa`, uma contagem (ver Construto).
+
+**O que não existe:** `sklearn.Pipeline` e validação cruzada. Os parâmetros ajustados são persistidos por ajuste desde a Etapa 3. Os fatores armazenados no banco, inclusive os do `pca_2010`, foram ajustados na amostra inteira (seção 4.7).
 
 ### 4.3 OLS e Box-Cox
 
@@ -385,9 +406,9 @@ Isso resolve a "divergência" entre readme e notebook registrada acima: os dois 
 |---|---|---|
 | Tab. 2 (Y em 2010) | n = 282; média 31,60; DP 22,59; mediana 25,30; máx. 113,67 | coerente com `TAXA_2010` |
 | Tab. 3 (Y em 2010–2021) | médias, DP e quartis por ano | depende da série no banco (roadmap 3.8) |
-| Tab. 4 (VIF das 18 variáveis) | POP_TOTAL 8.324,28 … AGUA-ESGOTAMENTO 8,15 | a verificar (Etapa 3) |
-| Tab. 5 e 6 (PCA) | variâncias e cargas | já reproduzidas (seção 4.2) |
-| Tab. 7 (VIF dos fatores) | 4,575; 3,233; 3,005; 2,958; 1,707 | a verificar (Etapa 3) |
+| Tab. 4 (VIF das 18 variáveis) | POP_TOTAL 8.324,28 … AGUA-ESGOTAMENTO 8,15 | reproduzida, calculada sem intercepto (seção 4.2; `tests/test_pca.py`) |
+| Tab. 5 e 6 (PCA) | variâncias e cargas | reproduzidas pelo pipeline novo (seção 4.2; `tests/test_pca.py`) |
+| Tab. 7 (VIF dos fatores) | 4,575; 3,233; 3,005; 2,958; 1,707 | reproduzida (seção 4.2; `tests/test_pca.py`) |
 | Tab. 8 (pressupostos) | Shapiro-Wilk: RLM 0,910, Log 0,979, BC 0,991 (p = 0,102); Breusch-Pagan: 9,491 (p = 0,091), 6,131 (0,294), 6,736 (0,241) | a verificar (Etapa 4) |
 | Tab. 9 (métricas) | MSE: RLM 400,89; Log 432,87; BC 419,25; RLMM-BC 207,00; RF 150,57 | a verificar (Etapas 4 e 5) |
 | ICC (texto, p. 25) | 0,664/1,896 no modelo nulo; 0,553/1,524 no final | o final bate com `cov_re` e a escala reproduzidos acima |
@@ -402,7 +423,7 @@ Isso resolve a "divergência" entre readme e notebook registrada acima: os dois 
 | Onde | O que é ajustado |
 |---|---|
 | `fatores_pca.parquet` → `consolidado_modelagem` (origem: `legado/componentes_principais.py:70`) | scaler + PCA nos 282 |
-| `services/modelagem_service.py:135` (não ligado) | `fit_transform` da PCA na matriz inteira do ano |
+| `etl/gerar_fatores.py` → `workers/pca_workers.py` (ajuste `pca_2010`) | scaler + PCA na amostra inteira do ano (282 em 2010), como no TCC |
 | `machine_learning/regression_models.py:37` e `machine_learning/mixed_models_regression.py:45` | λ da Box-Cox em todo o y |
 | `machine_learning/regression_models.py:64` | OLS em todas as linhas, sem avaliação fora da amostra |
 | `legado/models.py:44-55` | busca de hiperparâmetros do RF em todo o dataset |
@@ -421,7 +442,7 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 - qual é a referência canônica de 2010: notebook/código, readme ou o PDF ausente;
 - a definição e a fonte de Y;
 - se Moji das Cruzes entra na amostra;
-- a PCA de 2022: projetar nos loadings de 2010 ou reajustar;
+- a PCA de 2022: projetar nos loadings de 2010 ou reajustar (a CLI já faz as duas coisas: `--projetar-com pca_2010` ou ajuste próprio);
 - MixedModels.jl ou statsmodels;
 - a estrutura de grupos e a partição para comparar modelos;
 - os pesos espaciais para o I de Moran.
@@ -442,20 +463,23 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `core/repository.py` | `FetchFromDB.fetch_as_polars` converte SQL parametrizado em `pl.DataFrame` (ou `LazyFrame`), com a conversão em thread. |
 | `core/cache_async_lru.py` | `AsyncLRUCache` (do templates-stack, com `obter` e `limpar` acrescentados): TTL, teto de entradas e de bytes, deduplicação de cargas simultâneas. |
 | `api/cache_respostas.py` | Instâncias `CACHE_DASHBOARD` e `CACHE_MODELOS` usadas pelas rotas; `CACHES` é limpo pelos testes. |
-| `models/indicadores.py` | ORM das 5 tabelas, com naming convention. |
+| `models/indicadores.py` | ORM das 8 tabelas (as 5 originais e as 3 da PCA versionada), com naming convention. |
 | `schemas/schema_dashboard.py` | Modelos Pydantic de resposta do dashboard (`APIResponse[T]` genérico). |
 | `schemas/schema_ml.py` | Payload do OLS (`OLSPayloadRequest`) e contrato da resposta (`RespostaOLS`). |
-| `api/dependencias.py` | `get_indicadores_repo` e o alias `IndicadoresRepoDep` (ponto de troca do repositório nos testes). |
+| `api/dependencias.py` | `get_indicadores_repo`/`IndicadoresRepoDep` e `get_pca_repo`/`PCARepoDep` (pontos de troca dos repositórios nos testes). |
+| `api/r_pca.py` | GET dos ajustes da PCA (lista, detalhe com variância e cargas, diagnóstico com VIF e correlações, este no pool com `check_thread_capacity`) e `/meta/anos`; respostas cacheadas. |
+| `schemas/schema_pca.py` | Contratos das rotas da PCA e de `/meta/anos`. |
 | `api/r_dashboard.py` | 4 rotas GET: lista, agregação, comparação (com `pop_minima` e `normalizacao`) e estatísticas de indicadores; chamadas cacheadas e embrulhadas em `com_erros_http`. |
 | `api/r_ml_models.py` | `POST /ml/regressao-linear` com payload validado e `check_thread_capacity`; resultado cacheado por payload; responde `RespostaOLS`, 404 quando o ano não tem dados e 422 com fator desconhecido. |
 | `services/consulta_indicadores.py` | `IndicadoresBase`: SQL do dashboard e dos fatores, devolvendo `pl.DataFrame`; valida os códigos pedidos contra `dim_indicadores` (`_exigir_indicadores`). |
 | `services/linear_models_service.py` | Busca os fatores e despacha o OLS com `executar_no_pool`. |
 | `workers/__init__.py` | Contrato dos workers (docstring) e `limitar_threads_blas`, o initializer do pool. |
 | `workers/regressao_workers.py` | `worker_ols_treinamento`: função pura que ajusta o OLS dentro do worker. |
-| `services/modelagem_service.py` | Pivot da tabela fato e PCA temática no ProcessPool; não está ligado à API. |
+| `services/pca_service.py` | `PCAService`: matriz do ano, regra da amostra (`selecionar_amostra`), despacho de ajuste, projeção e diagnóstico, leitura dos ajustes. Substitui o `modelagem_service.py`, removido. |
+| `workers/pca_workers.py` | `worker_ajustar_pca`, `worker_projetar_pca` e `worker_diagnostico_pca` (VIF com e sem intercepto, correlações). |
 | `services/api_ipea.py` | Cliente assíncrono do OData do Ipeadata; só o script `backend/scripts/api_ipea_manual.py` o usa. |
 | `services/readme.md` | Notas sobre os indicadores do dashboard. |
-| `machine_learning/pca_extractor.py` | Transformador do scikit-learn que faz PCA por tema sobre Polars. |
+| `machine_learning/pca_extractor.py` | `ExtratorPCATematico` (transformador do scikit-learn que faz PCA por tema sobre Polars, com sinal por âncora) e `projetar_tema` (escores a partir de artefatos gravados). |
 | `machine_learning/regression_models.py` | `LinearRegressionEngine`: OLS com transformações de y e diagnósticos. |
 | `machine_learning/mixed_models_regression.py` | `MixedModelEngine` via juliacall/MixedModels.jl (esboço, não ligado). |
 | `machine_learning/random_forest.py` | Vazio. |
@@ -466,11 +490,12 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `etl/copia.py` | COPY do psycopg para tabela temporária, em lotes CSV. |
 | `etl/carregar.py` | CLI da carga (`--catalogo`, `--fonte`), com upsert idempotente e relatório por indicador. |
 | `etl/carga_fatores_legado.py` | Escores do TCC no ajuste `legado_2010`. |
-| `machine_learning/temas_pca.py` | Especificação da PCA temática: 18 variáveis, 5 temas, sinais invertidos, população mínima e indicador Y. |
-| `backend/scripts/reproduzir_2010.sh` | Reconstrói os dados de 2010 do zero (migrações e cargas). |
-| `backend/alembic.ini`, `backend/migrations/` | Alembic assíncrono: `env.py`, modelo `script.py.mako`, `versions/0001_baseline.py` e `0002_concilia_indices_orm.py`. |
+| `etl/gerar_fatores.py` | CLI da PCA: ajusta ou projeta um ano e grava o ajuste completo numa transação. |
+| `machine_learning/temas_pca.py` | Especificação da PCA temática: 18 variáveis, 5 temas, âncoras de sinal, população mínima e indicador Y. |
+| `backend/scripts/reproduzir_2010.sh` | Reconstrói os dados de 2010 do zero (migrações, cargas, escores do TCC e `pca_2010`). |
+| `backend/alembic.ini`, `backend/migrations/` | Alembic assíncrono: `env.py`, modelo `script.py.mako` e as versões `0001_baseline`, `0002_concilia_indices_orm`, `0003_corrige_codigos` e `0004_pca_versionada`. |
 | `dados_legado/*.parquet` | Base de 2010 (5.596 municípios), fatores dos 282 em duas cópias (float32 com `COD`; float64 sem `COD`) e, desde 06/12, a série de MVI 2008–2022 (`taxas_mvi_2008_2022.parquet`, cópia byte a byte do legado, sha256 `b46aaa8b…26dd5d`). |
-| `backend/tests/` | 77 testes pytest (13 novos na Etapa 2: ETL, catálogo, COPY, filtro por ajuste), sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
+| `backend/tests/` | 100 testes pytest (13 novos na Etapa 2: ETL, catálogo, COPY, filtro por ajuste; 23 na Etapa 3: PCA contra o TCC e as Tabelas 4 a 7, projeção, âncoras, amostra, CLI, rotas da PCA), sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
 | `backend/scripts/` | Scripts manuais (Ipeadata, consulta ao banco e PCA), fora da coleta do pytest e da imagem. |
 | `backend/Dockerfile` | Build em dois estágios (uv 0.11.26, venv em `/opt/venv`, `COPY src/`) com runtime non-root e `--proxy-headers --forwarded-allow-ips`. |
 | `backend/.dockerignore` | Lista branca: só `pyproject.toml`, `requirements.txt` e `src/` (sem `src/tests` e `dados_legado`). |
@@ -480,7 +505,7 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `docker-compose.yml` | Sobe nginx, postgres e backend (healthcheck em `/api/health`), com portas em `${APP_BIND_IP:-127.0.0.1}`; o serviço de frontend está comentado. |
 | `infra/nginx/nginx.conf` + `snippets/` | TLS, cabeçalhos de segurança por location, CSP, gzip, rate limit (API e `/api/ml/`) e proxy de `/api`. |
 | `infra/nginx/certs/` (ignorado, exceto o README) | `local.pem` e `local-key.pem`, gerados em cada máquina (§7.1). Os antigos `certificado.crt`/`chave.key` do KDE não são mais usados e podem ser apagados. |
-| `infra/postgres/backup_*.dump` | Dump de 06/12 (formato custom do pg_dump, migração 0004). |
+| `infra/postgres/backup_*.dump` | Dump de 06/12, 18:25 (formato custom do pg_dump, migração 0004, com `legado_2010` e `pca_2010`). |
 | `infra/postgres/gerar_dump.sh`, `restaurar_banco.sh` | Geram o dump a partir do container e o carregam em outra máquina. |
 | `infra/postgres/gerar_schema.sh` | `pg_dump --schema-only` dentro do container → `.claude/schemas/schema.sql`. |
 | `README.md`, `roadmap.md`, `novos.md` | README reescrito em 06/12 (ganhos sobre o TCC, metodologia, documentação técnica, árvore real); roadmap original e ideias soltas do autor. |
@@ -493,7 +518,7 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 
 ## 6. Dívida técnica e riscos
 
-Situação em 06/12/2026 (Etapa 1): os itens marcados **Resolvido** ou **Parcial** citam o commit; os demais seguem abertos. Quando há tarefa correspondente no roadmap, ela aparece como "roadmap X.Y".
+Situação em 06/12/2026 (Etapa 3): os itens marcados **Resolvido** ou **Parcial** citam o commit; os demais seguem abertos. Quando há tarefa correspondente no roadmap, ela aparece como "roadmap X.Y".
 
 ### Alta
 
@@ -505,7 +530,7 @@ Situação em 06/12/2026 (Etapa 1): os itens marcados **Resolvido** ou **Parcial
 | A4 | Chave privada TLS, não cifrada, versionada em 2 commits. **Parcial**: fora do índice e rotacionada (`b70bd02`); reescrever o histórico depende de D6 | `infra/nginx/certs/chave.key` (`50d59ef`, `91d53f5`); visibilidade do repositório no GitHub **não verificada** |
 | A5 | Duas "taxas de violência" sob o mesmo código, e o metadado não corresponde ao dado. **Resolvido** (`de7afd3`, `68d7b21`): `taxa_homicidios_datasus` e `taxa_mvi` | `etl/carga_inicial.py:69,225`; `etl/carga_consolidada.py:14`; `models/indicadores.py:92` |
 | A6 | Números de 2010 incoerentes entre readme e notebook, e não comparáveis entre si (0,617 × 0,683) | `legado/readme.md`; `legado/treinamento_random_forest.py:71-106`; seção 4.6 |
-| A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox (roadmap 2.6b, necessário para o scatter y × ŷ) | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `services/modelagem_service.py:135` |
+| A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox (roadmap 2.6b, necessário para o scatter y × ŷ) | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `workers/pca_workers.py` (`worker_ajustar_pca`, na amostra inteira) |
 | A8 | A imagem do backend inclui o `.venv` local (camada `COPY . .` de 769 MB) e não tem Julia nem sysimage. **Parcial**: com o `.dockerignore` (`2603a4e`), a camada caiu para 291 kB e a imagem de 2,34 para 1,34 GB. Desde o merge, `.dockerignore` em lista branca e `COPY src/` (GNOME); imagem de 1,34 GB em 23/11. Falta Julia (roadmap 4.1) | o contexto `./backend` não tem `.dockerignore` próprio (`docker-compose.yml:37`); `backend/Dockerfile:26,53` |
 | A9 | O ProcessPool usa `fork` (padrão do Python 3.12 no Linux, verificado) num processo com threads; o Julia é inicializado no import. **Parcial**: `spawn` (`72238e1`), depois `forkserver` com pré-carga dos workers (GNOME, `core/process_pool.py`); falta tirar a inicialização do Julia do import (roadmap 4.1–4.3) | `core/process_pool.py`; `machine_learning/mixed_models_regression.py:11-26` |
 
@@ -521,9 +546,9 @@ Situação em 06/12/2026 (Etapa 1): os itens marcados **Resolvido** ou **Parcial
 | M6 | A API conecta ao banco como superusuário do Postgres | `core/config.py:6-7`; `docker-compose.yml:21-22,40-41` |
 | M7 | Nenhum teste: os scripts em `tests/` não têm funções `test_*`, e `api_test.py` chama `main()` sem argumentos e depende da rede. **Parcial**: 30 testes sem banco (`72238e1`, `1343adf`, `7b018d6`) e scripts movidos para `backend/scripts/` (`09df5ac`); 64 em 06/12 (`eb83c8c`, `4a208b9`), com o banco bloqueado em todos; faltam testes de integração | `backend/src/tests/api_test.py:5,79`; `backend/src/tests/fetch_data_test.py` |
 | M8 | Dependências não reprodutíveis: sem `uv.lock`, sem hashes, dependências de dev ausentes, `uv:latest`, imagens por tag, pacotes Julia sem versão. **Parcial**: `uv.lock` e ferramentas de dev fixadas (`1f1f43b`); uv do build fixado em 0.11.26 (GNOME). Faltam hashes, digests das imagens e versões do Julia | `backend/pyproject.toml:14-38`; `backend/Dockerfile:16`; `docker-compose.yml:3,18`; `machine_learning/mixed_models_regression.py:23` |
-| M9 | Código morto ou duplicado. **Parcial**: `services/resultado_ml.py` removido (`a668700`) | `services/resultado_ml.py:5,33` (segunda `LinearModelService`, com `await` em método síncrono); `services/modelagem_service.py`; `machine_learning/mixed_models_regression.py`; `machine_learning/random_forest.py` (vazio) |
+| M9 | Código morto ou duplicado. **Parcial**: `services/resultado_ml.py` removido (`a668700`); `services/modelagem_service.py` removido (`4795c11`) | `services/resultado_ml.py:5,33` (segunda `LinearModelService`, com `await` em método síncrono); `machine_learning/mixed_models_regression.py`; `machine_learning/random_forest.py` (vazio) |
 | M10 | `@formula` recebe uma `String`; o R² de Nakagawa só é correto para intercepto aleatório (no legado, também usa variâncias relativas à escala) | `machine_learning/mixed_models_regression.py:104,128`; `legado/models.py:406-407` |
-| M11 | Validade de construto dos fatores Emprego e População (decisão do autor) | seção 4.2 |
+| M11 | Validade de construto dos fatores Emprego e População (decisão do autor). A correlação de 0,695 entre os dois fatores (diagnóstico de 06/12) reforça que o Emprego carrega tamanho populacional | seção 4.2 |
 | M12 | Insumos e referência fora do git (`legado/`, `dados_novos/`, `ESTUDO_2010.pdf`). **Parcial**: o PDF está na raiz desde 20/11, ignorado pelo git por decisão do autor | `.gitignore` |
 | M13 | Hardening de containers pendente para produção: o código pertence ao `appuser`; o compose não define `read_only`, `cap_drop`, `no-new-privileges` nem limites de recursos. **Parcial** (GNOME): healthcheck do backend no compose, `--proxy-headers --forwarded-allow-ips` restrito à rede Docker e portas em `127.0.0.1`; falta o resto (roadmap 6.3b) | `backend/Dockerfile:50,53,59`; `docker-compose.yml` |
 | M14 | Qualidade dos códigos IBGE e definição da amostra: 31 códigos sem população em 2010; Moji das Cruzes fora | seção 3.4 |
@@ -536,13 +561,13 @@ Situação em 06/12/2026 (Etapa 1): os itens marcados **Resolvido** ou **Parcial
 | B2 | Prefixo `/api-dados` em vez do `/api` do roadmap; é coerente entre nginx e backend, e ainda não há frontend. **Resolvido** (`7557ee2`; o GNOME ainda usava `/api-dados`, e o merge aplicou `/api` ao nginx e ao compose) | `main.py:38`; `infra/nginx/nginx.conf:98` |
 | B3 | CSP com resíduo de outro projeto (`/api-financeira/`, que nem é uma expressão válida); `/docs` e `/openapi.json` sem rate limit. **Resolvido**: CSP corrigida (`13f722d`); `/docs` com CSP própria, assets em versão fixa e rate limit (`196d095`); desde o merge, em `/api/docs`, condicionado a `EXPOR_DOCS` | `infra/nginx/nginx.conf:35,64-82` |
 | B4 | Índices e `UNIQUE` redundantes; `Mapped[str]` em colunas anuláveis. **Parcial** (`e7e4efb`): anuláveis tipadas como opcionais (`Mapped[float \| None]`); os redundantes continuam | `models/indicadores.py:27-28,31-33,47-48,66,77-78` |
-| B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: `core/`, `api/`, `workers/` e `main.py` limpos; em 23/11 restam 24 erros em 7 arquivos (ETL, PCA, multinível, modelagem, Ipeadata e o `fit` sem anotação do `LinearRegressionEngine`; roadmap 1.13b); mesmo número em 06/12 | `services/consulta_indicadores.py:24,28,54,132,210,295` |
+| B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: `core/`, `api/`, `workers/` e `main.py` limpos; em 23/11 restam 24 erros em 7 arquivos (ETL, PCA, multinível, modelagem, Ipeadata e o `fit` sem anotação do `LinearRegressionEngine`; roadmap 1.13b); mesmo número no início de 06/12; ao fim da Etapa 3, 6 erros em 3 arquivos (`mixed_models_regression.py`, `regression_models.py`, `api_ipea.py`) | `services/consulta_indicadores.py:24,28,54,132,210,295` |
 | B6 | Quartis com interpolação `nearest` (padrão do Polars), diferente da interpolação linear do numpy e do pandas | `services/consulta_indicadores.py:278,280` |
 | B7 | Um λ igual a 0 vira `None` (roadmap 2.6b) | `machine_learning/regression_models.py:130` |
 | B8 | O cliente do Ipeadata usa HTTP e cria um `AsyncClient` novo a cada chamada | `services/api_ipea.py:13,19,80` |
 | B9 | Dump SQL de 7,6 MB versionado e defasado (não contém senhas). **Resolvido**: substituído por um dump de 08/11 em formato custom (1,9 MB), com scripts de geração e restauração | `infra/postgres/` |
 | B10 | O README descreve arquivos que não existem (`requirements.in`, `uv.lock`, `.github/workflows`, `db/`, `ml/`, `infra/postgres/init.sql`); os commits não seguem Conventional Commits. **Resolvido** (`6ca7c5b`): README reescrito sobre a árvore real; commits em Conventional Commits desde 21/10 | `README.md`; `git log` |
-| B11 | `pivot(columns=...)` está depreciado (o parâmetro foi renomeado para `on`) | `services/modelagem_service.py:86` |
+| B11 | `pivot(columns=...)` está depreciado (o parâmetro foi renomeado para `on`). **Resolvido** (`4795c11`): `services/pca_service.py` usa `on=`; o arquivo antigo saiu | `services/modelagem_service.py:86` |
 | B12 | Logger com nível DEBUG fixo e códigos ANSI | `core/logger.py:34,38` |
 | B13 | Resíduo de outro projeto ("indicadores financeiros"). **Resolvido** (`a668700`) | `core/repository.py:19` |
 
@@ -550,7 +575,7 @@ Situação em 06/12/2026 (Etapa 1): os itens marcados **Resolvido** ou **Parcial
 
 ## 7. Como rodar
 
-### 7.1 Verificado em 06/12/2026 (Etapa 1)
+### 7.1 Verificado em 06/12/2026 (Etapas 1 a 3)
 
 ```bash
 # Na raiz. Valida o compose sem imprimir as variáveis do .env.
@@ -570,12 +595,18 @@ uv lock --check                                   # lock coerente com o pyprojec
 uv sync                                           # runtime = requirements.txt, mais o grupo dev
 uv run alembic upgrade head                       # banco de dev em 0004 (head)
 uv run alembic check                              # → "No new upgrade operations detected."
-uv run pytest                                     # → 77 passed (~2 s; inclui o pool forkserver de verdade)
-uv run ruff check src tests scripts migrations    # → 48 achados, todos em arquivos não tocados (PCA, multinível, modelagem, Ipeadata, scripts)
-uv run mypy src/novos_fatores_violencia           # → 14 erros em 5 arquivos (machine_learning/, modelagem_service, api_ipea); core/, api/, workers/, models/, etl/, main.py limpos
+uv run pytest                                     # → 100 passed (~3 s; inclui o pool forkserver de verdade)
+uv run ruff check src tests scripts migrations    # → 37 achados, todos em arquivos não tocados (multinível, regression_models, Ipeadata, um script)
+uv run mypy src/novos_fatores_violencia           # → 6 erros em 3 arquivos (mixed_models_regression, regression_models, api_ipea); o resto limpo
 
 # Dados de 2010 do zero (idempotente; num banco já carregado informa 0 linhas alteradas)
 ./scripts/reproduzir_2010.sh                      # ~5 s; POSTGRES_DB=<outro> para um banco descartável
+
+# PCA de um ano (grava o ajuste; reinicie o backend depois, para limpar o cache)
+uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano 2010 --substituir   # → pca_2010
+# 2022, quando houver X: ajuste próprio e projeção nos componentes de 2010
+#   ... gerar_fatores --ano 2022            → pca_2022
+#   ... gerar_fatores --ano 2022 --projetar-com pca_2010 → pca_2022_proj2010
 cd ..
 
 # Schema do banco para consulta (depois de cada migração)
@@ -600,13 +631,21 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 #   GET  /api/dashboard/estatisticas-indicador (padrão taxa_mvi) → 200; ano=2022 por região → 200, 5 linhas
 #   POST /api/ml/regressao-linear → metadados.ajuste_pca = "legado_2010"; {"ajuste_pca":"pca_1999"} → 404;
 #        {"ajuste_pca":"X;--"} → 422 (padrão do nome); em sequência rápida o nginx responde 429 (1 r/s)
+# Acrescentados na Etapa 3 (06/12, backend reconstruído):
+#   GET  /api/pca/ajustes                       → 200, legado_2010 (padrão) e pca_2010
+#   GET  /api/pca/ajustes/pca_2010              → 200, 5 fatores e 18 cargas; PCA-2010 → 422
+#   GET  /api/pca/ajustes/{legado_2010,pca_2010}/diagnostico → 200, n = 282; VIF sem intercepto
+#        = Tabela 4 (pop_total 8.324,29), VIF dos fatores = Tabela 7; 1ª chamada 1,5 s, cache 3 ms
+#   GET  /api/pca/ajustes/pca_1999/diagnostico  → 404
+#   GET  /api/meta/anos                         → 2008–2022; 2010 com 42 indicadores e os 2 ajustes
+#   POST /api/ml/regressao-linear {"ajuste_pca":"pca_2010","transformation":"nenhuma"} → R² = 0,2118
 ```
 
 ### 7.2 Não executado
 
 | Comando | Motivo |
 |---|---|
-| `cd backend && uv run python scripts/pca_extractor_manual.py` | Depende do banco de dev; não roda dentro do pytest |
+| `cd backend && uv run python scripts/pca_extractor_manual.py` | Depende do banco de dev; não roda dentro do pytest. Coberto por `tests/test_pca.py`, que usa os parquets versionados |
 
 ---
 
@@ -618,6 +657,31 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-06 (Etapa 3, branch `feat/pipeline-pca`)
+
+- **Branch:** `feat/pipeline-pca`, criada a partir de `feat/dados-n-anos` (a Etapa 3 depende das tabelas da 0004). As duas aguardam o merge em `main`, que fica a cargo do autor.
+- **Commits:**
+  - `c984305`: sinal de cada fator fixado por variável âncora (`ANCORAS_SINAL`), no lugar da inversão fixa de Infraestrutura e Emprego;
+  - `4795c11`: `workers/pca_workers.py` (ajuste e projeção, numpy) e `services/pca_service.py` (matriz do ano, regra da amostra, despacho); sai o `modelagem_service.py`; teste 3.2 contra o TCC e as Tabelas 5 e 6;
+  - `f406f74`: CLI `etl/gerar_fatores.py` (ajuste recalculado ou projetado, `--padrao`, `--substituir`); `reproduzir_2010.sh` passa a gerar o `pca_2010`;
+  - `2b3a7a4`: `GET /api/pca/ajustes`, `/api/pca/ajustes/{cod}` e `/api/meta/anos`;
+  - `96c074d`: `worker_diagnostico_pca` (VIF com e sem intercepto, VIF dos fatores, correlações), testado contra as Tabelas 4 e 7;
+  - `119af48`: `GET /api/pca/ajustes/{cod}/diagnostico`, no pool e cacheado;
+  - `570ec52`: dump novo, com o `pca_2010`.
+- **Verificado:**
+  - escores do `pca_2010` iguais aos do TCC com |Δ| < 2×10⁻⁴ e correlação > 1 − 10⁻⁹; Tabelas 4 (18 linhas, sem intercepto), 5, 6 e 7 reproduzidas; projeção nos artefatos gravados reproduz o ajuste (|Δ| < 10⁻¹⁰);
+  - o scikit-learn 1.9.0 inverte o fator Emprego em relação à 1.5.2 do TCC; com as âncoras, a orientação do estudo se mantém;
+  - OLS sobre o `pca_2010`: R² = 0,2118 e β_emprego = −10,8367, iguais aos do `legado_2010`;
+  - dump restaurado num banco descartável com as mesmas contagens (banco removido);
+  - 100 testes; ruff e mypy limpos nos arquivos tocados (37 achados do ruff e 6 erros do mypy restantes, todos em arquivos não tocados);
+  - smoke test pelo nginx com o backend reconstruído (§7.1).
+- **Achado metodológico:** o VIF da Tabela 4 é não centrado (sem intercepto). Com o VIF usual, a colinearidade severa continua em 12 das 18 variáveis, mas as de infraestrutura ficam abaixo de 10 (energia elétrica: 5,1 contra 4.283,77). A conclusão do TCC (a PCA era necessária) se mantém; a magnitude atribuída a algumas variáveis, não (§4.2).
+- **Pendências:**
+  - merge de `feat/dados-n-anos` e `feat/pipeline-pca` em `main` (decisão do autor) e push;
+  - alterações do autor ainda não commitadas: a regra de branches no `CLAUDE.md` e o `.gitignore` que ignora `.claude` inteiro (contradiz o `CLAUDE.md`);
+  - o ajuste padrão de 2010 continua sendo o `legado_2010`; trocar para o `pca_2010` (`gerar_fatores --ano 2010 --padrao --substituir`) é decisão do autor, e os resultados não mudam além de 2×10⁻⁴ nos escores;
+  - Etapa 4: OLS com ŷ na escala da taxa, IC, AME e replicação TCC; validação cruzada comum (PCA, scaler e λ ajustados só no treino); Random Forest; I de Moran.
 
 ### 2026-12-06 (Etapa 2, branch `feat/dados-n-anos`)
 
