@@ -14,8 +14,9 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 
 | Melhoria | Original (2025) | Este projeto | Situação |
 |---|---|---|---|
-| **Reprodução verificável dos números** | Os coeficientes publicados não podiam ser obtidos a partir do código sem conhecer etapas não documentadas | Testes automatizados reproduzem o OLS de 2010 (coeficientes com erro < 10⁻⁴, R² = 0,2118), o λ da Box-Cox (0,2138) e o teste de Shapiro-Francia do pacote de referência | Feito |
+| **Reprodução verificável dos números** | Os coeficientes publicados não podiam ser obtidos a partir do código sem conhecer etapas não documentadas | Testes automatizados reproduzem a PCA de 2010 (escores com erro < 2×10⁻⁴; Tabelas 4 a 7 do estudo), o OLS (coeficientes com erro < 10⁻⁴, R² = 0,2118), o λ da Box-Cox (0,2138) e o teste de Shapiro-Francia do pacote de referência | Feito |
 | **Correção da Tabela 10** | Os coeficientes "normalizados" do RLM-BC e do RLMM-BC eram a inversa da Box-Cox aplicada a cada coeficiente, o que não corresponde ao efeito na escala da taxa | Verificado e documentado; o painel mostra o β na escala transformada com IC 95% e o efeito marginal médio (AME) na escala da taxa, mantendo uma coluna de replicação com os números originais | Diagnóstico feito; apresentação na Etapa 4 |
+| **Multicolinearidade medida da forma usual** | O VIF das variáveis brutas (Tabela 4) foi calculado sem intercepto, o que infla as variáveis de média alta (energia elétrica: 4.283,77) | O VIF usual, com intercepto, ao lado do VIF da replicação. A PCA continua justificada (12 das 18 variáveis acima de 10), mas as variáveis de infraestrutura não tinham colinearidade severa (energia elétrica: 5,1) | Feito |
 | **Variável dependente sem ambiguidade** | Duas variáveis diferentes com o mesmo nome `TAXA_VIOLENCIA`: homicídios do DATASUS por habitante na base completa e a taxa de MVI do IPEA na base de modelagem (diferentes em 281 dos 282 municípios) | Códigos distintos no catálogo (`taxa_mvi`, a variável dependente, e `taxa_homicidios_datasus`), cada um com definição e fonte | Feito |
 | **Métricas comparáveis entre modelos** | O R² ≈ 0,617 (multinível) e o R² ≈ 0,683 (*random forest*) vinham de métricas, alvos e partições diferentes | Todos os modelos avaliados nas mesmas partições de validação cruzada repetida e com as mesmas métricas | Planejado (Etapa 4) |
 | **Validação sem vazamento de informação** | PCA, padronização, λ da Box-Cox e hiperparâmetros ajustados na amostra inteira antes de qualquer partição | Transformações ajustadas apenas no treino de cada partição; a amostra completa continua sendo usada para a inferência sobre os coeficientes de 2010, como na replicação | Planejado (Etapa 4) |
@@ -29,7 +30,8 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Banco de dados de verdade** | Coleção de arquivos `.parquet` intermediários (brutos, filtrados, fatores) | PostgreSQL 17 com schema versionado por migrações (Alembic) e dump versionado, para que qualquer máquina suba o mesmo banco | Feito |
 | **Reconstrução do zero** | O pipeline partia de arquivos intermediários gerados em notebooks (base filtrada, `fatores_pca.parquet`), sem um caminho único dos dados brutos ao resultado | Um comando (`backend/scripts/reproduzir_2010.sh`) reconstrói o banco a partir dos arquivos versionados; o resultado tem schema e conteúdo idênticos aos do banco de desenvolvimento (verificado por hash) | Feito |
 | **Dados longitudinais** | Uma tabela larga com o ano fixo no nome das colunas | Tabela fato em formato longo (município × indicador × ano), carregada por fontes declarativas: o Censo de 2022 entra como uma fonte nova, sem mudar o schema nem a carga. A série de MVI de 2008 a 2022 já está no banco | Feito |
-| **PCA auditável e versionada** | Escores salvos sem cargas, médias ou desvios | Cada ajuste da PCA guarda cargas, variância explicada e parâmetros da padronização, o que permite projetar 2022 nas cargas de 2010 ou reajustar a PCA | Schema pronto; cálculo na Etapa 3 |
+| **PCA auditável e versionada** | Escores salvos sem cargas, médias ou desvios | Cada ajuste da PCA guarda cargas, variância explicada e parâmetros da padronização, o que permite projetar 2022 nas cargas de 2010 (a projeção dos próprios dados de 2010 reproduz o ajuste com erro < 10⁻¹⁰) ou reajustar a PCA; um comando gera cada ajuste | Feito |
+| **Orientação dos fatores estável** | Sinais de Infraestrutura e Emprego invertidos à mão sobre o resultado do scikit-learn, cuja regra de sinal mudou entre versões (na 1.9, o fator Emprego sai invertido em relação ao TCC) | O sinal de cada fator é fixado por uma variável âncora com peso positivo (por exemplo, água encanada em Infraestrutura), em qualquer versão | Feito |
 | **Ambiente fixado** | `requirements.txt` com faixas de versão (`>=`, `<`), sem lock | `uv.lock` com todas as versões, imagem Docker com versões fixas e sementes aleatórias fixas | Feito (Julia na Etapa 5) |
 
 ### 1.3 Engenharia do sistema
@@ -42,7 +44,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
 | **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo | Planejado (Etapa 6) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
-| **Testes** | Nenhum | 77 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
+| **Testes** | Nenhum | 100 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
 
 ---
 
@@ -58,7 +60,7 @@ Taxa de Mortes Violentas Intencionais por 100 mil habitantes (MVI, soma de Crime
 
 ### 2.3 Variáveis explicativas e PCA temática
 
-Dezoito indicadores (IBGE, Atlas do Desenvolvimento Humano e IPEA) apresentavam multicolinearidade grave (VIF entre 8 e 8.324). Seguindo Ribeiro e Cano (2016), aplicou-se uma PCA por tema, com padronização prévia, extraindo o primeiro componente de cada um:
+Dezoito indicadores (IBGE, Atlas do Desenvolvimento Humano e IPEA) apresentavam multicolinearidade grave. Seguindo Ribeiro e Cano (2016), aplicou-se uma PCA por tema, com padronização prévia, extraindo o primeiro componente de cada um:
 
 | Fator | Indicadores | Variância explicada |
 |---|---|---|
@@ -68,7 +70,9 @@ Dezoito indicadores (IBGE, Atlas do Desenvolvimento Humano e IPEA) apresentavam 
 | Pobreza e desigualdade | Gini, Theil, proporção de pobres, extremamente pobres e vulneráveis, renda do quinto mais pobre | 68,73% |
 | Emprego | população economicamente ativa, taxa de desocupação (18+) | 50,21% |
 
-Os sinais de Infraestrutura e Emprego foram invertidos para que valores altos indiquem melhor condição. Como cada fator é extraído dentro do seu tema, a ortogonalidade é apenas parcial: os fatores continuam correlacionados entre si (maior |r| = 0,784), mas todos com VIF abaixo de 5. Dois limites de construto merecem registro: o fator População mede tamanho, e não densidade; e o fator Emprego combina, com pesos iguais, uma contagem (a PEA) e uma taxa praticamente não correlacionada com ela (r = −0,004).
+O sinal de um componente principal é arbitrário (v e −v explicam a mesma variância). No estudo original, os sinais de Infraestrutura e Emprego foram invertidos para que valores altos indicassem melhor condição; aqui, a mesma orientação é fixada por uma variável âncora em cada tema, que deve ter peso positivo (população total, ensino fundamental completo, água encanada, proporção de pobres e PEA). A inversão manual dependia da regra de sinal do scikit-learn, que mudou entre versões. Como cada fator é extraído dentro do seu tema, a ortogonalidade é apenas parcial: os fatores continuam correlacionados entre si (maior |r| = 0,784), mas todos com VIF abaixo de 5. Dois limites de construto merecem registro: o fator População mede tamanho, e não densidade; e o fator Emprego combina, com pesos iguais, uma contagem (a PEA) e uma taxa praticamente não correlacionada com ela (r = −0,004). Por isso o Emprego carrega tamanho populacional (r = 0,695 com o fator População).
+
+**Sobre o VIF.** A Tabela 4 do estudo original (VIF entre 8,15 e 8.324,28) foi calculada sem intercepto. Nessa forma o R² auxiliar não é centrado, e o VIF cresce com a razão entre a média e o desvio da variável, não só com a colinearidade. Com o VIF usual, com intercepto, 12 das 18 variáveis continuam acima de 10 (as duas de população, perto de 7.000 e 5.400; PEA, 698; proporções de pobreza, de 64 a 269; Theil, Gini e escolaridade, de 42 a 57), o que mantém a justificativa da PCA. As variáveis de infraestrutura, porém, ficam entre 2,3 e 6,8 (energia elétrica: 5,1, contra 4.283,77 na Tabela 4). O painel mostra as duas versões; o VIF dos fatores (Tabela 7, todos abaixo de 5) é o mesmo nas duas, porque os escores têm média zero.
 
 ### 2.4 Modelos
 
@@ -143,7 +147,7 @@ O versionamento da PCA responde a uma escolha de método para 2022. Reajustar a 
 novos-fatores-violencia-letal/
 ├── backend/
 │   ├── src/novos_fatores_violencia/
-│   │   ├── api/               # rotas FastAPI (/api/dashboard, /api/ml), dependências e cache
+│   │   ├── api/               # rotas FastAPI (/api/dashboard, /api/ml, /api/pca, /api/meta), dependências e cache
 │   │   ├── core/              # configuração, banco, pool de processos, erros HTTP, cache, logger
 │   │   ├── services/          # consultas ao banco (SQL → Polars) e orquestração dos modelos
 │   │   ├── workers/           # funções puras executadas no pool de processos
@@ -151,7 +155,7 @@ novos-fatores-violencia-letal/
 │   │   ├── utils/             # testes estatísticos (Shapiro-Francia, Breusch-Pagan, VIF...)
 │   │   ├── models/            # ORM SQLAlchemy (schema)
 │   │   ├── schemas/           # contratos Pydantic da API
-│   │   ├── etl/               # catálogo, fontes declarativas e cargas (COPY + upsert) por linha de comando
+│   │   ├── etl/               # catálogo, fontes, cargas (COPY + upsert) e geração da PCA, por linha de comando
 │   │   ├── dados_legado/      # dados versionados (parquet): base de 2010, série MVI 2008–2022, escores do TCC
 │   │   └── main.py
 │   ├── migrations/            # migrações Alembic
@@ -182,7 +186,7 @@ novos-fatores-violencia-letal/
      docker compose up -d postgres_db
      cd backend && uv sync && ./scripts/reproduzir_2010.sh && cd ..
      ```
-     O script aplica as migrações e carrega o catálogo, os indicadores de 2010, a série de MVI de 2008 a 2022 e os escores da PCA do TCC. Cada passo é idempotente e informa quantas linhas inseriu ou alterou;
+     O script aplica as migrações, carrega o catálogo, os indicadores de 2010, a série de MVI de 2008 a 2022 e os escores da PCA do TCC (ajuste `legado_2010`, o padrão de 2010) e recalcula a PCA de 2010 pelo pipeline (ajuste `pca_2010`). Cada passo é idempotente e informa quantas linhas inseriu ou alterou;
    - **a partir do dump versionado:**
      ```bash
      ./infra/postgres/restaurar_banco.sh        # sobe o postgres e restaura o dump mais recente
@@ -200,7 +204,7 @@ novos-fatores-violencia-letal/
 ```bash
 cd backend
 uv sync                                         # ambiente idêntico ao uv.lock
-uv run pytest                                   # 77 testes, sem banco
+uv run pytest                                   # 100 testes, sem banco
 uv run ruff check src tests scripts migrations  # estilo
 uv run mypy src/novos_fatores_violencia         # tipagem estrita
 ```
@@ -208,6 +212,8 @@ uv run mypy src/novos_fatores_violencia         # tipagem estrita
 Mudanças no schema são feitas só por migração (`uv run alembic revision -m "..."`, `upgrade` e `downgrade` escritos à mão, conferidos com `uv run alembic check`). Depois de migrar, `./infra/postgres/gerar_schema.sh` atualiza o schema de referência em `.claude/schemas/schema.sql`; depois de mudar dados, `./infra/postgres/gerar_dump.sh` gera um novo dump (apague o anterior). Depois de uma carga de dados, reinicie o backend para esvaziar o cache.
 
 Cargas avulsas: `uv run python -m novos_fatores_violencia.etl.carregar --catalogo --fonte <nome>` (as fontes estão em `etl/fontes.py`; `--help` lista as disponíveis). Um ano novo entra como uma fonte nova nesse módulo, e indicadores novos entram antes no catálogo.
+
+PCA de um ano: `uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano <N>` ajusta a PCA na amostra do ano (ajuste `pca_<N>`); com `--projetar-com pca_2010`, projeta o ano nos componentes e na padronização de 2010 (`pca_<N>_proj2010`). `--padrao` torna o ajuste o padrão do ano, e `--substituir` refaz um ajuste existente. Tudo é gravado numa transação.
 
 ### 3.6 Endpoints atuais
 
@@ -218,6 +224,10 @@ Cargas avulsas: `uv run python -m novos_fatores_violencia.etl.carregar --catalog
 | `GET /api/dashboard/agregar-indicador` | Indicadores por município, UF ou região, com população mínima e ano |
 | `GET /api/dashboard/comparar-indicadores` | Dois indicadores lado a lado (base do gráfico de dispersão), com normalização opcional |
 | `GET /api/dashboard/estatisticas-indicador` | Resumo de cinco números, média e variância por UF ou região (base dos boxplots) |
+| `GET /api/meta/anos` | Anos com dados: número de indicadores, presença da taxa de MVI e ajustes da PCA disponíveis (é por aqui que o painel descobre 2022) |
+| `GET /api/pca/ajustes` | Ajustes da PCA gravados: ano, origem, amostra e ajuste padrão |
+| `GET /api/pca/ajustes/{cod}` | Um ajuste com a variância explicada por fator e os coeficientes, cargas fatoriais, médias e desvios por indicador |
+| `GET /api/pca/ajustes/{cod}/diagnostico` | VIF (usual e sem intercepto) e correlações de Pearson das 18 variáveis e dos 5 fatores, na amostra do ajuste |
 | `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta e diagnósticos; `ajuste_pca` escolhe o ajuste (padrão: o do ano) |
 
 ### 3.7 Mudanças de stack em relação ao legado
