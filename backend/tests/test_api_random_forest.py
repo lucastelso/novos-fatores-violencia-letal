@@ -87,8 +87,8 @@ class RFFalso(RandomForestService):
 
 
 @pytest.fixture(scope="module")
-def cliente(fatores_2010: pl.DataFrame) -> Iterator[TestClient]:
-    app.dependency_overrides[get_rf_repo] = lambda: RFFalso(fatores_2010)
+def cliente(fatores_2010_com_centroides: pl.DataFrame) -> Iterator[TestClient]:
+    app.dependency_overrides[get_rf_repo] = lambda: RFFalso(fatores_2010_com_centroides)
     app.dependency_overrides[get_otimizacao_rf_repo] = lambda: OtimizacoesFalsas()
     with TestClient(app) as cliente:
         yield cliente
@@ -117,6 +117,11 @@ def test_rf_manual_devolve_o_contrato_completo(cliente: TestClient) -> None:
     assert [t["ano"] for t in dados["validacao_temporal"]] == [2010, 2011]
     assert len(dados["importancias"]) == 5
     assert dados["ressalvas"]
+    espacial = dados["fora_amostra"]["autocorrelacao_espacial"]
+    assert espacial["pesos"]["n"] == 282
+    assert espacial["residuos"]["inferencia"] == "permutacao"
+    assert espacial["residuos"]["variancia"] is None
+    assert 0 < espacial["residuos"]["p_valor_permutacao"] <= 1
 
 
 def test_rf_otimizado_usa_a_otimizacao_padrao(cliente: TestClient) -> None:
@@ -155,6 +160,20 @@ def test_otimizacao_de_outra_especificacao_e_recusada(
     resposta = cliente.post("/api/ml/random-forest", json={"hiperparametros": "otimizado"})
 
     assert resposta.status_code == 422
+
+
+def test_rf_sem_centroides_nao_calcula_o_moran(
+    cliente: TestClient, fatores_2010: pl.DataFrame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    falso = RFFalso(fatores_2010)  # sem latitude e longitude
+    monkeypatch.setitem(app.dependency_overrides, get_rf_repo, lambda: falso)
+
+    resposta = cliente.post(
+        "/api/ml/random-forest", json={"hiperparametros": "manual", "manual": MANUAL_RAPIDO}
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json()["dados"]["fora_amostra"]["autocorrelacao_espacial"] is None
 
 
 def test_lista_e_detalha_otimizacoes(cliente: TestClient) -> None:

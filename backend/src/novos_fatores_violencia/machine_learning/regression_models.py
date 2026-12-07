@@ -20,7 +20,12 @@ import statsmodels.api as sm
 from scipy import stats
 from scipy.special import inv_boxcox
 
+from novos_fatores_violencia.machine_learning.autocorrelacao_espacial import (
+    K_VIZINHOS_PADRAO,
+    diagnostico_espacial,
+)
 from novos_fatores_violencia.machine_learning.ressalvas import (
+    RESSALVA_MORAN,
     RESSALVA_REPLICACAO_TCC,
     RESSALVA_REVERSAO,
     RESSALVAS_GERAIS,
@@ -181,10 +186,14 @@ class LinearRegressionEngine:
         test_norm: TESTS_NORMALIDADE = 'shapiro-francia',
         cov_type: COV_TYPES = 'nonrobust',
         codigos: list[int] | None = None,
+        coordenadas: tuple[Vetor, Vetor] | None = None,
+        k_vizinhos: int = K_VIZINHOS_PADRAO,
     ) -> "LinearRegressionEngine":
         """
         `labels` e `codigos` (código IBGE) identificam as unidades nos vetores dos
-        gráficos; sem eles, a unidade vira "ID-i".
+        gráficos; sem eles, a unidade vira "ID-i". `coordenadas` (latitude e longitude
+        dos centroides, na ordem das linhas) ligam o I de Moran dos resíduos, com
+        pesos dos `k_vizinhos` mais próximos; sem elas, o diagnóstico fica None.
         """
         self.transformation_used = transformation
         self.cov_type_used = cov_type
@@ -227,6 +236,14 @@ class LinearRegressionEngine:
         }
 
         self.diagnosticos['vif'] = teste_vif(self._X, self.feature_names)
+
+        self.diagnosticos['autocorrelacao_espacial'] = (
+            diagnostico_espacial(
+                coordenadas[0], coordenadas[1], np.asarray(residuos), self._y, self._X, k_vizinhos
+            )
+            if coordenadas is not None
+            else None
+        )
 
         return self
 
@@ -296,6 +313,8 @@ class LinearRegressionEngine:
         ressalvas = list(RESSALVAS_GERAIS)
         if self.transformation_used != 'nenhuma':
             ressalvas += [RESSALVA_REVERSAO, RESSALVA_REPLICACAO_TCC]
+        if self.diagnosticos.get('autocorrelacao_espacial') is not None:
+            ressalvas.append(RESSALVA_MORAN)
 
         return {
             "metadados": {

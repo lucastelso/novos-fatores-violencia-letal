@@ -287,11 +287,14 @@ class IndicadoresBase(FetchFromDB):
             get_uf: bool = False,
             get_regiao: bool = False,
             ajuste_pca: str | None = None,
+            get_coordenadas: bool = False,
         ) -> pl.DataFrame:
         """
         Coleta os escores da PCA de um ajuste para o ano de referência: o ajuste
         `ajuste_pca` (cod_ajuste) ou, se omitido, o padrão do ano. A coluna `ajuste_pca`
         diz qual foi usado. Ajuste de outro ano devolve o DataFrame vazio.
+        `get_coordenadas` traz latitude e longitude do centroide (nulas se não
+        carregadas), para os pesos espaciais do I de Moran.
         Monta dinamicamente a query SQL injetando apenas as colunas espaciais necessárias,
         poupando banda de rede e processamento.
         """
@@ -310,7 +313,7 @@ class IndicadoresBase(FetchFromDB):
 
         join_clausula = ""
 
-        if any([get_nome_municipio, get_uf, get_regiao]):
+        if any([get_nome_municipio, get_uf, get_regiao, get_coordenadas]):
             join_clausula = "JOIN dim_municipios AS m ON f.id_dim_municipio = m.id_dim_municipio"
 
             if get_nome_municipio:
@@ -320,6 +323,9 @@ class IndicadoresBase(FetchFromDB):
                 colunas_select.append("m.uf")
             if get_regiao:
                 colunas_select.append("m.regiao")
+            if get_coordenadas:
+                colunas_select.append("m.latitude")
+                colunas_select.append("m.longitude")
 
         # Converte a lista do Python em uma string formatada para o SQL
         colunas_sql = ",\n            ".join(colunas_select)

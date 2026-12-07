@@ -22,14 +22,18 @@ class RepoFatores:
         get_nome_municipio: bool = False,
         get_uf: bool = False,
         ajuste_pca: str | None = None,
+        get_coordenadas: bool = False,
     ) -> pl.DataFrame:
         encontrado = ano_referencia == 2010 and ajuste_pca in (None, "legado_2010")
-        return self.fatores if encontrado else self.fatores.clear()
+        df = self.fatores if get_coordenadas else self.fatores.drop("latitude", "longitude")
+        return df if encontrado else df.clear()
 
 
 @pytest.fixture(scope="module")
-def cliente(fatores_2010: pl.DataFrame) -> Iterator[TestClient]:
-    app.dependency_overrides[get_indicadores_repo] = lambda: RepoFatores(fatores_2010)
+def cliente(fatores_2010_com_centroides: pl.DataFrame) -> Iterator[TestClient]:
+    app.dependency_overrides[get_indicadores_repo] = lambda: RepoFatores(
+        fatores_2010_com_centroides
+    )
     # Com `with`: o lifespan cria o pool (forkserver) e o semáforo de verdade
     with TestClient(app) as cliente:
         yield cliente
@@ -93,4 +97,33 @@ def test_ols_devolve_observado_previsto_ame_e_ressalvas(cliente: TestClient) -> 
     assert set(dados["parametros"]["efeito_marginal_medio"]) == set(
         dados["parametros"]["coeficientes"]
     ) - {"Intercepto"}
-    assert len(dados["ressalvas"]) == 5  # 3 gerais + reversão + replicação do TCC
+    # 3 gerais + reversão + replicação do TCC + I de Moran
+    assert len(dados["ressalvas"]) == 6
+
+
+def test_ols_traz_o_i_de_moran_dos_residuos(cliente: TestClient) -> None:
+    resposta = cliente.post("/api/ml/regressao-linear", json={})  # Box-Cox, k = 5
+
+    assert resposta.status_code == 200
+    espacial = resposta.json()["dados"]["diagnosticos"]["autocorrelacao_espacial"]
+    assert (espacial["pesos"]["n"], espacial["pesos"]["k"]) == (282, 5)
+    residuos = espacial["residuos"]
+    assert residuos["inferencia"] == "analitica"
+    assert residuos["esperado"] == pytest.approx(-0.0098, abs=1e-4)
+    # Âncora de regressão (07/12/2026, centroides do IBGE, k = 5): resíduos da RLM-BC
+    # com I = 0,460 (z ≈ 14) e taxa com I = 0,569; ver ESTADO §4.10
+    assert residuos["estatistica_i"] == pytest.approx(0.460, abs=1e-3)
+    assert residuos["p_valor_normal"] < 1e-6
+    assert espacial["y"]["inferencia"] == "permutacao"
+    assert espacial["y"]["estatistica_i"] == pytest.approx(0.569, abs=1e-3)
+
+
+def test_k_vizinhos_muda_os_pesos_e_tem_limites(cliente: TestClient) -> None:
+    resposta = cliente.post("/api/ml/regressao-linear", json={"k_vizinhos": 8})
+
+    assert resposta.status_code == 200
+    espacial = resposta.json()["dados"]["diagnosticos"]["autocorrelacao_espacial"]
+    assert espacial["pesos"]["k"] == 8
+    assert espacial["residuos"]["estatistica_i"] == pytest.approx(0.379, abs=1e-3)
+    for k in (1, 21):
+        assert cliente.post("/api/ml/regressao-linear", json={"k_vizinhos": k}).status_code == 422

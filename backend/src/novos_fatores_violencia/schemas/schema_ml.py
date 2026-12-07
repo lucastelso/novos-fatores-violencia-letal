@@ -25,6 +25,9 @@ class OLSPayloadRequest(BaseModel):
     test_norm: Literal["shapiro-wilk", "shapiro-francia", "nenhum"] = "shapiro-francia"
     # cod_ajuste da PCA (GET /api/pca/ajustes); omitido, o ajuste padrão do ano
     ajuste_pca: str | None = Field(None, pattern=r"^[a-z0-9_]{1,50}$")
+    k_vizinhos: int = Field(
+        5, ge=2, le=20, description="Vizinhos de cada município nos pesos do I de Moran"
+    )
 
     @field_validator("features_x")
     @classmethod
@@ -44,11 +47,50 @@ class TesteHeterocedasticidade(TesteEstatistico):
     teste: str
 
 
+class DistanciaVizinhos(BaseModel):
+    mediana: float
+    maxima: float
+
+
+class PesosEspaciais(BaseModel):
+    """W: k vizinhos mais próximos entre os municípios da amostra, padronizada na linha."""
+
+    tipo: Literal["knn"]
+    k: int
+    n: int
+    padronizacao: Literal["linha"]
+    distancia_vizinho_km: DistanciaVizinhos
+    componentes_conexas: int
+
+
+class TesteMoran(BaseModel):
+    estatistica_i: float
+    esperado: float = Field(description="E[I] sob a hipótese nula")
+    variancia: float | None = Field(description="Var[I] de Cliff e Ord (resíduos de OLS)")
+    z: float | None
+    p_valor_normal: float | None = Field(description="Bilateral, aproximação normal")
+    z_permutacao: float | None
+    p_valor_permutacao: float = Field(description="Unilateral, na direção do observado")
+    n_permutacoes: int
+    semente: int
+    inferencia: Literal["analitica", "permutacao"] = Field(
+        description="Qual p-valor é a referência para este vetor"
+    )
+
+
+class AutocorrelacaoEspacial(BaseModel):
+    pesos: PesosEspaciais
+    residuos: TesteMoran
+    y: TesteMoran = Field(description="Taxa observada, por permutação")
+
+
 class DiagnosticosOLS(BaseModel):
     # jarque_bera sempre; shapiro_wilk ou shapiro_francia conforme test_norm
     normalidade: dict[str, TesteEstatistico]
     heterocedasticidade: TesteHeterocedasticidade
     vif: dict[str, float]
+    # None sem os centroides (ex.: seleção de variáveis sobre indicadores brutos)
+    autocorrelacao_espacial: AutocorrelacaoEspacial | None = None
 
 
 class MetadadosOLS(BaseModel):

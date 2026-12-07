@@ -15,6 +15,7 @@ import polars as pl
 from novos_fatores_violencia.core.erros_http import EntradaInvalida, NaoEncontrado
 from novos_fatores_violencia.core.process_pool import executar_no_pool
 from novos_fatores_violencia.core.repository import FetchFromDB
+from novos_fatores_violencia.machine_learning.autocorrelacao_espacial import K_VIZINHOS_PADRAO
 from novos_fatores_violencia.machine_learning.random_forest import HIPERPARAMETROS_TCC
 from novos_fatores_violencia.machine_learning.temas_pca import (
     INDICADOR_Y,
@@ -22,7 +23,10 @@ from novos_fatores_violencia.machine_learning.temas_pca import (
     cod_fator,
 )
 from novos_fatores_violencia.services.consulta_indicadores import IndicadoresBase
-from novos_fatores_violencia.services.linear_models_service import rotulos_municipios
+from novos_fatores_violencia.services.linear_models_service import (
+    coordenadas_municipios,
+    rotulos_municipios,
+)
 from novos_fatores_violencia.services.otimizacao_rf_service import OtimizacaoRFService
 from novos_fatores_violencia.workers.random_forest_workers import worker_random_forest
 
@@ -68,12 +72,13 @@ class RandomForestService(FetchFromDB):
         return await asyncio.to_thread(_alinhar)
 
     async def fatores(self, ano: int, ajuste_pca: str | None) -> pl.DataFrame:
-        """Escores do ajuste (padrão do ano se omitido), com nome, UF e código IBGE."""
+        """Escores do ajuste (padrão do ano se omitido), com nome, UF, código e centroide."""
         return await IndicadoresBase(self.session).get_fatores(
             ano_referencia=ano,
             get_nome_municipio=True,
             get_uf=True,
             ajuste_pca=ajuste_pca,
+            get_coordenadas=True,
         )
 
     def otimizacoes(self) -> OtimizacaoRFService:
@@ -121,6 +126,7 @@ class RandomForestService(FetchFromDB):
         origem: OrigemHiperparametros,
         cod_otimizacao: str | None = None,
         manual: Mapping[str, Any] | None = None,
+        k_vizinhos: int = K_VIZINHOS_PADRAO,
     ) -> dict[str, Any]:
         df = (await self.fatores(ano, ajuste_pca)).drop_nulls([*FATORES, "taxa_violencia"])
         df = df.sort("cod_ibge")
@@ -136,18 +142,32 @@ class RandomForestService(FetchFromDB):
         series = await self.series_y(ids)
 
         def _matrizes() -> tuple[
-            npt.NDArray[np.float64], npt.NDArray[np.float64], list[int], list[str]
+            npt.NDArray[np.float64],
+            npt.NDArray[np.float64],
+            list[int],
+            list[str],
+            tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] | None,
         ]:
             return (
                 df.select(FATORES).to_numpy().astype(np.float64),
                 df.get_column("taxa_violencia").to_numpy().astype(np.float64),
                 df.get_column("cod_ibge").cast(pl.Int64).to_list(),
                 rotulos_municipios(df),
+                coordenadas_municipios(df),
             )
 
-        F, y, codigos, rotulos = await asyncio.to_thread(_matrizes)
+        F, y, codigos, rotulos, coordenadas = await asyncio.to_thread(_matrizes)
         resultado: dict[str, Any] = await executar_no_pool(
-            worker_random_forest, F, y, FATORES, hiper, series, codigos, rotulos
+            worker_random_forest,
+            F,
+            y,
+            FATORES,
+            hiper,
+            series,
+            codigos,
+            rotulos,
+            coordenadas,
+            k_vizinhos,
         )
         resultado["metadados"] = {
             "ano": ano,

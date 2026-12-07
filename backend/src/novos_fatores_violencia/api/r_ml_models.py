@@ -33,7 +33,10 @@ async def rodar_regressao_linear(
     payload: OLSPayloadRequest,
     repo: IndicadoresRepoDep,
 ) -> dict[str, Any]:
-    """Regressão linear OLS sobre os fatores da PCA, ajustada num worker do pool."""
+    """
+    Regressão linear OLS sobre os fatores da PCA, ajustada num worker do pool, com os
+    diagnósticos dos resíduos (normalidade, heterocedasticidade, VIF e I de Moran).
+    """
     servico = LinearModelService(db_repo=repo)
     chave = (
         "ols",
@@ -43,6 +46,7 @@ async def rodar_regressao_linear(
         payload.cov_type,
         payload.test_norm,
         payload.ajuste_pca,
+        payload.k_vizinhos,
     )
     dados = await com_erros_http(
         CACHE_MODELOS.obter(
@@ -54,6 +58,7 @@ async def rodar_regressao_linear(
                 cov_type=payload.cov_type,
                 test_norm=payload.test_norm,
                 ajuste_pca=payload.ajuste_pca,
+                k_vizinhos=payload.k_vizinhos,
             ),
         )
     )

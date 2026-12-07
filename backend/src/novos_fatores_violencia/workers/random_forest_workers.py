@@ -7,6 +7,10 @@ import numpy as np
 import numpy.typing as npt
 import sklearn
 
+from novos_fatores_violencia.machine_learning.autocorrelacao_espacial import (
+    K_VIZINHOS_PADRAO,
+    diagnostico_espacial,
+)
 from novos_fatores_violencia.machine_learning.otimizacao_rf import (
     Contexto,
     avaliar_configuracoes,
@@ -15,7 +19,7 @@ from novos_fatores_violencia.machine_learning.otimizacao_rf import (
 )
 from novos_fatores_violencia.machine_learning.particoes import Particoes
 from novos_fatores_violencia.machine_learning.random_forest import avaliar_random_forest
-from novos_fatores_violencia.machine_learning.ressalvas import RESSALVAS_GERAIS
+from novos_fatores_violencia.machine_learning.ressalvas import RESSALVA_MORAN, RESSALVAS_GERAIS
 from novos_fatores_violencia.machine_learning.validacao import Especificacao
 
 RESSALVAS_RF = (
@@ -39,10 +43,14 @@ def worker_random_forest(
     series_y: dict[int, npt.NDArray[np.float64]],
     codigos: list[int],
     rotulos: list[str],
+    coordenadas: tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] | None = None,
+    k_vizinhos: int = K_VIZINHOS_PADRAO,
 ) -> dict[str, Any]:
     """
     Função PURA. Avalia o RF (`avaliar_random_forest`) e monta o payload da API, com os
-    pontos y × ŷ da partição do TCC e das previsões fora da amostra.
+    pontos y × ŷ da partição do TCC e das previsões fora da amostra. Com `coordenadas`
+    (latitude, longitude), acrescenta o I de Moran dos resíduos fora da amostra
+    (y − média das previsões das repetições), por permutação.
     """
     resultado = avaliar_random_forest(F, y, nomes, hiperparametros, series_y)
     observado = y.tolist()
@@ -55,11 +63,20 @@ def worker_random_forest(
         )
     ]
     fora = resultado["fora_amostra"]
+    fora["autocorrelacao_espacial"] = (
+        diagnostico_espacial(
+            coordenadas[0], coordenadas[1], y - np.asarray(fora["previsto"]), y, k=k_vizinhos
+        )
+        if coordenadas is not None
+        else None
+    )
     fora["observado_previsto"] = [
         {"cod_ibge": c, "unidade": u, "observado": o, "previsto": p}
         for c, u, o, p in zip(codigos, rotulos, observado, fora.pop("previsto"), strict=True)
     ]
     resultado["ressalvas"] = list(RESSALVAS_RF)
+    if fora["autocorrelacao_espacial"] is not None:
+        resultado["ressalvas"].append(RESSALVA_MORAN)
     resultado["versao_sklearn"] = sklearn.__version__
     return resultado
 

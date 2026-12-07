@@ -6,6 +6,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from novos_fatores_violencia.schemas.schema_ml import (
+    AutocorrelacaoEspacial,
     MetricasEscalaTaxa,
     MetricasFolds,
     PontoObservadoPrevisto,
@@ -42,6 +43,9 @@ class RFPayloadRequest(BaseModel):
     hiperparametros: Literal["tcc", "otimizado", "manual"] = "tcc"
     cod_otimizacao: str | None = CodNome
     manual: HiperparametrosRF | None = None
+    k_vizinhos: int = Field(
+        5, ge=2, le=20, description="Vizinhos de cada município nos pesos do I de Moran"
+    )
 
     @model_validator(mode="after")
     def _coerente(self) -> Self:
@@ -68,6 +72,8 @@ class ForaAmostraRF(BaseModel):
     folds: MetricasFolds
     oof: MetricasEscalaTaxa
     observado_previsto: list[PontoObservadoPrevisto]
+    # I de Moran dos resíduos fora da amostra; None sem os centroides
+    autocorrelacao_espacial: AutocorrelacaoEspacial | None = None
 
 
 class ImportanciaFator(BaseModel):

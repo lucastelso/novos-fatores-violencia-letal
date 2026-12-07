@@ -30,8 +30,8 @@ CodOtimizacao = Annotated[
 async def rodar_random_forest(payload: RFPayloadRequest, repo: RFRepoDep) -> dict[str, Any]:
     """
     RF sobre os fatores de um ajuste: partição 94/6 do TCC, desempenho dentro e fora da
-    amostra (partições 5×3), importâncias (impureza e permutação), PDP e validação
-    temporal. Hiperparâmetros do TCC por padrão.
+    amostra (partições 5×3), importâncias (impureza e permutação), PDP, validação
+    temporal e I de Moran dos resíduos fora da amostra. Hiperparâmetros do TCC por padrão.
     """
     manual = payload.manual.model_dump() if payload.manual else None
     chave = (
@@ -41,6 +41,7 @@ async def rodar_random_forest(payload: RFPayloadRequest, repo: RFRepoDep) -> dic
         payload.hiperparametros,
         payload.cod_otimizacao,
         tuple(sorted(manual.items())) if manual else None,
+        payload.k_vizinhos,
     )
     dados = await com_erros_http(
         CACHE_MODELOS.obter(
@@ -51,6 +52,7 @@ async def rodar_random_forest(payload: RFPayloadRequest, repo: RFRepoDep) -> dic
                 origem=payload.hiperparametros,
                 cod_otimizacao=payload.cod_otimizacao,
                 manual=manual,
+                k_vizinhos=payload.k_vizinhos,
             ),
         )
     )

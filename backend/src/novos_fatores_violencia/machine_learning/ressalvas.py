@@ -20,6 +20,16 @@ RESSALVA_REVERSAO: Final = (
     "(AME) é calculado nessa escala e trata o λ da Box-Cox como fixo."
 )
 
+RESSALVA_MORAN: Final = (
+    "O I de Moran usa os k vizinhos mais próximos entre os municípios da amostra "
+    "(centroides do IBGE), não a contiguidade: onde há poucos municípios grandes, como no "
+    "Norte, um 'vizinho' pode estar a mais de mil quilômetros. Autocorrelação significativa "
+    "nos resíduos indica dependência espacial não modelada: os erros-padrão e p-valores "
+    "ficam otimistas, e os coeficientes podem absorver processos regionais. Tratá-la exige "
+    "outro desenho (efeitos regionais ou modelo espacial), e a leitura continua sendo de "
+    "associação."
+)
+
 RESSALVA_REPLICACAO_TCC: Final = (
     "A replicação do TCC aplica a inversa da transformação a cada coeficiente isoladamente "
     "(Tabela 10 do estudo). No intercepto, é o ŷ com todos os fatores em zero; nas "
