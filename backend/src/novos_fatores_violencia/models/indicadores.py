@@ -147,6 +147,10 @@ class AjustePCA(Base):
     id_ajuste_base: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("pca_ajuste.id_pca_ajuste"), nullable=True
     )
+    # Composição dos temas (machine_learning/temas_pca.ESPECIFICACOES); 'tcc' = a do estudo
+    especificacao: Mapped[str] = mapped_column(
+        String(30), nullable=False, server_default=text("'tcc'")
+    )
     pop_minima: Mapped[int] = mapped_column(Integer, nullable=False)
     n_amostra: Mapped[int] = mapped_column(Integer, nullable=False)
     random_state: Mapped[int | None] = mapped_column(Integer, nullable=True)
