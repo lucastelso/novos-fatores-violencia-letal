@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 4 do plano, parte 3 (branch `feat/selecao-variaveis`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **07/12/2026, Etapa 4 do plano fechada com o I de Moran (branch `feat/autocorrelacao-espacial`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
@@ -12,7 +12,9 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (06/12/2026, Etapa 4, parte 3, branch `feat/selecao-variaveis`):** seleção de variáveis para a regressão com restrição de VIF (`POST /api/ml/selecao-variaveis`; roadmap 4.10): busca exaustiva, forward, backward e substituição, ranking pelo RMSE fora da amostra (ou AIC, BIC, R² ajustado), OLS completo da melhor combinação e avaliação aninhada opcional. Resultados em §4.9. São 184 testes. As alterações das Etapas 3b e 4 estão no working tree, em 21 levas para commit (§8).
+**Agora (07/12/2026, Etapa 4 fechada, branch `feat/autocorrelacao-espacial`):** os centroides municipais do IBGE entraram no banco (migração `0007`, `etl.carga_centroides`), e o OLS e o Random Forest passaram a devolver o I de Moran dos resíduos (pesos kNN, k = 5 por padrão e ajustável no payload; teste analítico de Cliff e Ord nos resíduos de OLS, permutação na taxa e nos resíduos fora da amostra do RF). Achado em §4.10: a taxa de MVI de 2010 é aglomerada no espaço (I = 0,57), e os resíduos do RLM-BC quase não perdem essa estrutura (I = 0,46; z = 14): o pressuposto de erros independentes não se sustenta. Efeitos fixos de UF levam o I a 0,13, ainda significativo. São 200 testes. As alterações estão no working tree, à espera da aprovação dos commits (§8).
+
+**Na Etapa 4, parte 3 (06/12/2026, branch `feat/selecao-variaveis`):** seleção de variáveis para a regressão com restrição de VIF (`POST /api/ml/selecao-variaveis`; roadmap 4.10): busca exaustiva, forward, backward e substituição, ranking pelo RMSE fora da amostra (ou AIC, BIC, R² ajustado), OLS completo da melhor combinação e avaliação aninhada opcional. Resultados em §4.9. São 184 testes. As 21 levas das Etapas 3b e 4 viraram commits em 07/12 e estão em `main`.
 
 **Na Etapa 4, parte 2 (06/12/2026, branch `feat/random-forest`):** o Random Forest tem rota própria (`POST /api/ml/random-forest`), com os hiperparâmetros do TCC, de uma otimização gravada ou informados, e reproduz o `modelo_rf_683.pkl` (teste 0,430, Tabela 11, Figura 20). A otimização com CV aninhada roda pela CLI (`etl.otimizar_random_forest`), reparte o trabalho no pool e grava em `rf_otimizacao` (migração `0006`). A `rf_2010_n200` estima o procedimento em R² 0,217 ± 0,045 fora da amostra, o mesmo do RF do TCC: a otimização não melhora nada (§4.5). A "validação temporal" do TCC mede persistência (2008 e 2009 têm R² parecido com 2011). São 155 testes.
 
@@ -46,10 +48,11 @@ Duas máquinas (KDE e GNOME) partiram de `7d4b8f0` e trabalharam em paralelo. Em
 | 06/12 | `e5bf557`…`f11b4a0` | Etapa 1: PDF × código (0.8), schema gerado do container, Alembic (0001/0002), health com banco, cache, testes do templates-stack, README reescrito |
 | 06/12 (`feat/dados-n-anos`) | `de7afd3`…`8cb7a70` | Etapa 2: códigos corrigidos (0003), PCA versionada (0004), catálogo, ETL por fonte com COPY, série MVI 2008–2022, escores legados como ajuste, reconstrução do zero, dump novo |
 | 06/12 (`feat/pipeline-pca`) | `c984305`…`570ec52` | Etapa 3: âncoras de sinal, worker e serviço da PCA, `gerar_fatores`, rotas `/pca` e `/meta/anos`, VIF e correlações, dump com `pca_2010` |
-| 06/12 (`feat/emprego-taxa-pea`) | levas 01–06 (a commitar) | Etapa 3b: `taxa_pea` derivada, especificação da PCA (0005), `gerar_fatores --especificacao`, `pca_2010_taxa_pea`, dump |
-| 06/12 (`feat/ols-completo`) | levas 07–11 (a commitar) | Etapa 4, parte 1: OLS na escala da taxa (IC, AME, replicação TCC, ressalvas), validação comum, `POST /ml/comparacao-modelos` |
-| 06/12 (`feat/selecao-variaveis`) | levas 19–21 (a commitar) | Etapa 4, parte 3: seleção de variáveis com restrição de VIF e `POST /ml/selecao-variaveis` |
-| 06/12 (`feat/random-forest`) | levas 12–18 (a commitar) | Etapa 4, parte 2: partições comuns, RF do TCC, `rf_otimizacao` (0006), otimização com CV aninhada pela CLI, `POST /ml/random-forest`, dump |
+| 06/12 (`feat/emprego-taxa-pea`) | `83ad42f`…`649e96d` | Etapa 3b: `taxa_pea` derivada, especificação da PCA (0005), `gerar_fatores --especificacao`, `pca_2010_taxa_pea`, dump |
+| 06/12 (`feat/ols-completo`) | `df8b82b`…`83fce0d` | Etapa 4, parte 1: OLS na escala da taxa (IC, AME, replicação TCC, ressalvas), validação comum, `POST /ml/comparacao-modelos` |
+| 06/12 (`feat/selecao-variaveis`) | `1bd9e57`…`c61f7bb` | Etapa 4, parte 3: seleção de variáveis com restrição de VIF e `POST /ml/selecao-variaveis` |
+| 06/12 (`feat/random-forest`) | `fc7ed3a`…`17dfe8f` | Etapa 4, parte 2: partições comuns, RF do TCC, `rf_otimizacao` (0006), otimização com CV aninhada pela CLI, `POST /ml/random-forest`, dump |
+| 07/12 (`feat/autocorrelacao-espacial`) | a commitar | Etapa 4, fim: centroides do IBGE (0007), pesos kNN, I de Moran (Cliff e Ord e permutação) no OLS e no RF, dump |
 
 ### Onde parou (diagnóstico da retomada de 21/10)
 
@@ -201,7 +204,7 @@ A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/i
 
 | Tabela | Colunas | Chaves e restrições | Índices |
 |---|---|---|---|
-| `dim_municipios` | `id_dim_municipio`, `cod_ibge` (int), `nome_municipio`, `uf` (2), `regiao` (20) | PK; `UNIQUE(cod_ibge)` | `cod_ibge` (redundante com a UNIQUE), `id_dim_municipio` (redundante com a PK), `uf` |
+| `dim_municipios` | `id_dim_municipio`, `cod_ibge` (int), `nome_municipio`, `uf` (2), `regiao` (20), `latitude` e `longitude` (double, anuláveis, centroide do IBGE, desde a `0007`) | PK; `UNIQUE(cod_ibge)`; CHECKs de coordenadas completas (as duas ou nenhuma) e válidas | `cod_ibge` (redundante com a UNIQUE), `id_dim_municipio` (redundante com a PK), `uf` |
 | `dim_indicadores` | `id_dim_indicador`, `id_ipea` (20, anulável desde a `0003`), `cod_indicador` (50), `nome_indicador`, `explicacao_indicador`, `fonte_indicador` | PK; `UNIQUE(id_ipea)`; `UNIQUE(cod_indicador)`; `UNIQUE(id_ipea, cod_indicador)` (redundante) | `id_ipea` e `cod_indicador` (redundantes) |
 | `fato_indicadores_brutos` | `id_fato`, `id_dim_municipio` (FK), `id_dim_indicador` (FK), `ano_referencia` (smallint), `valor_indicador` (double, not null) | PK; `UNIQUE(ano_referencia, id_dim_municipio, id_dim_indicador)` | `(ano_referencia, id_dim_municipio)` (prefixo da UNIQUE, redundante) |
 | `dim_fatores_pca` | `id_dim_fator`, `cod_fator`, `nome_fator`, `construcao_fator`, `explicacao_fator` | PK; `UNIQUE(cod_fator)` | nenhum. Preenchida pelo catálogo (5 fatores) |
@@ -214,7 +217,8 @@ A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/i
 ### 3.2 Estado do banco
 
 - O schema do banco em execução está em `.claude/schemas/schema.sql`, gerado por `infra/postgres/gerar_schema.sh` (`pg_dump --schema-only` dentro do container; substitui o antigo `schemas_postgres.md`, escrito à mão). Em 06/12 ele confirmou `cod_ibge integer` e os dois índices de `consolidado_modelagem` que divergiam do ORM (abaixo). Em 23/11 o banco de dev respondeu às rotas com 41 indicadores, 11.603 linhas em `agregar-indicador` por município (pop ≥ 100 mil) e 282 municípios no OLS.
-- **Dump versionado desde 06/12 (Etapa 4, `feat/random-forest`):** `infra/postgres/backup_fatores_violencia_20261206_212441.dump` (2,6 MB, migração 0006, com a otimização `rf_2010_n200`, padrão de 2010; restaurado num banco descartável com as mesmas contagens). As demais contagens são as do dump da Etapa 3b, descrito a seguir. **Dump da Etapa 3b:** `backup_fatores_violencia_20261206_204607.dump` (2,6 MB, migração 0005). Contagens: `dim_municipios` 5.596; `dim_indicadores` 43; `fato_indicadores_brutos` 316.516 (227.851 de 2010 + 5.565 de `taxa_pea` 2010 + 83.100 de `taxa_mvi` 2008–2022); `dim_fatores_pca` 5; `pca_ajuste` 3 (`legado_2010`, padrão de 2010, `pca_2010` e `pca_2010_taxa_pea`); `pca_fator_ajuste` 10 e `pca_carga` 36; `consolidado_modelagem` 846 (282 por ajuste). Restaurado num banco descartável com as mesmas contagens. Substitui o dump das 18:25 (Etapa 3: 42 indicadores, 2 ajustes, migração 0004).
+- **Dump versionado desde 07/12 (`feat/autocorrelacao-espacial`):** `infra/postgres/backup_fatores_violencia_20261207_172129.dump` (2,6 MB, migração 0007, com os centroides de 5.570 municípios; os 26 códigos restantes de `dim_municipios` são os "ignorados" da base de 2010, `xx999x9`). Restaurado num banco descartável: contagens e md5 dos centroides iguais aos do banco de dev. Substitui o dump de 06/12, 21:24, descrito a seguir.
+- **Dump de 06/12 (Etapa 4, `feat/random-forest`):** `backup_fatores_violencia_20261206_212441.dump` (2,6 MB, migração 0006, com a otimização `rf_2010_n200`, padrão de 2010; restaurado num banco descartável com as mesmas contagens). As demais contagens são as do dump da Etapa 3b, descrito a seguir. **Dump da Etapa 3b:** `backup_fatores_violencia_20261206_204607.dump` (2,6 MB, migração 0005). Contagens: `dim_municipios` 5.596; `dim_indicadores` 43; `fato_indicadores_brutos` 316.516 (227.851 de 2010 + 5.565 de `taxa_pea` 2010 + 83.100 de `taxa_mvi` 2008–2022); `dim_fatores_pca` 5; `pca_ajuste` 3 (`legado_2010`, padrão de 2010, `pca_2010` e `pca_2010_taxa_pea`); `pca_fator_ajuste` 10 e `pca_carga` 36; `consolidado_modelagem` 846 (282 por ajuste). Restaurado num banco descartável com as mesmas contagens. Substitui o dump das 18:25 (Etapa 3: 42 indicadores, 2 ajustes, migração 0004).
 - **Migrações 0003 e 0004 (06/12):** aplicadas no banco de dev e testadas em `downgrade` e `upgrade`; a 0004 criou o `legado_2010` a partir dos 282 escores existentes.
 - O dump anterior (`backup_fatores_violencia_20261108_201636.dump`, de 08/11, pg_dump 17.10, formato custom, sem dono nem privilégios) substituiu o de 27/08. Nele `cod_ibge` já é `integer`, alinhado ao ORM. Os índices de `consolidado_modelagem` ainda **divergem do ORM**: o índice `(ano_referencia, taxa_violencia)` se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`) e existe um `ix_consolidado_ano_taxa_desc` `(ano_referencia, taxa_violencia DESC NULLS LAST)` que o ORM não declara. A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
 - **Alembic (06/12):** `0001_baseline` reproduz o schema do banco como estava, inclusive os dois índices divergentes (verificado num banco descartável: diff vazio contra o de dev). `0002_concilia_indices_orm` renomeia `ix_consolidado_ano_uf` → `ix_consolidado_ano_taxa` e remove o `ix_consolidado_ano_taxa_desc`. No banco de dev: `alembic stamp 0001` → `upgrade head`; `alembic check` sem diferenças. Banco novo: `alembic upgrade head`. Backup anterior ao stamp guardado fora do repositório. O dump versionado ainda é o de 08/11 (sem a tabela `alembic_version`); será regenerado quando os dados mudarem (Etapa 2).
@@ -258,7 +262,7 @@ Existiam **duas medidas diferentes com o mesmo nome**:
 5. A vigência dos códigos IBGE (5.565 municípios em 2010, 5.570 em 2022) e a marcação de quais entram na amostra.
 6. ~~Migrations (Alembic) e `CHECK` de domínio (ano válido, taxa ≥ 0).~~ Feito em 06/12 (Etapas 1 e 2).
 7. ~~Suporte a versões de PCA: `consolidado_modelagem` tem 5 colunas de fator fixas e não comporta mais de uma versão.~~ Feito em 06/12: cada linha pertence a um ajuste (`id_pca_ajuste`).
-8. Geometrias ou centroides municipais, para o mapa coroplético e para a matriz de vizinhança do I de Moran.
+8. ~~Centroides municipais, para a matriz de vizinhança do I de Moran.~~ Feito em 07/12 (`0007`). As geometrias para o mapa coroplético (Etapa 6): a malha municipal 2024 do IBGE (277 MB, 5.573 feições) está em `dados_geo/` (ignorada pelo git), à espera do script de simplificação (roadmap 5.6).
 
 ---
 
@@ -276,7 +280,8 @@ Existiam **duas medidas diferentes com o mesmo nome**:
 | Random Forest | `machine_learning/random_forest.py`, `workers/random_forest_workers.py` | reproduz o pickle do TCC; dentro e fora da amostra, impureza, permutação fora da amostra, PDP, validação temporal | sim (`POST /api/ml/random-forest`) |
 | Seleção de variáveis | `machine_learning/selecao_variaveis.py`, `workers/selecao_workers.py` | exaustiva (≤ 25 mil combinações), forward, backward, substituição; VIF centrado; critério fora da amostra; avaliação aninhada | sim (`POST /api/ml/selecao-variaveis`) |
 | Otimização do RF | `machine_learning/otimizacao_rf.py`, `services/otimizacao_rf_service.py`, `etl/otimizar_random_forest.py` | busca aleatória com CV aninhada, PCA no treino de cada fold externo; gravada em `rf_otimizacao` | só leitura (`GET /api/ml/random-forest/otimizacoes`) |
-| ICC, I de Moran | — | ausente | — |
+| I de Moran | `machine_learning/autocorrelacao_espacial.py` | pesos kNN sobre os centroides do IBGE; Cliff e Ord nos resíduos de OLS, permutação na taxa e nos resíduos do RF; testado contra a fórmula densa, a variância clássica e Monte Carlo (§4.10) | sim (OLS e RF) |
+| ICC | — | ausente (Etapa 5) | — |
 
 ### 4.2 PCA temática
 
@@ -497,7 +502,7 @@ Desde a Etapa 4 (06/12), a validação comum (`machine_learning/validacao.py`) a
 
 ### 4.8 Ressalvas e questões em aberto
 
-**Ressalvas que devem acompanhar os resultados** (desde a Etapa 4, no campo `ressalvas` de toda resposta de modelo, com os textos de `machine_learning/ressalvas.py` e os específicos de cada modelo: reversão da transformação, replicação do TCC, importância do RF, validação temporal, inferência pós-seleção):
+**Ressalvas que devem acompanhar os resultados** (desde a Etapa 4, no campo `ressalvas` de toda resposta de modelo, com os textos de `machine_learning/ressalvas.py` e os específicos de cada modelo: reversão da transformação, replicação do TCC, importância do RF, validação temporal, inferência pós-seleção; desde 07/12, a do I de Moran):
 - associação não é causalidade;
 - a unidade de análise é o município, o que não autoriza inferência sobre indivíduos (falácia ecológica);
 - R² dentro da amostra não é desempenho preditivo.
@@ -509,7 +514,7 @@ Desde a Etapa 4 (06/12), a validação comum (`machine_learning/validacao.py`) a
 - a PCA de 2022: projetar nos loadings de 2010 ou reajustar (a CLI já faz as duas coisas: `--projetar-com pca_2010` ou ajuste próprio);
 - MixedModels.jl ou statsmodels;
 - a estrutura de grupos do multinível (a partição para comparar modelos foi fixada em 06/12: RepeatedKFold 5×3, semente 42);
-- os pesos espaciais para o I de Moran;
+- ~~os pesos espaciais para o I de Moran~~ (07/12: kNN com k = 5 como padrão, sensibilidade pelo `k_vizinhos`); falta decidir se a validação comum ganha uma CV por blocos espaciais (por UF) e se entram modelos espaciais (§4.10);
 - São Paulo e a cauda do fator População (§4.6): log da população antes da PCA, modelo robusto ou só reportar;
 - a especificação padrão da PCA de 2010 (`tcc` ou `taxa_pea`; §4.2 e §4.6).
 
@@ -529,6 +534,29 @@ Pedido do autor: escolher n variáveis e ver a combinação com VIF ≤ limite e
   | forward, avaliação aninhada | muda entre os folds (rede de esgoto, desocupação e renda do 5º mais pobre em todos) | — | 0,187 ± 0,178 |
 
   O otimismo da seleção (0,257 → 0,187) é o que a ressalva de inferência pós-seleção descreve. Comparar com a RLM dos 5 fatores (0,110 fora da amostra, §4.6) é comparar um procedimento supervisionado com uma redução não supervisionada; nenhum dos dois números autoriza leitura causal das variáveis escolhidas.
+
+### 4.10 Autocorrelação espacial (I de Moran; Etapa 4, 07/12, branch `feat/autocorrelacao-espacial`)
+
+O TCC não testa dependência espacial (o PDF não menciona Moran nem autocorrelação espacial). O diagnóstico é novo, sem número de referência a replicar; a validação é feita contra fórmulas conhecidas e dados sintéticos (`tests/test_autocorrelacao_espacial.py`).
+
+- **Coordenadas:** centroides da malha municipal vigente do IBGE (API de malhas v3, metadados da malha; 5.570 municípios, graus decimais com 4 casas, ~11 m), baixados uma vez por `backend/scripts/baixar_centroides_ibge_manual.py` para `dados_legado/centroides_municipios_ibge.parquet` (88 kB; sha256 `bf73f8eb…78f8`, 07/12/2026) e gravados em `dim_municipios` por `etl.carga_centroides`. Os 282 municípios da amostra têm centroide.
+- **Pesos:** k vizinhos mais próximos pela distância de grande círculo (haversine), W padronizada na linha (cada vizinho pesa 1/k) e, portanto, assimétrica. A amostra de municípios grandes não é contígua, por isso kNN e não contiguidade. Padrão k = 5 (`k_vizinhos` de 2 a 20 no payload). Com k = 5, a distância ao vizinho tem mediana de 59 km e máximo de 1.449 km (Norte), num único componente conexo. Empates de distância são resolvidos pela ordem das linhas (código IBGE).
+- **Inferência:** nos resíduos de OLS, momentos exatos de Cliff e Ord para e = Mε (M = I − X(X'X)⁻¹X'), sob erros normais e independentes; os traços saem da QR de X e de produtos esparsos, sem matriz n × n. Na taxa e nos resíduos fora da amostra do RF, permutação (999, semente 42; p unilateral na direção do observado). A permutação também acompanha os resíduos de OLS, como referência aproximada (resíduos de OLS não são permutáveis).
+- **Verificado nos testes:** I calculado à mão (4 pontos); I igual à fórmula densa; traços iguais aos da álgebra densa (10⁻¹⁰); com X só com a constante, E[I] = −1/(n − 1) e Var[I] igual à variância clássica sob normalidade (S0, S1, S2); média e variância do I de 20 mil réplicas de resíduos sob H0 iguais aos momentos analíticos (Monte Carlo); campo espacial suave detectado e ruído iid não.
+
+**Resultados de 2010** (282 municípios, ajuste `legado_2010`; RLM-BC com HC3, como na API):
+
+| Vetor | k = 4 | k = 5 | k = 6 | k = 8 |
+|---|---|---|---|---|
+| Taxa de MVI (y) | 0,611 | 0,569 | 0,527 | 0,491 |
+| Resíduos da RLM | 0,530 | 0,488 | 0,446 | 0,383 |
+| Resíduos da RLM-BC | 0,494 | 0,460 | 0,435 | 0,379 |
+
+E[I] ≈ −0,0098 nos resíduos; todos os z analíticos entre 13,4 e 15,0 (p < 10⁻⁴⁰), e todas as permutações no mínimo possível (p = 0,001). Com k = 5: RLM-BC sobre o `pca_2010_taxa_pea`, I = 0,453 (z = 13,8); resíduos fora da amostra do RF do TCC, I = 0,385 (z por permutação = 11,6).
+
+*Exploratório (script, fora do código):* com 26 indicadoras de UF no RLM-BC, o I dos resíduos cai para 0,127 (E = −0,057; z = 6,2; p = 4,5 × 10⁻¹⁰), e o R² na escala Box-Cox sobe de 0,229 para 0,584; só as indicadoras de UF, sem os fatores, dão I = 0,153 e R² = 0,470.
+
+**Leitura.** A taxa de MVI de 2010 é aglomerada no espaço, e os cinco fatores quase não reduzem essa estrutura: o I dos resíduos (0,46) fica perto do da própria taxa (0,57). O pressuposto de erros independentes da RLM-BC não se sustenta, e os erros-padrão e p-valores do TCC (Tabelas 8 a 10) são otimistas: o HC3 corrige heterocedasticidade, não dependência. A maior parte da dependência está entre UFs, o que é coerente com a escolha do multinível por UF no TCC (ICC = 0,553) e sugere que o intercepto aleatório da Etapa 5 deve absorvê-la em boa parte, mas não toda: sobra dependência dentro das UFs, talvez ligada às regiões metropolitanas (**não verificado**). O RF, que não recebe a localização, deixa a mesma estrutura nos resíduos fora da amostra. Duas consequências de método: (i) com resíduos autocorrelacionados, a validação cruzada com folds aleatórios (§4.6) tende a ser otimista, porque vizinhos caem no treino e no teste; uma CV por blocos espaciais (por exemplo, por UF) daria uma estimativa mais conservadora; (ii) tratar a dependência exige outro desenho (efeitos regionais, modelo de defasagem ou de erro espacial), e nenhum deles transforma a associação em efeito causal.
 
 ---
 
@@ -572,6 +600,8 @@ Pedido do autor: escolher n variáveis e ver a combinação com VIF ≤ limite e
 | `machine_learning/random_forest.py` | Hiperparâmetros do RF do TCC (`HIPERPARAMETROS_TCC`), `novo_random_forest` (`n_jobs=1`), `particao_tcc` e `avaliar_random_forest`. |
 | `machine_learning/selecao_variaveis.py` | `Avaliador` (Gram, VIF, métricas), `selecionar` (exaustivo, forward, backward, substituição) e `avaliar_selecao_aninhada`. |
 | `workers/selecao_workers.py`, `services/selecao_service.py`, `schemas/schema_selecao.py` | Worker (seleção + OLS da melhor + ressalvas), serviço (validação das candidatas, amostra) e contratos. |
+| `machine_learning/autocorrelacao_espacial.py` | Haversine, pesos kNN esparsos (`pesos_knn`), I de Moran, momentos de Cliff e Ord para resíduos de OLS, permutação e o bloco `diagnostico_espacial` das respostas. |
+| `etl/carga_centroides.py`, `backend/scripts/baixar_centroides_ibge_manual.py` | Carga idempotente dos centroides em `dim_municipios` e o download único do IBGE que gera o parquet. |
 | `machine_learning/particoes.py` | Partições comuns da validação cruzada (RepeatedKFold 5×3, semente 42). |
 | `machine_learning/otimizacao_rf.py` | Espaço de busca, sorteio, contextos da CV aninhada, avaliação de lotes, escolha, resumo e o procedimento sequencial de referência. |
 | `workers/random_forest_workers.py` | `worker_random_forest` (payload com y × ŷ e ressalvas) e os workers da otimização. |
@@ -588,9 +618,9 @@ Pedido do autor: escolher n variáveis e ver a combinação com VIF ≤ limite e
 | `etl/gerar_fatores.py` | CLI da PCA: ajusta ou projeta um ano e grava o ajuste completo numa transação. |
 | `machine_learning/temas_pca.py` | Especificações da PCA temática (`ESPECIFICACOES`: `tcc`, com as 18 variáveis do estudo, e `taxa_pea`), âncoras de sinal, população mínima e indicador Y. |
 | `backend/scripts/reproduzir_2010.sh` | Reconstrói os dados de 2010 do zero (migrações, cargas, escores do TCC e `pca_2010`). |
-| `backend/alembic.ini`, `backend/migrations/` | Alembic assíncrono: `env.py`, modelo `script.py.mako` e as versões `0001_baseline`, `0002_concilia_indices_orm`, `0003_corrige_codigos`, `0004_pca_versionada`, `0005_especificacao_pca` e `0006_rf_otimizacao`. |
-| `dados_legado/*.parquet` | Base de 2010 (5.596 municípios), fatores dos 282 em duas cópias (float32 com `COD`; float64 sem `COD`) e, desde 06/12, a série de MVI 2008–2022 (`taxas_mvi_2008_2022.parquet`, cópia byte a byte do legado, sha256 `b46aaa8b…26dd5d`). |
-| `backend/tests/` | 108 testes pytest (13 novos na Etapa 2: ETL, catálogo, COPY, filtro por ajuste; 23 na Etapa 3: PCA contra o TCC e as Tabelas 4 a 7, projeção, âncoras, amostra, CLI, rotas da PCA; 8 na Etapa 3b: `taxa_pea`, especificações, variante da PCA), sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
+| `backend/alembic.ini`, `backend/migrations/` | Alembic assíncrono: `env.py`, modelo `script.py.mako` e as versões `0001_baseline`, `0002_concilia_indices_orm`, `0003_corrige_codigos`, `0004_pca_versionada`, `0005_especificacao_pca`, `0006_rf_otimizacao` e `0007_centroides_municipios`. |
+| `dados_legado/*.parquet` | Base de 2010 (5.596 municípios), fatores dos 282 em duas cópias (float32 com `COD`; float64 sem `COD`) e, desde 06/12, a série de MVI 2008–2022 (`taxas_mvi_2008_2022.parquet`, cópia byte a byte do legado, sha256 `b46aaa8b…26dd5d`) e, desde 07/12, os centroides do IBGE (`centroides_municipios_ibge.parquet`, sha256 `bf73f8eb…78f8`). |
+| `backend/tests/` | 200 testes desde 07/12 (16 do I de Moran: referências da estatística, rotas do OLS e do RF com os centroides versionados). Na Etapa 3b eram 108 testes pytest (13 novos na Etapa 2: ETL, catálogo, COPY, filtro por ajuste; 23 na Etapa 3: PCA contra o TCC e as Tabelas 4 a 7, projeção, âncoras, amostra, CLI, rotas da PCA; 8 na Etapa 3b: `taxa_pea`, especificações, variante da PCA), sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
 | `backend/scripts/` | Scripts manuais (Ipeadata, consulta ao banco e PCA), fora da coleta do pytest e da imagem. |
 | `backend/Dockerfile` | Build em dois estágios (uv 0.11.26, venv em `/opt/venv`, `COPY src/`) com runtime non-root e `--proxy-headers --forwarded-allow-ips`. |
 | `backend/.dockerignore` | Lista branca: só `pyproject.toml`, `requirements.txt` e `src/` (sem `src/tests` e `dados_legado`). |
@@ -600,7 +630,7 @@ Pedido do autor: escolher n variáveis e ver a combinação com VIF ≤ limite e
 | `docker-compose.yml` | Sobe nginx, postgres e backend (healthcheck em `/api/health`), com portas em `${APP_BIND_IP:-127.0.0.1}`; o serviço de frontend está comentado. |
 | `infra/nginx/nginx.conf` + `snippets/` | TLS, cabeçalhos de segurança por location, CSP, gzip, rate limit (API e `/api/ml/`) e proxy de `/api`. |
 | `infra/nginx/certs/` (ignorado, exceto o README) | `local.pem` e `local-key.pem`, gerados em cada máquina (§7.1). Os antigos `certificado.crt`/`chave.key` do KDE não são mais usados e podem ser apagados. |
-| `infra/postgres/backup_*.dump` | Dump de 06/12, 20:46 (formato custom do pg_dump, migração 0005, com `legado_2010`, `pca_2010` e `pca_2010_taxa_pea`). |
+| `infra/postgres/backup_*.dump` | Dump de 07/12, 17:21 (migração 0007, com os centroides). Antes: dump de 06/12, 20:46 (formato custom do pg_dump, migração 0005, com `legado_2010`, `pca_2010` e `pca_2010_taxa_pea`). |
 | `infra/postgres/gerar_dump.sh`, `restaurar_banco.sh` | Geram o dump a partir do container e o carregam em outra máquina. |
 | `infra/postgres/gerar_schema.sh` | `pg_dump --schema-only` dentro do container → `.claude/schemas/schema.sql`. |
 | `README.md`, `roadmap.md`, `novos.md` | README reescrito em 06/12 (ganhos sobre o TCC, metodologia, documentação técnica, árvore real); roadmap original e ideias soltas do autor. |
@@ -688,14 +718,18 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
 cd backend
 uv lock --check                                   # lock coerente com o pyproject
 uv sync                                           # runtime = requirements.txt, mais o grupo dev
-uv run alembic upgrade head                       # banco de dev em 0006 (head)
+uv run alembic upgrade head                       # banco de dev em 0007 (head)
 uv run alembic check                              # → "No new upgrade operations detected."
-uv run pytest                                     # → 184 passed (~20 s; inclui o pool forkserver de verdade)
+uv run pytest                                     # → 200 passed (~20 s; inclui o pool forkserver de verdade)
 uv run ruff check src tests scripts migrations    # → 32 achados, todos em arquivos não tocados (multinível, Ipeadata, um script)
 uv run mypy src/novos_fatores_violencia           # → 4 erros em 2 arquivos (mixed_models_regression, api_ipea); o resto limpo
 
 # Dados de 2010 do zero (idempotente; num banco já carregado informa 0 linhas alteradas)
 ./scripts/reproduzir_2010.sh                      # ~5 s; POSTGRES_DB=<outro> para um banco descartável
+
+# Centroides do IBGE (já no reproduzir_2010.sh; o download só se a malha mudar)
+uv run python scripts/baixar_centroides_ibge_manual.py              # rede; regrava o parquet e imprime o sha256
+uv run python -m novos_fatores_violencia.etl.carga_centroides      # → 5570 alterados na 1ª vez, 0 depois
 
 # PCA de um ano (grava o ajuste; reinicie o backend depois, para limpar o cache)
 uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano 2010 --substituir   # → pca_2010
@@ -749,6 +783,13 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 #   POST /api/ml/selecao-variaveis {} → 200 em 3,1 s (exaustivo; a combinação de §4.9, R² fora 0,270)
 #   POST /api/ml/selecao-variaveis {"metodo":"forward","avaliacao_aninhada":true} → 200 em 0,2 s (0,257; aninhada 0,187)
 #   POST /api/ml/selecao-variaveis {"candidatas":["gini","taxa_mvi"]} → 422 (desfecho)
+# Acrescentados em 07/12 (I de Moran; backend reconstruído):
+#   POST /api/ml/regressao-linear {} → 200 em 1,5 s; autocorrelacao_espacial: n 282, k 5,
+#        I resíduos 0,460 (z 14,05), I taxa 0,569, 6 ressalvas
+#   POST /api/ml/regressao-linear {"transformation":"nenhuma","cov_type":"nonrobust","k_vizinhos":8}
+#        → R² 0,2118, I resíduos 0,383; {"ajuste_pca":"pca_2010_taxa_pea"} → I 0,453; {"k_vizinhos":1} → 422
+#   POST /api/ml/random-forest {} → 200 em 5,9 s; fora da amostra: folds 0,221, I resíduos 0,385 (z perm. 11,55)
+#   POST /api/ml/selecao-variaveis {} → 200 em 3,2 s (OLS da melhor sem Moran: indicadores brutos)
 ```
 
 ### 7.2 Não executado
@@ -767,6 +808,25 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-07 (Etapa 4, fim: I de Moran, branch `feat/autocorrelacao-espacial`)
+
+- **Início da sessão:** as 21 levas de 06/12 já eram commits em `main` (= `origin/main`, `c61f7bb`); branch nova a partir dele.
+- **Alterações (sem commits, à espera da aprovação do autor):**
+  - `backend/scripts/baixar_centroides_ibge_manual.py` e `dados_legado/centroides_municipios_ibge.parquet` (5.570 centroides do IBGE);
+  - migração `0007_centroides_municipios` (`dim_municipios.latitude/longitude`, CHECKs) e o ORM;
+  - `etl/carga_centroides.py` e o passo novo no `reproduzir_2010.sh` (agora 6 passos);
+  - `machine_learning/autocorrelacao_espacial.py` e os testes de referência;
+  - OLS e RF: `get_fatores(get_coordenadas=True)`, `k_vizinhos` no payload e na chave do cache, `diagnosticos.autocorrelacao_espacial` (OLS) e `fora_amostra.autocorrelacao_espacial` (RF), ressalva do Moran; a amostra do OLS passou a ser ordenada por código IBGE (a permutação depende da ordem);
+  - dump novo (o de 06/12, 21:24, saiu) e `.claude/schemas/schema.sql` regenerado.
+- **Verificado:**
+  - testes de referência (§4.10); 200 testes; ruff limpo nos arquivos tocados (32 achados antigos em outros arquivos); mypy só com os 4 erros antigos;
+  - migração `0007` em `upgrade`, `downgrade` e `upgrade`; `alembic check` limpo; backup anterior fora do repositório;
+  - carga dos centroides idempotente (5.570 alterados, depois 0); `reproduzir_2010.sh` num banco descartável igual ao de dev (contagens e md5 dos centroides); dump restaurado num banco descartável com as mesmas contagens (bancos removidos);
+  - backend reconstruído e smoke test pelo nginx (§7.1).
+- **Achado:** §4.10 (resíduos com I = 0,46; efeitos fixos de UF levam a 0,13).
+- **Malha municipal:** `BR_Municipios_2024` (SIRGAS 2000) copiada para `dados_geo/BR_Municipios_2024/` (ignorada pelo git; `.shp` com sha256 `679c5818…`, idêntico ao original); campos lidos do `.dbf` (`CD_MUN`, `NM_MUN`, `SIGLA_UF`, `AREA_KM2` etc.). Ainda não usada: a simplificação para o mapa entra no roadmap 5.6.
+- **Pendências:** commits e merge (decisão do autor); decisões de §4.8 (São Paulo, especificação padrão, CV por blocos espaciais, modelos espaciais); Etapa 5 (multinível com MixedModels.jl, com o Moran dos resíduos condicionais).
 
 ### 2026-12-06 (Etapa 4, parte 3, branch `feat/selecao-variaveis`)
 

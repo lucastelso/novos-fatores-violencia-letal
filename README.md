@@ -21,7 +21,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Variável dependente sem ambiguidade** | Duas variáveis diferentes com o mesmo nome `TAXA_VIOLENCIA`: homicídios do DATASUS por habitante na base completa e a taxa de MVI do IPEA na base de modelagem (diferentes em 281 dos 282 municípios) | Códigos distintos no catálogo (`taxa_mvi`, a variável dependente, e `taxa_homicidios_datasus`), cada um com definição e fonte | Feito |
 | **Métricas comparáveis entre modelos** | O R² ≈ 0,617 (multinível) e o R² ≈ 0,683 (*random forest*) vinham de métricas, alvos e partições diferentes | Todos os modelos avaliados nas mesmas partições de validação cruzada repetida (5×3) e com as mesmas métricas, na escala da taxa. Fora da amostra, o R² do RLM cai de 0,212 para 0,110 e o do *random forest* do TCC, de 0,734 para 0,221 | Feito (multinível na Etapa 5) |
 | **Validação sem vazamento de informação** | PCA, padronização, λ da Box-Cox e hiperparâmetros ajustados na amostra inteira antes de qualquer partição | Padronização, PCA temática, λ da Box-Cox e modelo ajustados apenas no treino de cada partição; a amostra completa continua sendo usada para a inferência sobre os coeficientes de 2010, como na replicação | Feito |
-| **Pressupostos verificados de forma sistemática** | Normalidade, heterocedasticidade e VIF | Acrescenta intervalos de confiança, ICC, autocorrelação espacial dos resíduos (I de Moran) e dependência parcial (PDP) para o *random forest* | Parcial |
+| **Pressupostos verificados de forma sistemática** | Normalidade, heterocedasticidade e VIF | Acrescenta intervalos de confiança, autocorrelação espacial dos resíduos (I de Moran, com vizinhança pelos centroides do IBGE), dependência parcial (PDP) para o *random forest* e o ICC | Parcial (ICC com o multinível, na Etapa 5) |
 | **Ressalvas explícitas** | Interpretações causais implícitas ("a educação exerce efeito redutor") | Toda resposta de modelo acompanha as ressalvas de associação × causalidade, de falácia ecológica e de desempenho dentro × fora da amostra | Feito |
 
 ### 1.2 Reprodutibilidade e extensão para 2022
@@ -45,7 +45,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
 | **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo | Planejado (Etapa 6) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
-| **Testes** | Nenhum | 184 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
+| **Testes** | Nenhum | 200 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
 
 ---
 
@@ -85,7 +85,7 @@ O sinal de um componente principal é arbitrário (v e −v explicam a mesma var
 4. **RLMM-BC**: modelo multinível com Box-Cox, municípios no nível 1 e UFs no nível 2, intercepto e inclinação do fator Emprego aleatórios, estimado por máxima verossimilhança restrita (REML).
 5. **RFR**: *random forest regressor*.
 
-Os pressupostos dos modelos paramétricos são verificados por Shapiro-Wilk e Shapiro-Francia (normalidade dos resíduos), Breusch-Pagan (heterocedasticidade) e VIF (multicolinearidade). No modelo multinível, acrescentam-se o ICC e os R² marginal e condicional de Nakagawa e Schielzeth. Por se tratar de unidades territoriais, a autocorrelação espacial dos resíduos (I de Moran) também é testada.
+Os pressupostos dos modelos paramétricos são verificados por Shapiro-Wilk e Shapiro-Francia (normalidade dos resíduos), Breusch-Pagan (heterocedasticidade) e VIF (multicolinearidade). No modelo multinível, acrescentam-se o ICC e os R² marginal e condicional de Nakagawa e Schielzeth. Por se tratar de unidades territoriais, a autocorrelação espacial dos resíduos (I de Moran) também é testada (seção 2.8).
 
 ### 2.5 Sobre os números de destaque do estudo original
 
@@ -119,12 +119,19 @@ Como alternativa à PCA, o painel procura, entre os indicadores do ano (exceto o
 
 Nas 18 variáveis da PCA de 2010, com k = 5 e VIF ≤ 10, a busca exaustiva avalia 8.568 combinações (3.848 são rejeitadas pelo VIF), e a melhor (água encanada, rede de esgoto, vulneráveis à pobreza, extremamente pobres e desocupação) tem R² fora da amostra de 0,270; os métodos gulosos chegam a outra combinação, com 0,257. Esse número, porém, é otimista, porque é o critério com que a combinação foi escolhida entre milhares. Refazendo a seleção inteira no treino de cada partição externa (avaliação aninhada), o *forward* estima 0,187 ± 0,178, e as variáveis escolhidas mudam de uma partição para outra (rede de esgoto, desocupação e renda do quinto mais pobre aparecem em todas). Os p-valores e intervalos do modelo escolhido também ficam otimistas (inferência pós-seleção), e a resposta da API traz essa ressalva. A comparação com a RLM sobre os cinco fatores (0,110 fora da amostra) opõe um procedimento supervisionado a uma redução que não olha y.
 
-### 2.8 Ressalvas de interpretação
+### 2.8 Dependência espacial dos resíduos
+
+O estudo original não testou a dependência espacial. Aqui, a vizinhança entre os municípios da amostra é definida pelos k vizinhos mais próximos (k = 5 por padrão), segundo a distância de grande círculo entre os centroides oficiais do IBGE, com pesos padronizados na linha. A escolha de vizinhos mais próximos, e não de contiguidade, decorre de a amostra reunir apenas municípios com 100 mil habitantes ou mais, que raramente fazem fronteira entre si. Nos resíduos dos modelos de mínimos quadrados, o I de Moran é avaliado pelos momentos exatos de Cliff e Ord (1981), que consideram que os resíduos são uma projeção dos erros; na taxa observada e nos resíduos fora da amostra do *random forest*, por permutação (999 réplicas, semente fixa).
+
+Em 2010, a taxa de MVI é fortemente aglomerada no espaço (I = 0,569), e os cinco fatores pouco reduzem essa estrutura: o I dos resíduos do RLM-BC é 0,460 (z = 14,1; p < 10⁻⁴⁰), resultado estável para k entre 4 e 8 (de 0,49 a 0,38). Os resíduos fora da amostra do *random forest* repetem o padrão (I = 0,385). O pressuposto de independência dos erros, portanto, não se sustenta, e os erros-padrão e p-valores do RLM-BC são otimistas mesmo com a correção HC3, que trata a heterocedasticidade, mas não a dependência. Numa análise exploratória, a inclusão de efeitos fixos de UF reduz o I dos resíduos para 0,127, ainda significativo (z = 6,2): a maior parte da dependência se dá entre UFs, o que dá respaldo à estrutura multinível do estudo, mas resta dependência dentro delas. Daí decorrem duas implicações. A validação cruzada com partições aleatórias tende a superestimar o desempenho fora da amostra quando os resíduos são espacialmente autocorrelacionados (Roberts et al., 2017), e uma validação por blocos espaciais fica proposta como análise de sensibilidade. O tratamento da dependência exige um desenho que a modele (efeitos regionais ou modelos espaciais), o que não altera o caráter associativo das conclusões.
+
+### 2.9 Ressalvas de interpretação
 
 - **Associação não é causalidade.** O desenho é observacional e transversal: os coeficientes descrevem associações condicionais, não efeitos causais. Uma afirmação causal exigiria outro desenho (painel com efeitos fixos, variáveis instrumentais, experimentos naturais).
 - **Falácia ecológica.** Os dados são municipais e não autorizam inferências sobre indivíduos.
 - **Desempenho preditivo.** R² calculado dentro da amostra mede ajuste, não capacidade de previsão. A capacidade preditiva é avaliada fora da amostra (validação cruzada e anos posteriores).
 - **Importância de variáveis no *random forest*.** Não tem direção nem interpretação causal e é afetada por preditores correlacionados.
+- **Dependência espacial.** Os resíduos são espacialmente autocorrelacionados (seção 2.8): erros-padrão e p-valores de modelos que supõem independência entre os municípios são otimistas.
 
 ---
 
@@ -155,7 +162,7 @@ Princípios: E/S sempre assíncrona; trabalho de CPU sempre num *pool* de proces
 
 | Tabela | Conteúdo |
 |---|---|
-| `dim_municipios` | Um registro por código IBGE (5.596 na base de 2010; municípios novos de 2022 entram sem mudança de schema) |
+| `dim_municipios` | Um registro por código IBGE (5.596 na base de 2010; municípios novos de 2022 entram sem mudança de schema), com o centroide do IBGE (latitude e longitude), base dos pesos espaciais |
 | `dim_indicadores` | Catálogo dos indicadores (`etl/catalogo.py`): código, nome, definição e fonte |
 | `fato_indicadores_brutos` | Observações em formato longo: município × indicador × ano |
 | `dim_fatores_pca` | Os cinco fatores temáticos, as variáveis que os compõem e a interpretação (Tabela 6 do TCC) |
@@ -183,7 +190,7 @@ novos-fatores-violencia-letal/
 │   │   ├── models/            # ORM SQLAlchemy (schema)
 │   │   ├── schemas/           # contratos Pydantic da API
 │   │   ├── etl/               # catálogo, fontes, cargas (COPY + upsert) e geração da PCA, por linha de comando
-│   │   ├── dados_legado/      # dados versionados (parquet): base de 2010, série MVI 2008–2022, escores do TCC
+│   │   ├── dados_legado/      # dados versionados (parquet): base de 2010, série MVI 2008–2022, escores do TCC, centroides do IBGE
 │   │   └── main.py
 │   ├── migrations/            # migrações Alembic
 │   ├── tests/                 # pytest, sem banco
@@ -213,7 +220,7 @@ novos-fatores-violencia-letal/
      docker compose up -d postgres_db
      cd backend && uv sync && ./scripts/reproduzir_2010.sh && cd ..
      ```
-     O script aplica as migrações, carrega o catálogo, os indicadores de 2010, a série de MVI de 2008 a 2022 e os escores da PCA do TCC (ajuste `legado_2010`, o padrão de 2010) e recalcula a PCA de 2010 pelo pipeline (ajuste `pca_2010`). Cada passo é idempotente e informa quantas linhas inseriu ou alterou;
+     O script aplica as migrações, carrega o catálogo, os indicadores de 2010, a série de MVI de 2008 a 2022, os centroides municipais do IBGE e os escores da PCA do TCC (ajuste `legado_2010`, o padrão de 2010) e recalcula a PCA de 2010 pelo pipeline (ajuste `pca_2010`). Cada passo é idempotente e informa quantas linhas inseriu ou alterou;
    - **a partir do dump versionado:**
      ```bash
      ./infra/postgres/restaurar_banco.sh        # sobe o postgres e restaura o dump mais recente
@@ -231,7 +238,7 @@ novos-fatores-violencia-letal/
 ```bash
 cd backend
 uv sync                                         # ambiente idêntico ao uv.lock
-uv run pytest                                   # 100 testes, sem banco
+uv run pytest                                   # 200 testes, sem banco
 uv run ruff check src tests scripts migrations  # estilo
 uv run mypy src/novos_fatores_violencia         # tipagem estrita
 ```
@@ -239,6 +246,8 @@ uv run mypy src/novos_fatores_violencia         # tipagem estrita
 Mudanças no schema são feitas só por migração (`uv run alembic revision -m "..."`, `upgrade` e `downgrade` escritos à mão, conferidos com `uv run alembic check`). Depois de migrar, `./infra/postgres/gerar_schema.sh` atualiza o schema de referência em `.claude/schemas/schema.sql`; depois de mudar dados, `./infra/postgres/gerar_dump.sh` gera um novo dump (apague o anterior). Depois de uma carga de dados, reinicie o backend para esvaziar o cache.
 
 Cargas avulsas: `uv run python -m novos_fatores_violencia.etl.carregar --catalogo --fonte <nome>` (as fontes estão em `etl/fontes.py`; `--help` lista as disponíveis). Um ano novo entra como uma fonte nova nesse módulo, e indicadores novos entram antes no catálogo.
+
+Centroides municipais: `uv run python -m novos_fatores_violencia.etl.carga_centroides` grava em `dim_municipios` os centroides de `dados_legado/centroides_municipios_ibge.parquet`. O parquet vem da API de malhas do IBGE e só precisa ser baixado de novo se a malha mudar (`uv run python scripts/baixar_centroides_ibge_manual.py`, que exige rede).
 
 PCA de um ano: `uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano <N>` ajusta a PCA na amostra do ano (ajuste `pca_<N>`); com `--projetar-com pca_2010`, projeta o ano nos componentes e na padronização de 2010 (`pca_<N>_proj2010`). `--especificacao taxa_pea` usa a variante do fator Emprego (`pca_<N>_taxa_pea`); a projeção herda a especificação da base. `--padrao` torna o ajuste o padrão do ano, e `--substituir` refaz um ajuste existente. Tudo é gravado numa transação.
 
@@ -257,8 +266,8 @@ Otimização do *random forest*: `uv run python -m novos_fatores_violencia.etl.o
 | `GET /api/pca/ajustes` | Ajustes da PCA gravados: ano, origem, amostra e ajuste padrão |
 | `GET /api/pca/ajustes/{cod}` | Um ajuste com a variância explicada por fator e os coeficientes, cargas fatoriais, médias e desvios por indicador |
 | `GET /api/pca/ajustes/{cod}/diagnostico` | VIF (usual e sem intercepto) e correlações de Pearson das 18 variáveis e dos 5 fatores, na amostra do ajuste |
-| `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta, diagnósticos, IC 95%, AME na escala da taxa, replicação da Tabela 10, observado × previsto e ressalvas; `ajuste_pca` escolhe o ajuste (padrão: o do ano) |
-| `POST /api/ml/random-forest` | *Random forest* sobre os fatores de um ajuste, com hiperparâmetros do TCC (padrão), de uma otimização gravada ou informados: partição 94/6 do TCC, desempenho dentro e fora da amostra, importância por impureza e por permutação, dependência parcial (PDP), validação temporal e observado × previsto |
+| `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta, diagnósticos, IC 95%, AME na escala da taxa, replicação da Tabela 10, I de Moran dos resíduos e da taxa, observado × previsto e ressalvas; `ajuste_pca` escolhe o ajuste (padrão: o do ano) e `k_vizinhos`, os pesos espaciais (padrão: 5) |
+| `POST /api/ml/random-forest` | *Random forest* sobre os fatores de um ajuste, com hiperparâmetros do TCC (padrão), de uma otimização gravada ou informados: partição 94/6 do TCC, desempenho dentro e fora da amostra, importância por impureza e por permutação, dependência parcial (PDP), validação temporal, I de Moran dos resíduos fora da amostra e observado × previsto |
 | `GET /api/ml/random-forest/otimizacoes[/{cod}]` | Otimizações gravadas pela CLI, com o detalhe da CV aninhada e o ranking das configurações |
 | `POST /api/ml/selecao-variaveis` | Seleção de k indicadores com VIF ≤ limite (exaustiva, *forward*, *backward* ou substituição), ranking pelo critério (padrão: RMSE fora da amostra), OLS completo da melhor combinação e avaliação aninhada opcional |
 | `POST /api/ml/comparacao-modelos` | RLM, Log-RLM, RLM-BC e *random forest* do TCC nas mesmas partições 5×3, com PCA, padronização e λ ajustados no treino; métricas dentro e fora da amostra e observado × previsto fora da amostra, por especificação da PCA |
@@ -279,7 +288,9 @@ Otimização do *random forest*: `uv run python -m novos_fatores_violencia.etl.o
 
 ## 4. Referências
 
+- Cliff, A. D.; Ord, J. K. 1981. *Spatial processes: models & applications*. Londres: Pion.
 - Kellstedt, P. M.; Whitten, G. D. 2018. *The fundamentals of political science research*. Cambridge University Press.
 - Nakagawa, S.; Schielzeth, H. 2013. A general and simple method for obtaining R² from generalized linear mixed-effects models. *Methods in Ecology and Evolution* 4(2): 133–142.
 - Ribeiro, E.; Cano, I. 2016. Vitimização letal e desigualdade no Brasil: evidências em nível municipal. *Civitas* 16(2): 285–305.
+- Roberts, D. R. et al. 2017. Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. *Ecography* 40(8): 913–929.
 - Castellucci, L. V.; Silva, É. M. 2025. *Fatores socioeconômicos da Violência Letal Urbana: uma análise multinível e de aprendizado de máquina em municípios brasileiros*. Trabalho de Conclusão de Curso (Especialização em Data Science & Analytics), USP/ESALQ.

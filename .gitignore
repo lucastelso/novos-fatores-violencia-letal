@@ -26,6 +26,7 @@ frontend/dist/
 # Dados locais
 legado
 dados_novos
+dados_geo
 
 # Documentos e configuração local
 .claude
