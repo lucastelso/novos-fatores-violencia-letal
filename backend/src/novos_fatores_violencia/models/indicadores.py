@@ -7,6 +7,7 @@ correspondente e rode `alembic check` (não há create_all em lugar nenhum).
 """
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 POSTGRES_NAMING_CONVENTION = {
@@ -268,4 +270,51 @@ class ConsolidadoModelagem(Base):
         ),
         CheckConstraint("taxa_violencia >= 0", name="taxa_nao_negativa"),
         CheckConstraint(f"ano_referencia {ANO_VALIDO}", name="ano_valido"),
+    )
+
+
+class OtimizacaoRF(Base):
+    """
+    Otimização de hiperparâmetros do Random Forest com CV aninhada (roadmap 4.9), gravada
+    pela CLI `etl.otimizar_random_forest`. A API usa `melhores_hiperparametros` quando o
+    pedido escolhe a origem "otimizado"; `resultado` guarda o desempenho otimista (CV do
+    contexto completo), o estimado (folds externos), a escolha de cada fold externo e o
+    ranking das configurações.
+    """
+
+    __tablename__ = "rf_otimizacao"
+
+    id_rf_otimizacao: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cod_otimizacao: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    ano_dados: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    especificacao: Mapped[str] = mapped_column(String(30), nullable=False)
+    pop_minima: Mapped[int] = mapped_column(Integer, nullable=False)
+    n_amostra: Mapped[int] = mapped_column(Integer, nullable=False)
+    n_iter: Mapped[int] = mapped_column(Integer, nullable=False)
+    semente: Mapped[int] = mapped_column(Integer, nullable=False)
+    espaco_busca: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    melhores_hiperparametros: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    r2_cv_completo: Mapped[float] = mapped_column(DUPLA, nullable=False)
+    rmse_cv_completo: Mapped[float] = mapped_column(DUPLA, nullable=False)
+    r2_externo_media: Mapped[float] = mapped_column(DUPLA, nullable=False)
+    r2_externo_dp: Mapped[float] = mapped_column(DUPLA, nullable=False)
+    rmse_externo_media: Mapped[float] = mapped_column(DUPLA, nullable=False)
+    resultado: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    versao_sklearn: Mapped[str] = mapped_column(String(20), nullable=False)
+    duracao_s: Mapped[float] = mapped_column(DUPLA, nullable=False)
+    eh_padrao: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint(f"ano_dados {ANO_VALIDO}", name="ano_valido"),
+        CheckConstraint("n_iter > 0", name="n_iter_positivo"),
+        CheckConstraint("n_amostra > 0", name="amostra_positiva"),
+        Index(
+            "uq_rf_otimizacao_padrao_por_ano",
+            "ano_dados",
+            unique=True,
+            postgresql_where=text("eh_padrao"),
+        ),
     )
