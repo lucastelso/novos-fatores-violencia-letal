@@ -99,6 +99,29 @@ def fatores_2010() -> pl.DataFrame:
 
 
 @pytest.fixture(scope="session")
+def centroides_ibge() -> pl.DataFrame:
+    """Centroides municipais do IBGE versionados (cod_ibge Int32, latitude, longitude)."""
+    return pl.read_parquet(
+        DADOS_LEGADO / "centroides_municipios_ibge.parquet",
+        columns=["cod_ibge", "latitude", "longitude"],
+    )
+
+
+@pytest.fixture(scope="session")
+def fatores_2010_com_centroides(
+    fatores_2010: pl.DataFrame, centroides_ibge: pl.DataFrame
+) -> pl.DataFrame:
+    """`fatores_2010` com latitude e longitude, como `get_fatores(get_coordenadas=True)`."""
+    return fatores_2010.join(
+        centroides_ibge.rename({"cod_ibge": "_cod"}),
+        left_on=pl.col("cod").cast(pl.Int32),
+        right_on="_cod",
+        how="left",
+        maintain_order="left",
+    ).drop("_cod", strict=False)
+
+
+@pytest.fixture(scope="session")
 def amostra_bruta_2010() -> Any:
     """
     Os 282 municípios de 2010 pela regra da amostra do serviço, com as variáveis brutas
