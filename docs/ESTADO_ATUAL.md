@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 4 do plano, parte 2 (branch `feat/random-forest`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 4 do plano, parte 3 (branch `feat/selecao-variaveis`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
@@ -12,7 +12,9 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (06/12/2026, Etapa 4, parte 2, branch `feat/random-forest`):** o Random Forest tem rota própria (`POST /api/ml/random-forest`), com os hiperparâmetros do TCC, de uma otimização gravada ou informados, e reproduz o `modelo_rf_683.pkl` (teste 0,430, Tabela 11, Figura 20). A otimização com CV aninhada roda pela CLI (`etl.otimizar_random_forest`), reparte o trabalho no pool e grava em `rf_otimizacao` (migração `0006`). A `rf_2010_n200` estima o procedimento em R² 0,217 ± 0,045 fora da amostra, o mesmo do RF do TCC: a otimização não melhora nada (§4.5). A "validação temporal" do TCC mede persistência (2008 e 2009 têm R² parecido com 2011). São 155 testes.
+**Agora (06/12/2026, Etapa 4, parte 3, branch `feat/selecao-variaveis`):** seleção de variáveis para a regressão com restrição de VIF (`POST /api/ml/selecao-variaveis`; roadmap 4.10): busca exaustiva, forward, backward e substituição, ranking pelo RMSE fora da amostra (ou AIC, BIC, R² ajustado), OLS completo da melhor combinação e avaliação aninhada opcional. Resultados em §4.9. São 184 testes. As alterações das Etapas 3b e 4 estão no working tree, em 21 levas para commit (§8).
+
+**Na Etapa 4, parte 2 (06/12/2026, branch `feat/random-forest`):** o Random Forest tem rota própria (`POST /api/ml/random-forest`), com os hiperparâmetros do TCC, de uma otimização gravada ou informados, e reproduz o `modelo_rf_683.pkl` (teste 0,430, Tabela 11, Figura 20). A otimização com CV aninhada roda pela CLI (`etl.otimizar_random_forest`), reparte o trabalho no pool e grava em `rf_otimizacao` (migração `0006`). A `rf_2010_n200` estima o procedimento em R² 0,217 ± 0,045 fora da amostra, o mesmo do RF do TCC: a otimização não melhora nada (§4.5). A "validação temporal" do TCC mede persistência (2008 e 2009 têm R² parecido com 2011). São 155 testes.
 
 **Na Etapa 4, parte 1 (06/12/2026, branch `feat/ols-completo`):** o OLS devolve ŷ na escala da taxa (gráfico y × ŷ), métricas nessa escala, IC 95%, AME com erro-padrão pelo método delta, a replicação da Tabela 10 e as ressalvas; as Tabelas 8, 9 e 10 do PDF são reproduzidas nos testes. A validação cruzada comum (`machine_learning/validacao.py`, `POST /api/ml/comparacao-modelos`) avalia RLM, Log-RLM, RLM-BC e o RF do TCC nas mesmas partições 5×3, com PCA, padronização e λ ajustados só no treino. Achados em §4.6: o R² da Tabela 9 mistura escalas; São Paulo (distância de Cook 1,09) derruba os modelos transformados fora da amostra; o RF do TCC cai de 0,734 para 0,221. São 134 testes.
 
@@ -46,6 +48,7 @@ Duas máquinas (KDE e GNOME) partiram de `7d4b8f0` e trabalharam em paralelo. Em
 | 06/12 (`feat/pipeline-pca`) | `c984305`…`570ec52` | Etapa 3: âncoras de sinal, worker e serviço da PCA, `gerar_fatores`, rotas `/pca` e `/meta/anos`, VIF e correlações, dump com `pca_2010` |
 | 06/12 (`feat/emprego-taxa-pea`) | levas 01–06 (a commitar) | Etapa 3b: `taxa_pea` derivada, especificação da PCA (0005), `gerar_fatores --especificacao`, `pca_2010_taxa_pea`, dump |
 | 06/12 (`feat/ols-completo`) | levas 07–11 (a commitar) | Etapa 4, parte 1: OLS na escala da taxa (IC, AME, replicação TCC, ressalvas), validação comum, `POST /ml/comparacao-modelos` |
+| 06/12 (`feat/selecao-variaveis`) | levas 19–21 (a commitar) | Etapa 4, parte 3: seleção de variáveis com restrição de VIF e `POST /ml/selecao-variaveis` |
 | 06/12 (`feat/random-forest`) | levas 12–18 (a commitar) | Etapa 4, parte 2: partições comuns, RF do TCC, `rf_otimizacao` (0006), otimização com CV aninhada pela CLI, `POST /ml/random-forest`, dump |
 
 ### Onde parou (diagnóstico da retomada de 21/10)
@@ -145,6 +148,7 @@ flowchart LR
 - **Serviços** (`services/`):
   - `IndicadoresBase`: consultas do dashboard e dos fatores; devolve `pl.DataFrame` (o envelope da resposta é montado na rota); unidade fora da lista branca → `EntradaInvalida`.
   - `LinearModelService`: busca os fatores (com nome e UF para os rótulos "Município - UF"), descarta nulos (`NaoEncontrado` se nada sobrar) e despacha o OLS com `executar_no_pool`.
+  - `SelecaoVariaveisService` (`services/selecao_service.py`): recusa o desfecho (`INDICADORES_DO_DESFECHO`: MVI e os 6 indicadores de homicídio), indicadores fora do catálogo, k maior que as candidatas e exaustivo acima do limite (422, sugerindo os métodos gulosos); amostra com todas as candidatas completas.
   - `RandomForestService` (`services/random_forest_service.py`): escores do ajuste ordenados por código IBGE (a partição do TCC depende da ordem), série de MVI de todos os anos para os mesmos municípios e hiperparâmetros (`tcc`, `otimizado` ou `manual`); recusa otimização de outra especificação (422).
   - `OtimizacaoRFService` (`services/otimizacao_rf_service.py`): leitura de `rf_otimizacao` e, só pela CLI, a otimização com CV aninhada repartida em tarefas (contexto × lote de 5 configurações) no pool; dá o mesmo resultado do procedimento sequencial (teste).
   - `ComparacaoModelosService` (`services/comparacao_service.py`): matriz das variáveis brutas do ano (união das especificações pedidas, para todas usarem a mesma amostra) e despacho da validação comum; amostra vazia → 404, menor que 50 → 422.
@@ -270,6 +274,7 @@ Existiam **duas medidas diferentes com o mesmo nome**:
 | Validação cruzada comum | `machine_learning/validacao.py`, `workers/validacao_workers.py` | RepeatedKFold 5×3, PCA/scaler/λ no treino; RLM, Log, BC e RF do TCC | sim (`POST /api/ml/comparacao-modelos`) |
 | Multinível (RLMM-BC) | `machine_learning/mixed_models_regression.py` | esboço, **nunca executado** | não |
 | Random Forest | `machine_learning/random_forest.py`, `workers/random_forest_workers.py` | reproduz o pickle do TCC; dentro e fora da amostra, impureza, permutação fora da amostra, PDP, validação temporal | sim (`POST /api/ml/random-forest`) |
+| Seleção de variáveis | `machine_learning/selecao_variaveis.py`, `workers/selecao_workers.py` | exaustiva (≤ 25 mil combinações), forward, backward, substituição; VIF centrado; critério fora da amostra; avaliação aninhada | sim (`POST /api/ml/selecao-variaveis`) |
 | Otimização do RF | `machine_learning/otimizacao_rf.py`, `services/otimizacao_rf_service.py`, `etl/otimizar_random_forest.py` | busca aleatória com CV aninhada, PCA no treino de cada fold externo; gravada em `rf_otimizacao` | só leitura (`GET /api/ml/random-forest/otimizacoes`) |
 | ICC, I de Moran | — | ausente | — |
 
@@ -492,7 +497,7 @@ Desde a Etapa 4 (06/12), a validação comum (`machine_learning/validacao.py`) a
 
 ### 4.8 Ressalvas e questões em aberto
 
-**Ressalvas que devem acompanhar os resultados** (hoje não aparecem em nenhuma resposta da API):
+**Ressalvas que devem acompanhar os resultados** (desde a Etapa 4, no campo `ressalvas` de toda resposta de modelo, com os textos de `machine_learning/ressalvas.py` e os específicos de cada modelo: reversão da transformação, replicação do TCC, importância do RF, validação temporal, inferência pós-seleção):
 - associação não é causalidade;
 - a unidade de análise é o município, o que não autoriza inferência sobre indivíduos (falácia ecológica);
 - R² dentro da amostra não é desempenho preditivo.
@@ -503,8 +508,27 @@ Desde a Etapa 4 (06/12), a validação comum (`machine_learning/validacao.py`) a
 - se Moji das Cruzes entra na amostra;
 - a PCA de 2022: projetar nos loadings de 2010 ou reajustar (a CLI já faz as duas coisas: `--projetar-com pca_2010` ou ajuste próprio);
 - MixedModels.jl ou statsmodels;
-- a estrutura de grupos e a partição para comparar modelos;
-- os pesos espaciais para o I de Moran.
+- a estrutura de grupos do multinível (a partição para comparar modelos foi fixada em 06/12: RepeatedKFold 5×3, semente 42);
+- os pesos espaciais para o I de Moran;
+- São Paulo e a cauda do fator População (§4.6): log da população antes da PCA, modelo robusto ou só reportar;
+- a especificação padrão da PCA de 2010 (`tcc` ou `taxa_pea`; §4.2 e §4.6).
+
+### 4.9 Seleção de variáveis (Etapa 4, 06/12, branch `feat/selecao-variaveis`)
+
+Pedido do autor: escolher n variáveis e ver a combinação com VIF ≤ limite e melhor desempenho. Implementação em `machine_learning/selecao_variaveis.py` (descrição completa no docstring):
+
+- **Métodos:** exaustivo (todas as combinações de k, até 25 mil; com avaliação aninhada, até 5 mil); forward (entra a que mais melhora o critério entre as que mantêm o VIF); backward (poda pela variável de maior VIF até todas ≤ limite, depois sai a que menos piora o critério até k); substituição (forward e depois trocas viáveis que melhoram o critério).
+- **VIF:** diag(R_SS⁻¹) da matriz de correlação das candidatas = VIF com intercepto (conferido com o `variance_inflation_factor` do statsmodels).
+- **Métricas pelas matrizes de Gram** das candidatas padronizadas (média e desvio da amostra; a OLS é invariante, não usa y). R², R² ajustado, AIC e BIC conferidos com o statsmodels em precisão relativa de 10⁻⁹, com população e Gini lado a lado; o RMSE fora da amostra, fold a fold, inclusive com o λ da Box-Cox ajustado no treino. Custo medido: ~80 µs por combinação com 5 folds.
+- **2010, 18 variáveis da PCA, k = 5, VIF ≤ 10, RMSE fora da amostra** (`tests/test_selecao_variaveis.py`):
+
+  | Método | Escolhidas | VIF máx. | R² fora (critério) |
+  |---|---|---|---|
+  | exaustivo (8.568 combinações, 3.848 rejeitadas) | água encanada, rede de esgoto, vulneráveis à pobreza, extremamente pobres, desocupação | 9,19 | 0,270 |
+  | forward, backward, substituição | renda do 5º mais pobre, energia elétrica, rede de esgoto, desocupação, água encanada | 3,36 | 0,257 |
+  | forward, avaliação aninhada | muda entre os folds (rede de esgoto, desocupação e renda do 5º mais pobre em todos) | — | 0,187 ± 0,178 |
+
+  O otimismo da seleção (0,257 → 0,187) é o que a ressalva de inferência pós-seleção descreve. Comparar com a RLM dos 5 fatores (0,110 fora da amostra, §4.6) é comparar um procedimento supervisionado com uma redução não supervisionada; nenhum dos dois números autoriza leitura causal das variáveis escolhidas.
 
 ---
 
@@ -546,6 +570,8 @@ Desde a Etapa 4 (06/12), a validação comum (`machine_learning/validacao.py`) a
 | `machine_learning/regression_models.py` | `LinearRegressionEngine` (OLS com transformações de y, diagnósticos, IC, AME, replicação do TCC) e as funções `transformar_y`, `transformar_com_lambda`, `reverter_y`, `derivadas_reversao`, `efeito_marginal_medio`, `metricas_escala_taxa`. |
 | `machine_learning/mixed_models_regression.py` | `MixedModelEngine` via juliacall/MixedModels.jl (esboço, não ligado). |
 | `machine_learning/random_forest.py` | Hiperparâmetros do RF do TCC (`HIPERPARAMETROS_TCC`), `novo_random_forest` (`n_jobs=1`), `particao_tcc` e `avaliar_random_forest`. |
+| `machine_learning/selecao_variaveis.py` | `Avaliador` (Gram, VIF, métricas), `selecionar` (exaustivo, forward, backward, substituição) e `avaliar_selecao_aninhada`. |
+| `workers/selecao_workers.py`, `services/selecao_service.py`, `schemas/schema_selecao.py` | Worker (seleção + OLS da melhor + ressalvas), serviço (validação das candidatas, amostra) e contratos. |
 | `machine_learning/particoes.py` | Partições comuns da validação cruzada (RepeatedKFold 5×3, semente 42). |
 | `machine_learning/otimizacao_rf.py` | Espaço de busca, sorteio, contextos da CV aninhada, avaliação de lotes, escolha, resumo e o procedimento sequencial de referência. |
 | `workers/random_forest_workers.py` | `worker_random_forest` (payload com y × ŷ e ressalvas) e os workers da otimização. |
@@ -664,9 +690,9 @@ uv lock --check                                   # lock coerente com o pyprojec
 uv sync                                           # runtime = requirements.txt, mais o grupo dev
 uv run alembic upgrade head                       # banco de dev em 0006 (head)
 uv run alembic check                              # → "No new upgrade operations detected."
-uv run pytest                                     # → 155 passed (~20 s; inclui o pool forkserver de verdade)
-uv run ruff check src tests scripts migrations    # → 37 achados, todos em arquivos não tocados (multinível, regression_models, Ipeadata, um script)
-uv run mypy src/novos_fatores_violencia           # → 6 erros em 3 arquivos (mixed_models_regression, regression_models, api_ipea); o resto limpo
+uv run pytest                                     # → 184 passed (~20 s; inclui o pool forkserver de verdade)
+uv run ruff check src tests scripts migrations    # → 32 achados, todos em arquivos não tocados (multinível, Ipeadata, um script)
+uv run mypy src/novos_fatores_violencia           # → 4 erros em 2 arquivos (mixed_models_regression, api_ipea); o resto limpo
 
 # Dados de 2010 do zero (idempotente; num banco já carregado informa 0 linhas alteradas)
 ./scripts/reproduzir_2010.sh                      # ~5 s; POSTGRES_DB=<outro> para um banco descartável
@@ -720,6 +746,9 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 #   POST /api/ml/random-forest {} → 200 em 5,8 s (teste 94/6 0,4296; fora 0,221)
 #   POST /api/ml/random-forest {"hiperparametros":"otimizado"} → 200 em 7,7 s (rf_2010_n200; fora 0,237)
 #   GET  /api/ml/random-forest/otimizacoes → rf_2010_n200, R² externo 0,217
+#   POST /api/ml/selecao-variaveis {} → 200 em 3,1 s (exaustivo; a combinação de §4.9, R² fora 0,270)
+#   POST /api/ml/selecao-variaveis {"metodo":"forward","avaliacao_aninhada":true} → 200 em 0,2 s (0,257; aninhada 0,187)
+#   POST /api/ml/selecao-variaveis {"candidatas":["gini","taxa_mvi"]} → 422 (desfecho)
 ```
 
 ### 7.2 Não executado
@@ -738,6 +767,20 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-06 (Etapa 4, parte 3, branch `feat/selecao-variaveis`)
+
+- **Sem commits** (levas em `refactor/levas/`):
+  - 19 `feat(ml): seleção de variáveis com restrição de VIF`;
+  - 20 `feat(api): POST /ml/selecao-variaveis`;
+  - 21 documentação.
+- **Verificado:**
+  - métricas das matrizes de Gram contra o statsmodels (R², R² ajustado, AIC, BIC, RMSE fold a fold; sem transformação e com Box-Cox), VIF contra o `variance_inflation_factor`, métodos contra dados sintéticos com resposta conhecida (par verdadeiro encontrado, par colinear rejeitado);
+  - 184 testes; cada leva passa sozinha; ruff (32 achados) e mypy (4 erros) só em arquivos não tocados;
+  - smoke test pelo nginx com o backend reconstruído (§7.1).
+- **Achado:** §4.9 (o otimismo da seleção: 0,257 no critério, 0,187 na avaliação aninhada).
+- **Pendências da Etapa 4:** I de Moran nos resíduos (precisa dos centroides do IBGE: download por script, dado público); decisão do autor sobre São Paulo e a cauda do fator População (§4.6) e sobre a especificação padrão (tcc ou taxa_pea); restaurar ou não `.claude/settings.json` e o hook.
+- **Amanhã:** `refactor/levas/aplicar.sh` (21 commits em 4 branches empilhadas: `feat/emprego-taxa-pea` → `feat/ols-completo` → `feat/random-forest` → `feat/selecao-variaveis`), merge em `main` e push.
 
 ### 2026-12-06 (Etapa 4, parte 2, branch `feat/random-forest`)
 

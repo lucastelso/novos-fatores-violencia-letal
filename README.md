@@ -45,7 +45,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
 | **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo | Planejado (Etapa 6) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
-| **Testes** | Nenhum | 155 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
+| **Testes** | Nenhum | 184 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
 
 ---
 
@@ -113,7 +113,13 @@ Os R² negativos dos modelos transformados vêm de um único município: São Pa
 
 A "validação temporal" do TCC (o modelo de 2010 contra as taxas de 2011 a 2022) mede sobretudo a persistência da taxa de cada município: o mesmo modelo "prevê" 2008 (R² = 0,640) e 2009 (0,636), anos anteriores aos dados, tão bem quanto 2011 (0,683). Como os municípios e o X são os mesmos, não é previsão fora da amostra.
 
-### 2.7 Ressalvas de interpretação
+### 2.7 Seleção de variáveis com restrição de multicolinearidade
+
+Como alternativa à PCA, o painel procura, entre os indicadores do ano (exceto o próprio desfecho), o subconjunto de k variáveis brutas cujo VIF fica abaixo de um limite escolhido (padrão: 10) e que tem o melhor desempenho: por busca exaustiva, por *forward*, por *backward* (primeiro descarta a variável de maior VIF até todas ficarem abaixo do limite, depois a que menos piora o critério) ou por substituição (stepwise bidirecional de tamanho fixo). O critério padrão é o RMSE fora da amostra, nas mesmas partições da comparação de modelos; AIC, BIC e R² ajustado também estão disponíveis.
+
+Nas 18 variáveis da PCA de 2010, com k = 5 e VIF ≤ 10, a busca exaustiva avalia 8.568 combinações (3.848 são rejeitadas pelo VIF), e a melhor (água encanada, rede de esgoto, vulneráveis à pobreza, extremamente pobres e desocupação) tem R² fora da amostra de 0,270; os métodos gulosos chegam a outra combinação, com 0,257. Esse número, porém, é otimista, porque é o critério com que a combinação foi escolhida entre milhares. Refazendo a seleção inteira no treino de cada partição externa (avaliação aninhada), o *forward* estima 0,187 ± 0,178, e as variáveis escolhidas mudam de uma partição para outra (rede de esgoto, desocupação e renda do quinto mais pobre aparecem em todas). Os p-valores e intervalos do modelo escolhido também ficam otimistas (inferência pós-seleção), e a resposta da API traz essa ressalva. A comparação com a RLM sobre os cinco fatores (0,110 fora da amostra) opõe um procedimento supervisionado a uma redução que não olha y.
+
+### 2.8 Ressalvas de interpretação
 
 - **Associação não é causalidade.** O desenho é observacional e transversal: os coeficientes descrevem associações condicionais, não efeitos causais. Uma afirmação causal exigiria outro desenho (painel com efeitos fixos, variáveis instrumentais, experimentos naturais).
 - **Falácia ecológica.** Os dados são municipais e não autorizam inferências sobre indivíduos.
@@ -254,6 +260,7 @@ Otimização do *random forest*: `uv run python -m novos_fatores_violencia.etl.o
 | `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta, diagnósticos, IC 95%, AME na escala da taxa, replicação da Tabela 10, observado × previsto e ressalvas; `ajuste_pca` escolhe o ajuste (padrão: o do ano) |
 | `POST /api/ml/random-forest` | *Random forest* sobre os fatores de um ajuste, com hiperparâmetros do TCC (padrão), de uma otimização gravada ou informados: partição 94/6 do TCC, desempenho dentro e fora da amostra, importância por impureza e por permutação, dependência parcial (PDP), validação temporal e observado × previsto |
 | `GET /api/ml/random-forest/otimizacoes[/{cod}]` | Otimizações gravadas pela CLI, com o detalhe da CV aninhada e o ranking das configurações |
+| `POST /api/ml/selecao-variaveis` | Seleção de k indicadores com VIF ≤ limite (exaustiva, *forward*, *backward* ou substituição), ranking pelo critério (padrão: RMSE fora da amostra), OLS completo da melhor combinação e avaliação aninhada opcional |
 | `POST /api/ml/comparacao-modelos` | RLM, Log-RLM, RLM-BC e *random forest* do TCC nas mesmas partições 5×3, com PCA, padronização e λ ajustados no treino; métricas dentro e fora da amostra e observado × previsto fora da amostra, por especificação da PCA |
 
 ### 3.7 Mudanças de stack em relação ao legado
