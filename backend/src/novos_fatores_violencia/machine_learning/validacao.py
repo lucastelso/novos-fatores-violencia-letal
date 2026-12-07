@@ -21,8 +21,13 @@ from typing import Any, Final, Literal
 import numpy as np
 import numpy.typing as npt
 import polars as pl
-from sklearn.model_selection import RepeatedKFold
 
+from novos_fatores_violencia.machine_learning.particoes import (
+    N_FOLDS,
+    N_REPETICOES,
+    SEMENTE_CV,
+    particoes,
+)
 from novos_fatores_violencia.machine_learning.pca_extractor import ExtratorPCATematico
 from novos_fatores_violencia.machine_learning.random_forest import novo_random_forest
 from novos_fatores_violencia.machine_learning.regression_models import (
@@ -34,7 +39,6 @@ from novos_fatores_violencia.machine_learning.regression_models import (
 
 Vetor = npt.NDArray[np.float64]
 Matriz = npt.NDArray[np.float64]
-Particoes = list[tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]]
 
 ModeloComparado = Literal["rlm", "log_rlm", "rlm_bc", "rf_tcc"]
 MODELOS: Final[tuple[ModeloComparado, ...]] = ("rlm", "log_rlm", "rlm_bc", "rf_tcc")
@@ -44,18 +48,9 @@ TRANSFORMACAO_DO_MODELO: Final[dict[str, TRANSFORMATIONS]] = {
     "rlm_bc": "boxcox",
 }
 
-N_FOLDS: Final = 5
-N_REPETICOES: Final = 3
-SEMENTE_CV: Final = 42
 COLUNA_LINHA: Final = "_linha"
 
-
-def particoes(
-    n: int, n_folds: int = N_FOLDS, n_repeticoes: int = N_REPETICOES, semente: int = SEMENTE_CV
-) -> Particoes:
-    """Índices (treino, teste) de cada fold, na ordem repetição × fold."""
-    divisor = RepeatedKFold(n_splits=n_folds, n_repeats=n_repeticoes, random_state=semente)
-    return list(divisor.split(np.arange(n)))
+__all__ = ["particoes", "comparar_modelos", "fatores_treino_teste", "ajustar_e_prever"]
 
 
 @dataclass(frozen=True, slots=True)
