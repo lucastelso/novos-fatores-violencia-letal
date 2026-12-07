@@ -96,3 +96,27 @@ def fatores_2010() -> pl.DataFrame:
             pl.col("cod").cast(pl.String).alias("nome_municipio"),
         )
     )
+
+
+@pytest.fixture(scope="session")
+def amostra_bruta_2010() -> Any:
+    """
+    Os 282 municípios de 2010 pela regra da amostra do serviço, com as variáveis brutas
+    de todas as especificações da PCA, `taxa_mvi`, nome e UF (montados dos parquets).
+    """
+    from novos_fatores_violencia.etl.fontes import ler_fonte
+    from novos_fatores_violencia.machine_learning.temas_pca import (
+        ESPECIFICACOES,
+        POP_MINIMA_PADRAO,
+    )
+    from novos_fatores_violencia.services.pca_service import selecionar_amostra
+
+    colunas = list(dict.fromkeys(v for e in ESPECIFICACOES.values() for v in e.variaveis()))
+    censo = ler_fonte("censo_2010")
+    mvi = ler_fonte("taxas_mvi").fatos.filter(pl.col("ano_referencia") == 2010)
+    larga = (
+        pl.concat([censo.fatos, mvi])
+        .pivot(on="cod_indicador", index="cod_ibge", values="valor_indicador")
+        .join(censo.municipios.drop("regiao"), on="cod_ibge")
+    )
+    return selecionar_amostra(larga, POP_MINIMA_PADRAO, colunas)
