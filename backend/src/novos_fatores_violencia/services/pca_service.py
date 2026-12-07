@@ -36,8 +36,9 @@ INDICADOR_POPULACAO = "pop_total_residente"
 @dataclass(frozen=True, slots=True)
 class AmostraPCA:
     """
-    `dados`: um município por linha (`id_dim_municipio`, `cod_ibge`, as 18 variáveis e
-    `taxa_mvi`), só casos completos. As contagens explicam quem ficou de fora.
+    `dados`: um município por linha (`id_dim_municipio`, `cod_ibge`, `nome_municipio`,
+    `uf`, as variáveis pedidas e `taxa_mvi`), só casos completos, ordenados por código
+    IBGE. As contagens explicam quem ficou de fora.
     """
 
     dados: pl.DataFrame
@@ -84,8 +85,19 @@ class PCAService(FetchFromDB):
         self, ano: int, pop_minima: int, especificacao: str = ESPECIFICACAO_TCC
     ) -> AmostraPCA:
         """Amostra do ano para a PCA da especificação (ver `selecionar_amostra`)."""
-        variaveis = obter_especificacao(especificacao).variaveis()
-        codigos = [INDICADOR_POPULACAO, INDICADOR_Y, *variaveis]
+        return await self.matriz_de_variaveis(
+            ano, pop_minima, obter_especificacao(especificacao).variaveis()
+        )
+
+    async def matriz_de_variaveis(
+        self, ano: int, pop_minima: int, variaveis: list[str]
+    ) -> AmostraPCA:
+        """
+        Amostra do ano com as `variaveis` pedidas (códigos do catálogo, validados por
+        quem chama), pela regra de `selecionar_amostra`. Além dos indicadores, traz
+        `nome_municipio` e `uf` para os rótulos dos gráficos.
+        """
+        codigos = list(dict.fromkeys([INDICADOR_POPULACAO, INDICADOR_Y, *variaveis]))
         query = """
             WITH amostra AS (
                 SELECT f.id_dim_municipio
@@ -95,7 +107,8 @@ class PCAService(FetchFromDB):
                     AND f.ano_referencia = :ano
                     AND f.valor_indicador >= :pop_minima
             )
-            SELECT f.id_dim_municipio, m.cod_ibge, i.cod_indicador, f.valor_indicador
+            SELECT f.id_dim_municipio, m.cod_ibge, m.nome_municipio, m.uf, i.cod_indicador,
+                   f.valor_indicador
             FROM fato_indicadores_brutos AS f
             JOIN dim_indicadores AS i ON i.id_dim_indicador = f.id_dim_indicador
             JOIN dim_municipios AS m ON m.id_dim_municipio = f.id_dim_municipio
@@ -117,7 +130,9 @@ class PCAService(FetchFromDB):
 
         def _montar(df: pl.DataFrame) -> AmostraPCA:
             larga = df.pivot(
-                on="cod_indicador", index=["id_dim_municipio", "cod_ibge"], values="valor_indicador"
+                on="cod_indicador",
+                index=["id_dim_municipio", "cod_ibge", "nome_municipio", "uf"],
+                values="valor_indicador",
             )
             return selecionar_amostra(larga, pop_minima, variaveis)
 

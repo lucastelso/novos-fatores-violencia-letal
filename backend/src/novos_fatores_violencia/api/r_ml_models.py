@@ -3,10 +3,16 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from novos_fatores_violencia.api.cache_respostas import CACHE_MODELOS
-from novos_fatores_violencia.api.dependencias import IndicadoresRepoDep
+from novos_fatores_violencia.api.dependencias import IndicadoresRepoDep, PCARepoDep
 from novos_fatores_violencia.core.check_thread_capacity import check_thread_capacity
 from novos_fatores_violencia.core.erros_http import com_erros_http
-from novos_fatores_violencia.schemas.schema_ml import OLSPayloadRequest, RespostaOLS
+from novos_fatores_violencia.schemas.schema_ml import (
+    ComparacaoPayloadRequest,
+    OLSPayloadRequest,
+    RespostaComparacao,
+    RespostaOLS,
+)
+from novos_fatores_violencia.services.comparacao_service import ComparacaoModelosService
 from novos_fatores_violencia.services.linear_models_service import LinearModelService
 
 router = APIRouter(prefix="/ml", tags=["Estatística Avançada"])
@@ -43,6 +49,39 @@ async def rodar_regressao_linear(
                 cov_type=payload.cov_type,
                 test_norm=payload.test_norm,
                 ajuste_pca=payload.ajuste_pca,
+            ),
+        )
+    )
+    return {"status": "sucesso", "dados": dados}
+
+
+@router.post(
+    "/comparacao-modelos",
+    response_model=RespostaComparacao,
+    dependencies=[Depends(check_thread_capacity)],
+)
+async def comparar_modelos(payload: ComparacaoPayloadRequest, repo: PCARepoDep) -> dict[str, Any]:
+    """
+    RLM, Log-RLM, RLM-BC e o Random Forest do TCC nas mesmas partições (RepeatedKFold
+    5×3, semente 42), com PCA, padronização e λ da Box-Cox ajustados só no treino de cada
+    fold. Métricas na escala da taxa, dentro e fora da amostra, e y × ŷ fora da amostra.
+    """
+    servico = ComparacaoModelosService(repo)
+    chave = (
+        "comparacao",
+        payload.ano_referencia,
+        payload.pop_minima,
+        tuple(payload.especificacoes),
+        tuple(payload.modelos),
+    )
+    dados = await com_erros_http(
+        CACHE_MODELOS.obter(
+            chave,
+            lambda: servico.comparar(
+                ano=payload.ano_referencia,
+                pop_minima=payload.pop_minima,
+                especificacoes=payload.especificacoes,
+                modelos=payload.modelos,
             ),
         )
     )

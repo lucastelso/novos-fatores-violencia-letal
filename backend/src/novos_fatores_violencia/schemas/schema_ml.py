@@ -137,3 +137,78 @@ class ResultadoOLS(BaseModel):
 class RespostaOLS(BaseModel):
     status: str
     dados: ResultadoOLS
+
+
+# Comparação de modelos (validação cruzada comum, roadmap 4.8)
+
+# Espelha machine_learning/temas_pca.ESPECIFICACOES (um teste confere)
+EspecificacaoPCA = Literal["tcc", "taxa_pea"]
+ModeloComparado = Literal["rlm", "log_rlm", "rlm_bc", "rf_tcc"]
+
+
+class ComparacaoPayloadRequest(BaseModel):
+    """Modelos e especificações da PCA avaliados nas mesmas partições 5×3."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ano_referencia: int = Field(2010, ge=2000, le=2030)
+    pop_minima: int = Field(100_000, ge=20_000, le=1_000_000)
+    especificacoes: list[EspecificacaoPCA] = Field(
+        default_factory=lambda: list(get_args(EspecificacaoPCA))[:1], min_length=1
+    )
+    modelos: list[ModeloComparado] = Field(
+        default_factory=lambda: list(get_args(ModeloComparado)), min_length=1
+    )
+
+    @field_validator("especificacoes", "modelos")
+    @classmethod
+    def _sem_repetidos[T: str](cls, v: list[T]) -> list[T]:
+        return list(dict.fromkeys(v))
+
+
+class ResumoFolds(BaseModel):
+    media: float
+    dp: float
+
+
+class MetricasFolds(BaseModel):
+    rmse: ResumoFolds
+    mae: ResumoFolds
+    r_quadrado: ResumoFolds
+
+
+class ResultadoComparado(BaseModel):
+    especificacao: str
+    modelo: str
+    dentro_amostra: MetricasEscalaTaxa
+    fora_amostra: MetricasFolds
+    oof: MetricasEscalaTaxa = Field(description="Previsões fora da amostra empilhadas")
+    observado_previsto: list[PontoObservadoPrevisto]
+
+
+class ParticoesCV(BaseModel):
+    n: int
+    n_folds: int
+    n_repeticoes: int
+    semente: int
+
+
+class AmostraComparacao(BaseModel):
+    ano: int
+    pop_minima: int
+    n: int
+    n_pop_minima: int
+    n_sem_y: int
+    n_x_incompleto: int
+
+
+class Comparacao(BaseModel):
+    amostra: AmostraComparacao
+    particoes: ParticoesCV
+    resultados: list[ResultadoComparado]
+    ressalvas: list[str]
+
+
+class RespostaComparacao(BaseModel):
+    status: str
+    dados: Comparacao
