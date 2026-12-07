@@ -16,6 +16,7 @@ from novos_fatores_violencia.services.consulta_indicadores import IndicadoresBas
 from novos_fatores_violencia.services.otimizacao_rf_service import OtimizacaoRFService
 from novos_fatores_violencia.services.pca_service import PCAService
 from novos_fatores_violencia.services.random_forest_service import RandomForestService
+from novos_fatores_violencia.services.selecao_service import SelecaoVariaveisService
 
 
 def get_indicadores_repo(session: Annotated[AsyncSession, Depends(get_db)]) -> IndicadoresBase:
@@ -50,3 +51,13 @@ def get_otimizacao_rf_repo(
 
 
 OtimizacaoRFRepoDep = Annotated[OtimizacaoRFService, Depends(get_otimizacao_rf_repo)]
+
+
+def get_selecao_repo(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> SelecaoVariaveisService:
+    """Entrega o serviço da seleção de variáveis ligado à sessão da requisição."""
+    return SelecaoVariaveisService(session)
+
+
+SelecaoRepoDep = Annotated[SelecaoVariaveisService, Depends(get_selecao_repo)]

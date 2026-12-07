@@ -52,7 +52,8 @@ class DiagnosticosOLS(BaseModel):
 
 
 class MetadadosOLS(BaseModel):
-    ajuste_pca: str
+    # Ausente quando o OLS é sobre indicadores brutos (seleção de variáveis)
+    ajuste_pca: str | None = None
     transformacao_y: str
     lambda_boxcox: float | None
     covariancia_tipo: str
