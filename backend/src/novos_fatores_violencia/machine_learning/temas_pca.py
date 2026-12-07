@@ -57,6 +57,19 @@ POP_MINIMA_PADRAO: Final[int] = 100_000
 # Variável dependente: taxa de MVI do ano dos dados (indicador do catálogo)
 INDICADOR_Y: Final[str] = "taxa_mvi"
 
+# O desfecho e as suas variantes: nunca entram como explicativas (seleção de variáveis)
+INDICADORES_DO_DESFECHO: Final[frozenset[str]] = frozenset(
+    {
+        INDICADOR_Y,
+        "taxa_homicidios_datasus",
+        "homicidios_datasus",
+        "homicidios_feminino",
+        "homicidios_masculino",
+        "homicidios_15_29_anos_datasus",
+        "homicidios_masculino_15_29_anos",
+    }
+)
+
 
 @dataclass(frozen=True, slots=True)
 class EspecificacaoPCA:
