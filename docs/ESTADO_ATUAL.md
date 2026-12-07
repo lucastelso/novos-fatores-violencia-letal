@@ -4,6 +4,8 @@
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
+> **Achados da pesquisa.** O que corrobora e o que aponta problemas no estudo de 2010 fica em [`achados_para_revisao.md`](achados_para_revisao.md), para a revisão do autor; toda sessão que produzir um resultado novo o acrescenta lá.
+>
 > **Convenções.** Só está aqui o que foi verificado: leitura do código, execução (testes, lint, tipos, replicação numérica em memória, smoke test da stack) ou inspeção de artefatos (imagens Docker, dump, parquets, notebooks). Inferências aparecem como **(não verificado)**. Caminhos de código sem prefixo são relativos a `backend/src/novos_fatores_violencia/`.
 >
 > **Estudo de referência.** O `ESTUDO_2010.pdf` está na raiz desde 20/11 (ignorado pelo git) e foi confrontado com o código em 06/12 (tarefa 0.8; resultado na seção 4.6). Os demais números de 2010 vêm do código, dos notebooks e do `readme.md` do legado (em `~/Documents/projetos/legados_novos_fatores_violencia/legado/` no KDE, fora do repositório).
