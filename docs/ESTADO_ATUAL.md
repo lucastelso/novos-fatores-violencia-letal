@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 3b do plano (branch `feat/emprego-taxa-pea`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 4 do plano, parte 1 (branch `feat/ols-completo`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
@@ -12,7 +12,9 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (06/12/2026, Etapa 3b, branch `feat/emprego-taxa-pea`):** o fator Emprego ganhou uma variante sem o efeito de tamanho (roadmap 3.10). O indicador derivado `taxa_pea` (PEA / população total × 100) é calculado no ETL para qualquer fonte que traga os dois operandos, e cada ajuste da PCA grava a sua especificação (`pca_ajuste.especificacao`, migração `0005`): `tcc` (as 18 variáveis do estudo) ou `taxa_pea` (a taxa de atividade no lugar da PEA absoluta). O serviço da PCA monta a matriz, projeta e diagnostica com as variáveis da especificação do ajuste, e a projeção herda a da base. O ajuste `pca_2010_taxa_pea` está no banco de dev e no dump; a especificação do TCC continua padrão. Resultado em §4.2. São 108 testes. As alterações estão no working tree, organizadas em levas para commit (§8).
+**Agora (06/12/2026, Etapa 4, parte 1, branch `feat/ols-completo`):** o OLS devolve ŷ na escala da taxa (gráfico y × ŷ), métricas nessa escala, IC 95%, AME com erro-padrão pelo método delta, a replicação da Tabela 10 e as ressalvas; as Tabelas 8, 9 e 10 do PDF são reproduzidas nos testes. A validação cruzada comum (`machine_learning/validacao.py`, `POST /api/ml/comparacao-modelos`) avalia RLM, Log-RLM, RLM-BC e o RF do TCC nas mesmas partições 5×3, com PCA, padronização e λ ajustados só no treino. Achados em §4.6: o R² da Tabela 9 mistura escalas; São Paulo (distância de Cook 1,09) derruba os modelos transformados fora da amostra; o RF do TCC cai de 0,734 para 0,221. São 134 testes.
+
+**Na Etapa 3b (06/12/2026, branch `feat/emprego-taxa-pea`):** o fator Emprego ganhou uma variante sem o efeito de tamanho (roadmap 3.10). O indicador derivado `taxa_pea` (PEA / população total × 100) é calculado no ETL para qualquer fonte que traga os dois operandos, e cada ajuste da PCA grava a sua especificação (`pca_ajuste.especificacao`, migração `0005`): `tcc` (as 18 variáveis do estudo) ou `taxa_pea` (a taxa de atividade no lugar da PEA absoluta). O serviço da PCA monta a matriz, projeta e diagnostica com as variáveis da especificação do ajuste, e a projeção herda a da base. O ajuste `pca_2010_taxa_pea` está no banco de dev e no dump; a especificação do TCC continua padrão. Resultado em §4.2. São 108 testes. As alterações estão no working tree, organizadas em levas para commit (§8).
 
 **Na Etapa 3 (06/12/2026, branch `feat/pipeline-pca`, empilhada sobre `feat/dados-n-anos`):** a PCA temática é recalculada pelo pipeline e lida pela API. A CLI `etl.gerar_fatores --ano N` ajusta a PCA no pool de processos (ou projeta o ano nos componentes de outro ajuste, com `--projetar-com`) e grava, numa transação, o ajuste, a variância por fator, os coeficientes, as médias e os desvios do scaler e os escores. O ajuste `pca_2010` reproduz os escores do TCC (|Δ| < 2×10⁻⁴) e as Tabelas 4, 5, 6 e 7 do PDF. O sinal de cada fator passou a ser fixado por uma variável âncora, porque o scikit-learn 1.9 inverte o fator Emprego em relação à versão do TCC (§4.2). A API ganhou `GET /api/pca/ajustes`, `/api/pca/ajustes/{cod}`, `/api/pca/ajustes/{cod}/diagnostico` (VIF e correlações) e `/api/meta/anos`, por onde o frontend vai descobrir 2022. São 100 testes.
 
@@ -41,6 +43,7 @@ Duas máquinas (KDE e GNOME) partiram de `7d4b8f0` e trabalharam em paralelo. Em
 | 06/12 (`feat/dados-n-anos`) | `de7afd3`…`8cb7a70` | Etapa 2: códigos corrigidos (0003), PCA versionada (0004), catálogo, ETL por fonte com COPY, série MVI 2008–2022, escores legados como ajuste, reconstrução do zero, dump novo |
 | 06/12 (`feat/pipeline-pca`) | `c984305`…`570ec52` | Etapa 3: âncoras de sinal, worker e serviço da PCA, `gerar_fatores`, rotas `/pca` e `/meta/anos`, VIF e correlações, dump com `pca_2010` |
 | 06/12 (`feat/emprego-taxa-pea`) | levas 01–06 (a commitar) | Etapa 3b: `taxa_pea` derivada, especificação da PCA (0005), `gerar_fatores --especificacao`, `pca_2010_taxa_pea`, dump |
+| 06/12 (`feat/ols-completo`) | levas 07–11 (a commitar) | Etapa 4, parte 1: OLS na escala da taxa (IC, AME, replicação TCC, ressalvas), validação comum, `POST /ml/comparacao-modelos` |
 
 ### Onde parou (diagnóstico da retomada de 21/10)
 
@@ -138,7 +141,8 @@ flowchart LR
 - **Repositório** (`core/repository.py`): `FetchFromDB.fetch_as_polars` executa SQL parametrizado numa `AsyncSession`. A conversão para `pl.DataFrame` (ou `LazyFrame`, com `lazy=True`) roda em `asyncio.to_thread`, com `infer_schema_length=None`. Os serviços herdam dessa classe.
 - **Serviços** (`services/`):
   - `IndicadoresBase`: consultas do dashboard e dos fatores; devolve `pl.DataFrame` (o envelope da resposta é montado na rota); unidade fora da lista branca → `EntradaInvalida`.
-  - `LinearModelService`: busca os fatores, descarta nulos (`NaoEncontrado` se nada sobrar) e despacha o OLS com `executar_no_pool`.
+  - `LinearModelService`: busca os fatores (com nome e UF para os rótulos "Município - UF"), descarta nulos (`NaoEncontrado` se nada sobrar) e despacha o OLS com `executar_no_pool`.
+  - `ComparacaoModelosService` (`services/comparacao_service.py`): matriz das variáveis brutas do ano (união das especificações pedidas, para todas usarem a mesma amostra) e despacho da validação comum; amostra vazia → 404, menor que 50 → 422.
   - `PCAService` (`services/pca_service.py`): monta a matriz de um ano a partir da tabela fato (pivot com `on=`), aplica a regra da amostra (população ≥ `pop_minima`, Y do ano presente, as variáveis da especificação completas), despacha ajuste, projeção e diagnóstico ao pool e lê os ajustes gravados. As variáveis vêm da especificação (`temas_pca.ESPECIFICACOES`) do pedido ou, na leitura, da gravada no ajuste. Gravar é só pela CLI.
   - Cliente do Ipeadata: não está ligado à API.
 - **Workers** (`workers/`): funções puras despachadas ao pool (`regressao_workers.worker_ols_treinamento`; `pca_workers.worker_ajustar_pca`, `worker_projetar_pca` e `worker_diagnostico_pca`) e o initializer de BLAS. O contrato está no docstring de `workers/__init__.py`.
@@ -256,9 +260,10 @@ Existiam **duas medidas diferentes com o mesmo nome**:
 |---|---|---|---|
 | Testes de diagnóstico | `utils/statstests.py` | implementado; Shapiro-Francia corrigido em `7b018d6` | via OLS |
 | PCA temática | `machine_learning/pca_extractor.py`, `workers/pca_workers.py`, `etl/gerar_fatores.py` | verificada contra o TCC em 06/12 (escores e Tabelas 4 a 7; `tests/test_pca.py`); sinal fixado por âncoras; artefatos gravados por ajuste | sim (`GET /api/pca/*`, só leitura) |
-| OLS (y sem transformação, log10, ln ou Box-Cox) | `machine_learning/regression_models.py` | implementado, sem IC e sem transformação inversa | sim (`POST /api/ml/regressao-linear`) |
+| OLS (y sem transformação, log10, ln ou Box-Cox) | `machine_learning/regression_models.py` | ŷ revertido para a escala da taxa, IC 95%, AME (método delta), replicação da Tabela 10; Tabelas 8, 9 e 10 nos testes | sim (`POST /api/ml/regressao-linear`) |
+| Validação cruzada comum | `machine_learning/validacao.py`, `workers/validacao_workers.py` | RepeatedKFold 5×3, PCA/scaler/λ no treino; RLM, Log, BC e RF do TCC | sim (`POST /api/ml/comparacao-modelos`) |
 | Multinível (RLMM-BC) | `machine_learning/mixed_models_regression.py` | esboço, **nunca executado** | não |
-| Random Forest | `machine_learning/random_forest.py` | **arquivo vazio** | não |
+| Random Forest | `machine_learning/random_forest.py` | hiperparâmetros do TCC e fábrica (`n_jobs=1`); usado pela validação comum; rota própria na próxima branch | só na comparação |
 | ICC, I de Moran | — | ausente | — |
 
 ### 4.2 PCA temática
@@ -312,7 +317,16 @@ Loadings e variância explicada na amostra de 282 (verificados):
 - Os diagnósticos são Jarque-Bera, Shapiro-Wilk ou Shapiro-Francia, Breusch-Pagan e VIF.
 - `extract_api_metrics` devolve coeficientes, erros-padrão, p-valores, R², R² ajustado, F, AIC/BIC, os pares (ajustado, resíduo) e os pontos do Q-Q plot.
 
-**O que falta ou está errado**
+**Desde a Etapa 4 (06/12, branch `feat/ols-completo`)**
+- ŷ revertido para a escala da taxa (`reverter_y`; reversão direta, que estima a mediana condicional) e o vetor `observado_previsto` (código IBGE, "Município - UF", observado, previsto) para o gráfico y × ŷ.
+- `qualidade_ajuste.escala_taxa`: MSE, RMSE, MAE, R² (1 − SQR/SQT) e corr² na escala da taxa. Reproduz o MSE e o RMSE da Tabela 9.
+- IC 95% dos β (com o `cov_type` escolhido); AME de cada fator na escala da taxa, βⱼ · média(g'(xᵢ'β)), com erro-padrão pelo método delta (λ tratado como fixo), conferido contra derivação numérica nos testes.
+- `replicacao_tcc`: a inversa da transformação aplicada a cada coeficiente (Tabela 10; o PDF arredondou o β a 3 casas antes de reverter, daí 24,483 em vez de 24,473 no intercepto do Log-RLM).
+- λ = 0 não vira mais `None` (teste de regressão).
+- `ressalvas` em toda resposta.
+- O λ continua estimado em todo o y no endpoint de inferência (é o procedimento da replicação); na validação comum, só no treino.
+
+**Situação anterior (até a Etapa 3)**
 - Não há intervalos de confiança nem tamanhos de efeito.
 - Não há **transformação inversa da Box-Cox**: o λ fica guardado em `lambda_bc`, mas ŷ e os resíduos permanecem na escala transformada.
 - O λ é estimado em todo o y (`machine_learning/regression_models.py:37`), e um λ igual a 0 vira `None` (`:130`).
@@ -423,10 +437,28 @@ Isso resolve a "divergência" entre readme e notebook registrada acima: os dois 
 | Tab. 4 (VIF das 18 variáveis) | POP_TOTAL 8.324,28 … AGUA-ESGOTAMENTO 8,15 | reproduzida, calculada sem intercepto (seção 4.2; `tests/test_pca.py`) |
 | Tab. 5 e 6 (PCA) | variâncias e cargas | reproduzidas pelo pipeline novo (seção 4.2; `tests/test_pca.py`) |
 | Tab. 7 (VIF dos fatores) | 4,575; 3,233; 3,005; 2,958; 1,707 | reproduzida (seção 4.2; `tests/test_pca.py`) |
-| Tab. 8 (pressupostos) | Shapiro-Wilk: RLM 0,910, Log 0,979, BC 0,991 (p = 0,102); Breusch-Pagan: 9,491 (p = 0,091), 6,131 (0,294), 6,736 (0,241) | a verificar (Etapa 4) |
-| Tab. 9 (métricas) | MSE: RLM 400,89; Log 432,87; BC 419,25; RLMM-BC 207,00; RF 150,57 | a verificar (Etapas 4 e 5) |
+| Tab. 8 (pressupostos) | Shapiro-Wilk: RLM 0,910, Log 0,979, BC 0,991 (p = 0,102); Breusch-Pagan: 9,491 (p = 0,091), 6,131 (0,294), 6,736 (0,241) | reproduzida (06/12; BP na versão de Koenker, padrão do statsmodels; `tests/test_regression_models.py`) |
+| Tab. 9 (métricas) | MSE: RLM 400,89; Log 432,87; BC 419,25; RLMM-BC 207,00; RF 150,57 | RLM, Log e BC reproduzidos (06/12): MSE/RMSE com ŷ revertido; o R² da tabela (0,212/0,218/0,229) é o da escala transformada. RLMM-BC e RF nas Etapas 4 e 5 |
 | ICC (texto, p. 25) | 0,664/1,896 no modelo nulo; 0,553/1,524 no final | o final bate com `cov_re` e a escala reproduzidos acima |
 | Tab. 11 (importâncias do RF) | 22,92%; 21,98%; 19,56%; 19,52%; 16,02% | a verificar (Etapa 4) |
+
+*Tabela 9 e desempenho fora da amostra (06/12, Etapa 4).* O R² da Tabela 9 mistura escalas: o MSE de Log-RLM e RLM-BC usa ŷ revertido (escala da taxa), mas o R² é o da escala transformada. Na escala da taxa, o R² dentro da amostra é 0,2118 (RLM), 0,1489 (Log-RLM) e 0,1757 (RLM-BC): as transformações pioram o ajuste na escala da taxa. Na validação comum (RepeatedKFold 5×3, semente 42, PCA, scaler e λ no treino; `tests/test_validacao.py`):
+
+| Especificação | Modelo | R² dentro | R² fora (média ± dp dos 15 folds) | RMSE fora | R² das previsões fora empilhadas |
+|---|---|---|---|---|---|
+| tcc | RLM | 0,212 | 0,110 ± 0,122 | 20,89 ± 1,89 | 0,136 |
+| tcc | Log-RLM | 0,149 | −0,906 ± 2,641 | 26,65 ± 11,44 | −0,641 |
+| tcc | RLM-BC | 0,176 | −0,121 ± 0,597 | 22,81 ± 3,81 | −0,051 |
+| tcc | RF (TCC) | 0,734 | 0,221 ± 0,070 | 19,60 ± 1,92 | 0,238 |
+| taxa_pea | RLM | 0,170 | 0,076 ± 0,109 | 21,30 ± 1,87 | 0,101 |
+| taxa_pea | Log-RLM | 0,095 | −0,479 ± 1,374 | 25,14 ± 7,00 | −0,335 |
+| taxa_pea | RLM-BC | 0,124 | −0,087 ± 0,396 | 22,78 ± 2,84 | −0,036 |
+| taxa_pea | RF (TCC) | 0,739 | 0,219 ± 0,071 | 19,62 ± 1,88 | 0,237 |
+
+- **São Paulo.** Os R² negativos de Log e BC vêm de São Paulo: o fator População dele fica perto de 27 desvios-padrão do treino, e a reversão exponencial prevê de 257 a 448 por 100 mil (observado: 14,8). Na RLM dentro da amostra, a distância de Cook de São Paulo é 1,09 (limiar 4/n = 0,014; alavancagem 0,653); sem ele, o β de População vai de 6,04 para 8,38 e o R² de 0,2118 para 0,2202, com os mesmos sinais. O fator População vai de −0,47 a 18,5 (mediana −0,31; p99 3,74). Tratar a cauda (log da população antes da PCA, modelo robusto ou só reportar) é decisão do autor.
+- **RF do TCC.** O R² cai de 0,734 (dentro) para 0,221 (fora), em linha com o R² de CV armazenado no pickle (0,249). Os hiperparâmetros foram escolhidos com a amostra inteira, o que ainda favorece o RF.
+- **Especificação `taxa_pea`.** Pior na OLS (0,076 contra 0,110 fora da amostra) e igual no RF. O tamanho que o Emprego do TCC carregava tinha valor preditivo linear. Associação, não validação do construto.
+- **Armadilha do scikit-learn 1.9.** O `LinearRegression` resolve com `scipy.linalg.lstsq(cond=tol)`, `tol = 10⁻⁶`: com variáveis brutas em escalas muito diferentes (população ~10⁶, Gini ~0,5), ele descarta direções (coeficiente do Gini −0,0001 em vez de 34,8). O projeto usa `numpy.linalg.lstsq` e o statsmodels; não usar o `LinearRegression` com variáveis brutas (importante para a seleção de variáveis, roadmap 4.10).
 
 *Variável dependente.* O PDF descreve `TAXA_VIOLENCIA` como MVI (CVLI + MIAE) por 100 mil habitantes, calculada pelo IPEA com base no DATASUS. Isso confirma que o Y é a série 2008–2022 (seção 3.3) e não a taxa de homicídios gravada na fato.
 
@@ -443,7 +475,7 @@ Isso resolve a "divergência" entre readme e notebook registrada acima: os dois 
 | `legado/models.py:44-55` | busca de hiperparâmetros do RF em todo o dataset |
 | `legado/notebooks/projeto_especializacao.ipynb`, célula 53 | escolha do RF pelo melhor R² **de teste** (seleção feita no conjunto de teste) |
 
-O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). Para **inferência** sobre os coeficientes de 2010, ajustar na amostra completa é o procedimento correto da replicação. O problema é usar esses mesmos números como medida de desempenho preditivo.
+Desde a Etapa 4 (06/12), a validação comum (`machine_learning/validacao.py`) ajusta PCA, scaler, λ e modelo só no treino de cada fold; os endpoints de inferência continuam na amostra inteira. Para **inferência** sobre os coeficientes de 2010, ajustar na amostra completa é o procedimento correto da replicação. O problema é usar esses mesmos números como medida de desempenho preditivo.
 
 ### 4.8 Ressalvas e questões em aberto
 
@@ -486,7 +518,11 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `api/r_dashboard.py` | 4 rotas GET: lista, agregação, comparação (com `pop_minima` e `normalizacao`) e estatísticas de indicadores; chamadas cacheadas e embrulhadas em `com_erros_http`. |
 | `api/r_ml_models.py` | `POST /ml/regressao-linear` com payload validado e `check_thread_capacity`; resultado cacheado por payload; responde `RespostaOLS`, 404 quando o ano não tem dados e 422 com fator desconhecido. |
 | `services/consulta_indicadores.py` | `IndicadoresBase`: SQL do dashboard e dos fatores, devolvendo `pl.DataFrame`; valida os códigos pedidos contra `dim_indicadores` (`_exigir_indicadores`). |
-| `services/linear_models_service.py` | Busca os fatores e despacha o OLS com `executar_no_pool`. |
+| `services/linear_models_service.py` | Busca os fatores e despacha o OLS com `executar_no_pool`; `rotulos_municipios` ("Município - UF"). |
+| `services/comparacao_service.py` | `ComparacaoModelosService`: matriz das variáveis brutas do ano e despacho da validação comum. |
+| `machine_learning/validacao.py` | Partições comuns (`particoes`), PCA no treino (`fatores_treino_teste`), `ajustar_e_prever` e `comparar_modelos`. |
+| `machine_learning/ressalvas.py` | Textos das ressalvas que acompanham as respostas dos modelos. |
+| `workers/validacao_workers.py` | `worker_comparar_modelos`: comparação com y × ŷ fora da amostra e ressalvas. |
 | `workers/__init__.py` | Contrato dos workers (docstring) e `limitar_threads_blas`, o initializer do pool. |
 | `workers/regressao_workers.py` | `worker_ols_treinamento`: função pura que ajusta o OLS dentro do worker. |
 | `services/pca_service.py` | `PCAService`: matriz do ano, regra da amostra (`selecionar_amostra`), despacho de ajuste, projeção e diagnóstico, leitura dos ajustes. Substitui o `modelagem_service.py`, removido. |
@@ -494,9 +530,9 @@ O código novo não tem nenhuma partição (`train_test_split`, `KFold` etc.). P
 | `services/api_ipea.py` | Cliente assíncrono do OData do Ipeadata; só o script `backend/scripts/api_ipea_manual.py` o usa. |
 | `services/readme.md` | Notas sobre os indicadores do dashboard. |
 | `machine_learning/pca_extractor.py` | `ExtratorPCATematico` (transformador do scikit-learn que faz PCA por tema sobre Polars, com sinal por âncora) e `projetar_tema` (escores a partir de artefatos gravados). |
-| `machine_learning/regression_models.py` | `LinearRegressionEngine`: OLS com transformações de y e diagnósticos. |
+| `machine_learning/regression_models.py` | `LinearRegressionEngine` (OLS com transformações de y, diagnósticos, IC, AME, replicação do TCC) e as funções `transformar_y`, `transformar_com_lambda`, `reverter_y`, `derivadas_reversao`, `efeito_marginal_medio`, `metricas_escala_taxa`. |
 | `machine_learning/mixed_models_regression.py` | `MixedModelEngine` via juliacall/MixedModels.jl (esboço, não ligado). |
-| `machine_learning/random_forest.py` | Vazio. |
+| `machine_learning/random_forest.py` | Hiperparâmetros do RF do TCC (`HIPERPARAMETROS_TCC`, partição 94/6 com semente 42) e `novo_random_forest` (`n_jobs=1`). |
 | `utils/statstests.py` | Jarque-Bera, Shapiro-Wilk, Shapiro-Francia (Blom + Royston), Breusch-Pagan e VIF. |
 | `utils/mapeamentos.py` | Dicionário que mapeia o nome legível para o código do indicador. |
 | `etl/catalogo.py` | Catálogo dos indicadores (42) e dos fatores (5): fonte única dos metadados. |
@@ -544,7 +580,7 @@ Situação em 06/12/2026 (Etapa 3): os itens marcados **Resolvido** ou **Parcial
 | A4 | Chave privada TLS, não cifrada, versionada em 2 commits. **Parcial**: fora do índice e rotacionada (`b70bd02`); reescrever o histórico depende de D6 | `infra/nginx/certs/chave.key` (`50d59ef`, `91d53f5`); visibilidade do repositório no GitHub **não verificada** |
 | A5 | Duas "taxas de violência" sob o mesmo código, e o metadado não corresponde ao dado. **Resolvido** (`de7afd3`, `68d7b21`): `taxa_homicidios_datasus` e `taxa_mvi` | `etl/carga_inicial.py:69,225`; `etl/carga_consolidada.py:14`; `models/indicadores.py:92` |
 | A6 | Números de 2010 incoerentes entre readme e notebook, e não comparáveis entre si (0,617 × 0,683) | `legado/readme.md`; `legado/treinamento_random_forest.py:71-106`; seção 4.6 |
-| A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox (roadmap 2.6b, necessário para o scatter y × ŷ) | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `workers/pca_workers.py` (`worker_ajustar_pca`, na amostra inteira) |
+| A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox (roadmap 2.6b, necessário para o scatter y × ŷ). **Parcial** (Etapa 4): ŷ revertido e validação comum com tudo ajustado no treino; falta a otimização do RF com CV aninhada (4.9) | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `workers/pca_workers.py` (`worker_ajustar_pca`, na amostra inteira) |
 | A8 | A imagem do backend inclui o `.venv` local (camada `COPY . .` de 769 MB) e não tem Julia nem sysimage. **Parcial**: com o `.dockerignore` (`2603a4e`), a camada caiu para 291 kB e a imagem de 2,34 para 1,34 GB. Desde o merge, `.dockerignore` em lista branca e `COPY src/` (GNOME); imagem de 1,34 GB em 23/11. Falta Julia (roadmap 4.1) | o contexto `./backend` não tem `.dockerignore` próprio (`docker-compose.yml:37`); `backend/Dockerfile:26,53` |
 | A9 | O ProcessPool usa `fork` (padrão do Python 3.12 no Linux, verificado) num processo com threads; o Julia é inicializado no import. **Parcial**: `spawn` (`72238e1`), depois `forkserver` com pré-carga dos workers (GNOME, `core/process_pool.py`); falta tirar a inicialização do Julia do import (roadmap 4.1–4.3) | `core/process_pool.py`; `machine_learning/mixed_models_regression.py:11-26` |
 
@@ -577,7 +613,7 @@ Situação em 06/12/2026 (Etapa 3): os itens marcados **Resolvido** ou **Parcial
 | B4 | Índices e `UNIQUE` redundantes; `Mapped[str]` em colunas anuláveis. **Parcial** (`e7e4efb`): anuláveis tipadas como opcionais (`Mapped[float \| None]`); os redundantes continuam | `models/indicadores.py:27-28,31-33,47-48,66,77-78` |
 | B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: `core/`, `api/`, `workers/` e `main.py` limpos; em 23/11 restam 24 erros em 7 arquivos (ETL, PCA, multinível, modelagem, Ipeadata e o `fit` sem anotação do `LinearRegressionEngine`; roadmap 1.13b); mesmo número no início de 06/12; ao fim da Etapa 3, 6 erros em 3 arquivos (`mixed_models_regression.py`, `regression_models.py`, `api_ipea.py`) | `services/consulta_indicadores.py:24,28,54,132,210,295` |
 | B6 | Quartis com interpolação `nearest` (padrão do Polars), diferente da interpolação linear do numpy e do pandas | `services/consulta_indicadores.py:278,280` |
-| B7 | Um λ igual a 0 vira `None` (roadmap 2.6b) | `machine_learning/regression_models.py:130` |
+| B7 | Um λ igual a 0 vira `None` (roadmap 2.6b). **Resolvido** (Etapa 4, teste de regressão) | `machine_learning/regression_models.py:130` |
 | B8 | O cliente do Ipeadata usa HTTP e cria um `AsyncClient` novo a cada chamada | `services/api_ipea.py:13,19,80` |
 | B9 | Dump SQL de 7,6 MB versionado e defasado (não contém senhas). **Resolvido**: substituído por um dump de 08/11 em formato custom (1,9 MB), com scripts de geração e restauração | `infra/postgres/` |
 | B10 | O README descreve arquivos que não existem (`requirements.in`, `uv.lock`, `.github/workflows`, `db/`, `ml/`, `infra/postgres/init.sql`); os commits não seguem Conventional Commits. **Resolvido** (`6ca7c5b`): README reescrito sobre a árvore real; commits em Conventional Commits desde 21/10 | `README.md`; `git log` |
@@ -609,7 +645,7 @@ uv lock --check                                   # lock coerente com o pyprojec
 uv sync                                           # runtime = requirements.txt, mais o grupo dev
 uv run alembic upgrade head                       # banco de dev em 0005 (head)
 uv run alembic check                              # → "No new upgrade operations detected."
-uv run pytest                                     # → 108 passed (~3 s; inclui o pool forkserver de verdade)
+uv run pytest                                     # → 134 passed (~7 s; inclui o pool forkserver de verdade)
 uv run ruff check src tests scripts migrations    # → 37 achados, todos em arquivos não tocados (multinível, regression_models, Ipeadata, um script)
 uv run mypy src/novos_fatores_violencia           # → 6 erros em 3 arquivos (mixed_models_regression, regression_models, api_ipea); o resto limpo
 
@@ -672,6 +708,22 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-06 (Etapa 4, parte 1, branch `feat/ols-completo`)
+
+- **Sem commits** (levas em `refactor/levas/`, como na Etapa 3b):
+  - 07 `feat(ols): ŷ na escala da taxa, IC 95%, AME e replicação do TCC`;
+  - 08 `feat(api): OLS devolve observado × previsto, AME e ressalvas`;
+  - 09 `feat(ml): validação cruzada comum com a PCA ajustada no treino`;
+  - 10 `feat(api): POST /ml/comparacao-modelos`;
+  - 11 documentação.
+- **Verificado:**
+  - Tabelas 8 (SW e BP), 9 (MSE e RMSE de RLM, Log e BC) e 10 (replicação de Log e BC) reproduzidas nos testes;
+  - AME e erro-padrão conferidos contra derivação numérica (Box-Cox, ln, log10; HC3); sem transformação, AME = β;
+  - validação comum: com um indicador por tema, as previsões fora da amostra batem com a OLS do statsmodels nos mesmos folds (|Δ| relativo < 10⁻⁹); os escores do treino não mudam quando as linhas de teste mudam; o λ do fold é o do y de treino;
+  - cada leva passa no pytest sozinha (121, 122, 128 e 134 testes); ruff limpo nos arquivos tocados; mypy com os 4 erros antigos (multinível e Ipeadata).
+- **Achados:** §4.6 (R² da Tabela 9 em escalas diferentes; São Paulo; RF 0,734 → 0,221; `taxa_pea` pior na OLS; armadilha do `LinearRegression` do sklearn 1.9).
+- **Pendências:** decisão do autor sobre São Paulo e a cauda do fator População; smoke test pelo nginx depois de reconstruir o backend; RF com rota própria e otimização (4.5, 4.9); seleção de variáveis (4.10).
 
 ### 2026-12-06 (Etapa 3b, branch `feat/emprego-taxa-pea`)
 

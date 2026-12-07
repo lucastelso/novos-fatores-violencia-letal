@@ -15,14 +15,14 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | Melhoria | Original (2025) | Este projeto | Situação |
 |---|---|---|---|
 | **Reprodução verificável dos números** | Os coeficientes publicados não podiam ser obtidos a partir do código sem conhecer etapas não documentadas | Testes automatizados reproduzem a PCA de 2010 (escores com erro < 2×10⁻⁴; Tabelas 4 a 7 do estudo), o OLS (coeficientes com erro < 10⁻⁴, R² = 0,2118), o λ da Box-Cox (0,2138) e o teste de Shapiro-Francia do pacote de referência | Feito |
-| **Correção da Tabela 10** | Os coeficientes "normalizados" do RLM-BC e do RLMM-BC eram a inversa da Box-Cox aplicada a cada coeficiente, o que não corresponde ao efeito na escala da taxa | Verificado e documentado; o painel mostra o β na escala transformada com IC 95% e o efeito marginal médio (AME) na escala da taxa, mantendo uma coluna de replicação com os números originais | Diagnóstico feito; apresentação na Etapa 4 |
+| **Correção da Tabela 10** | Os coeficientes "normalizados" do RLM-BC e do RLMM-BC eram a inversa da Box-Cox aplicada a cada coeficiente, o que não corresponde ao efeito na escala da taxa | Verificado e documentado; o OLS devolve o β na escala transformada com IC 95%, o efeito marginal médio (AME) na escala da taxa, com erro-padrão pelo método delta, e uma coluna de replicação com os números originais (Tabela 10 reproduzida) | Feito (OLS; multinível na Etapa 5) |
 | **Multicolinearidade medida da forma usual** | O VIF das variáveis brutas (Tabela 4) foi calculado sem intercepto, o que infla as variáveis de média alta (energia elétrica: 4.283,77) | O VIF usual, com intercepto, ao lado do VIF da replicação. A PCA continua justificada (12 das 18 variáveis acima de 10), mas as variáveis de infraestrutura não tinham colinearidade severa (energia elétrica: 5,1) | Feito |
 | **Fator Emprego sem o tamanho do município** | A PEA entrava como contagem, praticamente não correlacionada com a taxa de desocupação (r = −0,004); o fator Emprego carregava o tamanho do município (r = 0,695 com o fator População) | Variante da PCA com a taxa de atividade (PEA / população × 100) no lugar da PEA absoluta: variância explicada de 50,2% para 84,4% e correlação com População de 0,695 para 0,038. A especificação do TCC continua gravada e é a padrão | Feito (escolha da padrão em aberto) |
 | **Variável dependente sem ambiguidade** | Duas variáveis diferentes com o mesmo nome `TAXA_VIOLENCIA`: homicídios do DATASUS por habitante na base completa e a taxa de MVI do IPEA na base de modelagem (diferentes em 281 dos 282 municípios) | Códigos distintos no catálogo (`taxa_mvi`, a variável dependente, e `taxa_homicidios_datasus`), cada um com definição e fonte | Feito |
-| **Métricas comparáveis entre modelos** | O R² ≈ 0,617 (multinível) e o R² ≈ 0,683 (*random forest*) vinham de métricas, alvos e partições diferentes | Todos os modelos avaliados nas mesmas partições de validação cruzada repetida e com as mesmas métricas | Planejado (Etapa 4) |
-| **Validação sem vazamento de informação** | PCA, padronização, λ da Box-Cox e hiperparâmetros ajustados na amostra inteira antes de qualquer partição | Transformações ajustadas apenas no treino de cada partição; a amostra completa continua sendo usada para a inferência sobre os coeficientes de 2010, como na replicação | Planejado (Etapa 4) |
+| **Métricas comparáveis entre modelos** | O R² ≈ 0,617 (multinível) e o R² ≈ 0,683 (*random forest*) vinham de métricas, alvos e partições diferentes | Todos os modelos avaliados nas mesmas partições de validação cruzada repetida (5×3) e com as mesmas métricas, na escala da taxa. Fora da amostra, o R² do RLM cai de 0,212 para 0,110 e o do *random forest* do TCC, de 0,734 para 0,221 | Feito (multinível na Etapa 5) |
+| **Validação sem vazamento de informação** | PCA, padronização, λ da Box-Cox e hiperparâmetros ajustados na amostra inteira antes de qualquer partição | Padronização, PCA temática, λ da Box-Cox e modelo ajustados apenas no treino de cada partição; a amostra completa continua sendo usada para a inferência sobre os coeficientes de 2010, como na replicação | Feito |
 | **Pressupostos verificados de forma sistemática** | Normalidade, heterocedasticidade e VIF | Acrescenta intervalos de confiança, ICC, autocorrelação espacial dos resíduos (I de Moran) e dependência parcial (PDP) para o *random forest* | Parcial |
-| **Ressalvas explícitas** | Interpretações causais implícitas ("a educação exerce efeito redutor") | Toda resposta de modelo acompanha as ressalvas de associação × causalidade e de falácia ecológica | Planejado (Etapa 4) |
+| **Ressalvas explícitas** | Interpretações causais implícitas ("a educação exerce efeito redutor") | Toda resposta de modelo acompanha as ressalvas de associação × causalidade, de falácia ecológica e de desempenho dentro × fora da amostra | Feito |
 
 ### 1.2 Reprodutibilidade e extensão para 2022
 
@@ -45,7 +45,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
 | **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo | Planejado (Etapa 6) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
-| **Testes** | Nenhum | 108 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
+| **Testes** | Nenhum | 134 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
 
 ---
 
@@ -94,9 +94,24 @@ A reprodução do código legado mostrou que os dois números de destaque do TCC
 - o **R² ≈ 0,617** do RLMM-BC é o quadrado da correlação entre a taxa observada e a prevista, com previsões condicionais (que incluem os efeitos aleatórios estimados de cada UF) revertidas da Box-Cox e calculadas dentro da amostra. Os R² de Nakagawa do mesmo modelo são 0,213 (marginal) e 0,517 (condicional);
 - o **R² ≈ 0,683** do RFR é o desempenho do modelo contra a taxa de **2011**, com 94% dos municípios presentes no treino. O R² nos 6% de teste foi de 0,430.
 
+Na Tabela 9, o MSE e o RMSE de Log-RLM e RLM-BC estão na escala da taxa (previsões revertidas), mas o R² está na escala transformada. Na escala da taxa, o R² dentro da amostra é 0,149 (Log-RLM) e 0,176 (RLM-BC), abaixo do RLM (0,212): as transformações não melhoraram o ajuste na escala que interessa, o que é coerente com o MSE maior.
+
 Além disso, os coeficientes "normalizados" da Tabela 10 do TCC são `inv_boxcox(β, λ) − 1` aplicados a cada coeficiente separadamente. Para o intercepto, isso equivale à taxa prevista com todos os fatores em zero; para as inclinações, não equivale ao efeito na escala da taxa, porque a inversa da Box-Cox não é linear. Os detalhes e as verificações estão em [`docs/ESTADO_ATUAL.md`](docs/ESTADO_ATUAL.md) (§4.6).
 
-### 2.6 Ressalvas de interpretação
+### 2.6 Desempenho fora da amostra e casos influentes
+
+A comparação honesta usa as mesmas 15 partições (validação cruzada 5×3, semente 42) para todos os modelos, com a PCA, a padronização e o λ da Box-Cox ajustados só no treino de cada partição. Nos 282 municípios de 2010:
+
+| Modelo | R² dentro da amostra | R² fora da amostra (média ± dp dos folds) | RMSE fora da amostra |
+|---|---|---|---|
+| RLM | 0,212 | 0,110 ± 0,122 | 20,9 |
+| Log-RLM | 0,149 | −0,906 ± 2,641 | 26,7 |
+| RLM-BC | 0,176 | −0,121 ± 0,597 | 22,8 |
+| *Random forest* (hiperparâmetros do TCC) | 0,734 | 0,221 ± 0,070 | 19,6 |
+
+Os R² negativos dos modelos transformados vêm de um único município: São Paulo, cujo fator População fica perto de 27 desvios-padrão da média do treino. Quando São Paulo cai no teste, a reversão exponencial prevê de 257 a 448 mortes por 100 mil habitantes, contra 14,8 observadas. Dentro da amostra, São Paulo também domina a estimação: a distância de Cook é 1,09 (limiar usual de 4/n = 0,014), e sem ele o coeficiente de População na RLM passa de 6,04 para 8,38. O fator População mede tamanho e tem cauda muito longa; tratá-lo (por exemplo, com o logaritmo da população antes da PCA) é uma decisão de método ainda em aberto. Os hiperparâmetros do *random forest* do TCC foram escolhidos com a amostra inteira, o que favorece o modelo; a estimativa sem esse viés vem da otimização com validação cruzada aninhada.
+
+### 2.7 Ressalvas de interpretação
 
 - **Associação não é causalidade.** O desenho é observacional e transversal: os coeficientes descrevem associações condicionais, não efeitos causais. Uma afirmação causal exigiria outro desenho (painel com efeitos fixos, variáveis instrumentais, experimentos naturais).
 - **Falácia ecológica.** Os dados são municipais e não autorizam inferências sobre indivíduos.
@@ -231,7 +246,8 @@ PCA de um ano: `uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano
 | `GET /api/pca/ajustes` | Ajustes da PCA gravados: ano, origem, amostra e ajuste padrão |
 | `GET /api/pca/ajustes/{cod}` | Um ajuste com a variância explicada por fator e os coeficientes, cargas fatoriais, médias e desvios por indicador |
 | `GET /api/pca/ajustes/{cod}/diagnostico` | VIF (usual e sem intercepto) e correlações de Pearson das 18 variáveis e dos 5 fatores, na amostra do ajuste |
-| `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta e diagnósticos; `ajuste_pca` escolhe o ajuste (padrão: o do ano) |
+| `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta, diagnósticos, IC 95%, AME na escala da taxa, replicação da Tabela 10, observado × previsto e ressalvas; `ajuste_pca` escolhe o ajuste (padrão: o do ano) |
+| `POST /api/ml/comparacao-modelos` | RLM, Log-RLM, RLM-BC e *random forest* do TCC nas mesmas partições 5×3, com PCA, padronização e λ ajustados no treino; métricas dentro e fora da amostra e observado × previsto fora da amostra, por especificação da PCA |
 
 ### 3.7 Mudanças de stack em relação ao legado
 

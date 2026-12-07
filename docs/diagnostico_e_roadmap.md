@@ -30,6 +30,8 @@ Base da análise: li todo o backend (~2,3 mil linhas), a infra, o README, o road
 
 > Depois do merge de 23/11: Sprint 3 em ~45% (as 4 rotas do dashboard corrigidas e testadas; OLS com `response_model`, lista branca e pool) e Sprint 5 em ~30% (31 testes sem banco, entre eles o OLS de 2010 reproduzido de ponta a ponta). **Total: ~35%.**
 >
+> Em 06/12 (Etapa 4, branch `feat/ols-completo`): OLS completo (2.6b) e validação comum com `POST /ml/comparacao-modelos` (4.8); 134 testes. **Total: ~52%.**
+>
 > Em 06/12 (Etapa 3b, branch `feat/emprego-taxa-pea`): variante `taxa_pea` do fator Emprego (3.10), com a especificação gravada em cada ajuste; 108 testes. **Total: ~48%.**
 >
 > Em 06/12 (Etapa 3, branch `feat/pipeline-pca`): Sprint 2 em ~75% (fatores gerados e versionados pela CLI) e Sprint 3 em ~55% (PCA ligada, persistida e lida pela API, com diagnóstico de multicolinearidade; 100 testes). **Total: ~47%.**
@@ -124,7 +126,7 @@ Ordem: **0 → 1 → 2**. A Fase 3 depende da 1. A Fase 4 depende da 1 (e da 3 p
 - [x] 2.4 ~~`/comparar-indicadores`: expor `pop_minima` e `normalizacao`; validar o indicador contra `dim_indicadores`~~ (06/12; indicador desconhecido → 422)
 - [x] 2.5 ~~Remover `resultado_ml.py`, o `Literal[dict.keys()]` e o parâmetro `df`~~ **(KDE)**
 - [x] 2.6 ~~OLS: `response_model` Pydantic, lista branca de `features_x`, rota com `check_thread_capacity` + `executar_no_pool`~~ **(merge: `RespostaOLS`/`OLSPayloadRequest` do KDE + despacho do GNOME; 404 sem dados, 422 com fator desconhecido)**
-- [ ] 2.6b λ = 0 descartado (`if self.lambda_bc` em `regression_models.py` → `is not None`) e transformação inversa da Box-Cox para devolver ŷ na escala original (requisito do scatter ŷ × y)
+- [x] 2.6b ~~λ = 0 descartado (`if self.lambda_bc` em `regression_models.py` → `is not None`) e transformação inversa da Box-Cox para devolver ŷ na escala original (requisito do scatter ŷ × y)~~ (06/12, branch `feat/ols-completo`: também IC 95%, AME com método delta, replicação da Tabela 10, métricas na escala da taxa e ressalvas; Tabelas 8, 9 e 10 reproduzidas nos testes)
 - [x] 2.7 ~~Corrigir o Shapiro-Francia + testes contra valores de referência~~ **(KDE, `7b018d6`: reproduz o statstests 1.0.9 do notebook legado em W' ± 5e-5 e p rel. 1e-3)**
 - [x] 2.8 ~~Testes de `LinearRegressionEngine` com dados sintéticos~~ **(KDE, com dados reais: os 282 municípios de 2010 reproduzem os coeficientes do notebook legado em 1e-4, R² = 0,2118 e λ da Box-Cox = 0,2138)**
 - [ ] 2.9 Novo endpoint "perfil de uma unidade" (item 4 de `services/readme.md`)
@@ -156,7 +158,7 @@ Ordem: **0 → 1 → 2**. A Fase 3 depende da 1. A Fase 4 depende da 1 (e da 3 p
 - [ ] 4.5 Random Forest: worker com sklearn (`n_jobs=1` dentro do pool), importância por impureza e por permutação, métricas de validação cruzada, endpoint. (SHAP seria dependência nova: perguntar antes)
 - [ ] 4.6 Endpoints de comparação 2010 × 2022 (coeficientes lado a lado, deltas por indicador)
 - [ ] 4.7 Testes (motor Julia marcado como `slow`, para pular fora do container)
-- [ ] 4.8 **Validação comum** (`machine_learning/validacao.py`): `RepeatedKFold` 5×3 com seed fixa sobre a amostra ordenada por `cod_ibge`; PCA (scaler, âncoras), λ da Box-Cox e modelo ajustados só no treino de cada fold, a partir das variáveis brutas; as duas especificações da PCA (3.10) nas mesmas partições. `POST /ml/comparacao-modelos` (R², RMSE e MAE fora da amostra por modelo: a "Tabela 9 honesta")
+- [x] 4.8 **Validação comum** (06/12, branch `feat/ols-completo`; achados em ESTADO §4.6: São Paulo derruba os modelos transformados fora da amostra; RF do TCC 0,734 → 0,221) (`machine_learning/validacao.py`): `RepeatedKFold` 5×3 com seed fixa sobre a amostra ordenada por `cod_ibge`; PCA (scaler, âncoras), λ da Box-Cox e modelo ajustados só no treino de cada fold, a partir das variáveis brutas; as duas especificações da PCA (3.10) nas mesmas partições. `POST /ml/comparacao-modelos` (R², RMSE e MAE fora da amostra por modelo: a "Tabela 9 honesta")
 - [ ] 4.9 **Otimização do Random Forest por CLI** (decisão de 06/12: ≈ 19 min por busca com uma thread não cabem numa requisição de 18 s). Busca aleatória com CV aninhada (interna 5×3 para escolher, externa para estimar o desempenho do procedimento), configurações sorteadas com seed e repartidas entre os workers do pool; resultado gravado em tabela nova (espaço de busca, seed, esquema de CV, melhores hiperparâmetros, R² interno e externo). O `POST /ml/random-forest` aceita hiperparâmetros `tcc` (os do `modelo_rf_683.pkl`, reproduzidos com |Δ| < 10⁻¹³ no sklearn 1.9), `otimizado` e `manual`
 - [ ] 4.10 **Seleção de variáveis para a regressão** (pedido de 06/12): busca exaustiva de todas as combinações de k variáveis com VIF máximo ≤ limite (padrão 10) e stepwise (forward, backward, both) com a mesma restrição. Candidatas: qualquer indicador do ano (padrão: as 18 da PCA), exceto homicídios e MVI; exaustiva limitada a ~25 mil combinações. Ranking padrão por RMSE fora da amostra (partições da 4.8). `POST /ml/selecao-variaveis` com o OLS completo da melhor combinação. Ressalva no payload: inferência pós-seleção (p-valores e IC otimistas)
 
