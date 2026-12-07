@@ -7,8 +7,12 @@ Gera os fatores da PCA temática de um ano e grava o ajuste.
     # Dados do ano projetados nos componentes de outro ajuste (pca_<ano>_proj<ano_base>)
     uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano 2022 --projetar-com pca_2010
 
-Opções: `--cod` (nome do ajuste), `--pop-minima` (padrão 100 mil), `--padrao` (vira o
-ajuste padrão do ano, usado quando a API não pede outro) e `--substituir` (apaga o
+    # Variante do fator Emprego com a taxa de atividade (pca_<ano>_taxa_pea; roadmap 3.10)
+    uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano 2010 --especificacao taxa_pea
+
+Opções: `--cod` (nome do ajuste), `--especificacao` (composição dos temas, padrão `tcc`;
+a projeção herda a do ajuste de base), `--pop-minima` (padrão 100 mil), `--padrao` (vira
+o ajuste padrão do ano, usado quando a API não pede outro) e `--substituir` (apaga o
 ajuste de mesmo nome, com os seus escores, antes de gravar).
 
 A amostra segue a regra do estudo (`services/pca_service.selecionar_amostra`). Tudo é
@@ -38,10 +42,13 @@ from novos_fatores_violencia.core.process_pool import encerrar_pool, iniciar_poo
 from novos_fatores_violencia.etl.carregar import ErroDeCarga, iniciar_carga
 from novos_fatores_violencia.etl.copia import copiar_para_temporaria
 from novos_fatores_violencia.machine_learning.temas_pca import (
+    ESPECIFICACAO_TCC,
+    ESPECIFICACOES,
     INDICADOR_Y,
     POP_MINIMA_PADRAO,
     TEMAS_PCA,
     cod_fator,
+    obter_especificacao,
 )
 from novos_fatores_violencia.services.pca_service import AmostraPCA, PCAService
 
@@ -66,12 +73,13 @@ SQL_ESCORES = f"""
 
 SQL_AJUSTE = """
     INSERT INTO pca_ajuste
-        (cod_ajuste, ano_dados, origem, id_ajuste_base, pop_minima, n_amostra,
-         random_state, versao_sklearn, eh_padrao, descricao)
+        (cod_ajuste, ano_dados, origem, id_ajuste_base, especificacao, pop_minima,
+         n_amostra, random_state, versao_sklearn, eh_padrao, descricao)
     VALUES (
         :cod, :ano, :origem,
         (SELECT id_pca_ajuste FROM pca_ajuste WHERE cod_ajuste = :base),
-        :pop_minima, :n_amostra, :random_state, :versao_sklearn, :padrao, :descricao
+        :especificacao, :pop_minima, :n_amostra, :random_state, :versao_sklearn, :padrao,
+        :descricao
     )
     RETURNING id_pca_ajuste
 """
@@ -101,11 +109,18 @@ class Pedido:
     projetar_com: str | None
     padrao: bool
     substituir: bool
+    especificacao: str = ESPECIFICACAO_TCC
 
 
-def cod_padrao(ano: int, ano_base: int | None) -> str:
-    """`pca_<ano>` no recalculado; `pca_<ano>_proj<ano_base>` no projetado."""
-    return f"pca_{ano}" if ano_base is None else f"pca_{ano}_proj{ano_base}"
+def cod_padrao(ano: int, ano_base: int | None, especificacao: str = ESPECIFICACAO_TCC) -> str:
+    """
+    `pca_<ano>` no recalculado; `pca_<ano>_proj<ano_base>` no projetado. Fora da
+    especificação do TCC, o nome dela vem depois do ano (`pca_2010_taxa_pea`).
+    """
+    cod = f"pca_{ano}"
+    if especificacao != ESPECIFICACAO_TCC:
+        cod += f"_{especificacao}"
+    return cod if ano_base is None else f"{cod}_proj{ano_base}"
 
 
 def tabela_escores(amostra: AmostraPCA, escores: npt.NDArray[np.float64]) -> pl.DataFrame:
@@ -118,15 +133,17 @@ def tabela_escores(amostra: AmostraPCA, escores: npt.NDArray[np.float64]) -> pl.
     )
 
 
-async def _ano_do_ajuste(sessao: AsyncSession, cod: str) -> int:
-    ano = (
+async def _base_do_ajuste(sessao: AsyncSession, cod: str) -> tuple[int, str]:
+    """Ano dos dados e especificação do ajuste de base de uma projeção."""
+    linha = (
         await sessao.execute(
-            text("SELECT ano_dados FROM pca_ajuste WHERE cod_ajuste = :cod"), {"cod": cod}
+            text("SELECT ano_dados, especificacao FROM pca_ajuste WHERE cod_ajuste = :cod"),
+            {"cod": cod},
         )
-    ).scalar_one_or_none()
-    if ano is None:
+    ).one_or_none()
+    if linha is None:
         raise ErroDeCarga(f"Ajuste de base {cod} não existe.")
-    return int(ano)
+    return int(linha[0]), str(linha[1])
 
 
 async def _preparar_cod(sessao: AsyncSession, pedido: Pedido) -> None:
@@ -203,7 +220,9 @@ async def gerar(pedido: Pedido) -> None:
     async with AsyncSessionLocal() as sessao:
         await iniciar_carga(sessao)
         servico = PCAService(sessao)
-        amostra = await servico.matriz_do_ano(pedido.ano, pedido.pop_minima)
+        amostra = await servico.matriz_do_ano(
+            pedido.ano, pedido.pop_minima, pedido.especificacao
+        )
         logger.info(
             "Amostra de %d: %d municípios com população ≥ %d; %d sem MVI; %d com X "
             "incompleto; n = %d.",
@@ -221,19 +240,21 @@ async def gerar(pedido: Pedido) -> None:
         versao_sklearn: str | None = None
         if pedido.projetar_com:
             artefatos = await servico.artefatos_do_ajuste(pedido.projetar_com)
-            escores = await servico.projetar(amostra, artefatos)
+            escores = await servico.projetar(amostra, artefatos, pedido.especificacao)
             descricao = (
                 f"Dados de {pedido.ano} projetados nos componentes e na padronização de "
                 f"{pedido.projetar_com}."
             )
         else:
-            resultado = await servico.ajustar(amostra)
+            resultado = await servico.ajustar(amostra, pedido.especificacao)
             escores = resultado["escores"]
             temas = resultado["temas"]
             versao_sklearn = resultado["versao_sklearn"]
+            n_variaveis = len(obter_especificacao(pedido.especificacao).variaveis())
             descricao = (
-                f"PCA temática recalculada sobre os dados de {pedido.ano} "
-                f"(população ≥ {pedido.pop_minima}, MVI do ano e as 18 variáveis presentes)."
+                f"PCA temática recalculada sobre os dados de {pedido.ano}, especificação "
+                f"{pedido.especificacao} (população ≥ {pedido.pop_minima}, MVI do ano e as "
+                f"{n_variaveis} variáveis presentes)."
             )
 
         await _preparar_cod(sessao, pedido)
@@ -245,6 +266,7 @@ async def gerar(pedido: Pedido) -> None:
                     "ano": pedido.ano,
                     "origem": "projetado" if pedido.projetar_com else "recalculado",
                     "base": pedido.projetar_com,
+                    "especificacao": pedido.especificacao,
                     "pop_minima": pedido.pop_minima,
                     "n_amostra": amostra.dados.height,
                     "random_state": None if pedido.projetar_com else RANDOM_STATE,
@@ -262,9 +284,10 @@ async def gerar(pedido: Pedido) -> None:
         await sessao.commit()
 
     logger.info(
-        "Ajuste %s gravado (%s%s): %d escores.",
+        "Ajuste %s gravado (%s, especificação %s%s): %d escores.",
         pedido.cod,
         "projetado" if pedido.projetar_com else "recalculado",
+        pedido.especificacao,
         ", padrão do ano" if pedido.padrao else "",
         linhas.height,
     )
@@ -282,21 +305,27 @@ async def main(argv: Sequence[str] | None = None) -> None:
     args = _argumentos(argv)
     iniciar_pool()
     try:
-        cod = args.cod
-        if cod is None:
-            ano_base = None
-            if args.projetar_com:
-                async with AsyncSessionLocal() as sessao:
-                    ano_base = await _ano_do_ajuste(sessao, args.projetar_com)
-            cod = cod_padrao(args.ano, ano_base)
+        ano_base = None
+        especificacao = args.especificacao or ESPECIFICACAO_TCC
+        if args.projetar_com:
+            async with AsyncSessionLocal() as sessao:
+                ano_base, especificacao_base = await _base_do_ajuste(sessao, args.projetar_com)
+            # A projeção usa os componentes da base: a composição dos temas é a dela
+            if args.especificacao not in (None, especificacao_base):
+                raise ErroDeCarga(
+                    f"{args.projetar_com} é da especificação {especificacao_base}; a "
+                    f"projeção não pode usar {args.especificacao}."
+                )
+            especificacao = especificacao_base
         await gerar(
             Pedido(
                 ano=args.ano,
-                cod=cod,
+                cod=args.cod or cod_padrao(args.ano, ano_base, especificacao),
                 pop_minima=args.pop_minima,
                 projetar_com=args.projetar_com,
                 padrao=args.padrao,
                 substituir=args.substituir,
+                especificacao=especificacao,
             )
         )
     finally:
@@ -328,6 +357,11 @@ def _argumentos(argv: Sequence[str] | None = None) -> argparse.Namespace:
         type=_cod,
         metavar="AJUSTE",
         help="projeta nos componentes deste ajuste em vez de recalcular a PCA",
+    )
+    parser.add_argument(
+        "--especificacao",
+        choices=sorted(ESPECIFICACOES),
+        help=f"composição dos temas (padrão: {ESPECIFICACAO_TCC}; a projeção herda a da base)",
     )
     parser.add_argument("--padrao", action="store_true", help="vira o ajuste padrão do ano")
     parser.add_argument(

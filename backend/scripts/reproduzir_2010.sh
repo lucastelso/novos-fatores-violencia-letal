@@ -12,17 +12,21 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-echo "1/4 Schema (Alembic)"
+echo "1/5 Schema (Alembic)"
 uv run alembic upgrade head
 
-echo "2/4 Catálogo, indicadores de 2010 e série de MVI 2008–2022"
+echo "2/5 Catálogo, indicadores de 2010 e série de MVI 2008–2022"
 uv run python -m novos_fatores_violencia.etl.carregar \
     --catalogo --fonte censo_2010 --fonte taxas_mvi
 
-echo "3/4 Escores da PCA do TCC (ajuste legado_2010, padrão de 2010)"
+echo "3/5 Escores da PCA do TCC (ajuste legado_2010, padrão de 2010)"
 uv run python -m novos_fatores_violencia.etl.carga_fatores_legado
 
-echo "4/4 PCA de 2010 recalculada pelo pipeline (ajuste pca_2010)"
+echo "4/5 PCA de 2010 recalculada pelo pipeline (ajuste pca_2010)"
 uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano 2010 --substituir
+
+echo "5/5 Variante com a taxa de atividade no fator Emprego (ajuste pca_2010_taxa_pea)"
+uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano 2010 \
+    --especificacao taxa_pea --substituir
 
 echo "Pronto. Reinicie o backend para limpar o cache das respostas."

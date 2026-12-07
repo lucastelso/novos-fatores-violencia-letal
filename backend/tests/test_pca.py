@@ -16,9 +16,11 @@ from novos_fatores_violencia.etl.fontes import ler_fonte
 from novos_fatores_violencia.machine_learning.pca_extractor import ExtratorPCATematico
 from novos_fatores_violencia.machine_learning.temas_pca import (
     ANCORAS_SINAL,
+    ESPECIFICACOES,
     POP_MINIMA_PADRAO,
     TEMAS_PCA,
     cod_fator,
+    obter_especificacao,
     variaveis_pca,
 )
 from novos_fatores_violencia.services.pca_service import (
@@ -313,3 +315,82 @@ def test_correlacoes_sao_simetricas_com_diagonal_unitaria(
 def test_diagnostico_exige_linhas_alinhadas() -> None:
     with pytest.raises(ValueError, match="mesmas linhas"):
         worker_diagnostico_pca(np.ones((10, 2)), ["a", "b"], np.ones((9, 1)), ["f"])
+
+
+@pytest.fixture(scope="module")
+def ajuste_2010_taxa_pea(amostra_2010: AmostraPCA) -> dict[str, Any]:
+    espec = obter_especificacao("taxa_pea")
+    X = amostra_2010.dados.select(espec.variaveis()).to_numpy()
+    return worker_ajustar_pca(X, espec.variaveis(), espec.temas_como_listas(), dict(espec.ancoras))
+
+
+def _tema(ajuste: dict[str, Any], tema: str) -> dict[str, Any]:
+    return next(t for t in ajuste["temas"] if t["tema"] == tema)
+
+
+def test_variante_taxa_pea_muda_so_o_fator_emprego(
+    amostra_2010: AmostraPCA, ajuste_2010: dict[str, Any], ajuste_2010_taxa_pea: dict[str, Any]
+) -> None:
+    # Os outros 4 temas têm as mesmas variáveis: escores idênticos
+    np.testing.assert_array_equal(
+        ajuste_2010["escores"][:, :4], ajuste_2010_taxa_pea["escores"][:, :4]
+    )
+    emprego = _tema(ajuste_2010_taxa_pea, "emprego")
+    assert emprego["variaveis"] == ["taxa_desocup_18_mais", "taxa_pea"]
+    # Referência analítica: com 2 variáveis padronizadas, o 1º componente explica
+    # (1 + |r|)/2, com pesos ±1/√2 (a âncora taxa_pea fica com o positivo)
+    r = np.corrcoef(amostra_2010.dados["taxa_desocup_18_mais"], amostra_2010.dados["taxa_pea"])
+    assert r[0, 1] == pytest.approx(-0.6888, abs=1e-4)
+    assert emprego["variancia_explicada"] == pytest.approx((1 + abs(r[0, 1])) / 2, abs=1e-12)
+    assert emprego["coeficientes"] == pytest.approx([-(0.5**0.5), 0.5**0.5], abs=1e-12)
+
+
+def test_variante_taxa_pea_tira_o_tamanho_do_fator_emprego(
+    ajuste_2010: dict[str, Any], ajuste_2010_taxa_pea: dict[str, Any]
+) -> None:
+    temas = list(TEMAS_PCA)
+    pop, emp, pobreza = (temas.index(t) for t in ("populacao", "emprego", "pobreza_desigualdade"))
+    tcc = np.corrcoef(ajuste_2010["escores"], rowvar=False)
+    variante = np.corrcoef(ajuste_2010_taxa_pea["escores"], rowvar=False)
+
+    # ESTADO §4.2: no TCC, Emprego carrega o tamanho do município (r = 0,695)
+    assert tcc[pop, emp] == pytest.approx(0.695, abs=5e-4)
+    assert variante[pop, emp] == pytest.approx(0.038, abs=5e-4)
+    # A colinearidade migra para Pobreza e Desigualdade (registrado no ESTADO §4.2)
+    assert tcc[pobreza, emp] == pytest.approx(-0.405, abs=5e-4)
+    assert variante[pobreza, emp] == pytest.approx(-0.762, abs=5e-4)
+
+
+def test_projecao_da_variante_reproduz_os_escores(
+    amostra_2010: AmostraPCA, ajuste_2010_taxa_pea: dict[str, Any]
+) -> None:
+    espec = obter_especificacao("taxa_pea")
+    X = amostra_2010.dados.select(espec.variaveis()).to_numpy()
+
+    projetados = worker_projetar_pca(
+        X, espec.variaveis(), espec.temas_como_listas(), _artefatos(ajuste_2010_taxa_pea)
+    )
+
+    np.testing.assert_allclose(projetados, ajuste_2010_taxa_pea["escores"], atol=1e-10)
+
+
+def test_especificacoes_tem_os_mesmos_temas_e_tcc_e_a_original() -> None:
+    assert obter_especificacao("tcc").temas == TEMAS_PCA
+    assert obter_especificacao("tcc").ancoras == ANCORAS_SINAL
+    assert all(list(e.temas) == list(TEMAS_PCA) for e in ESPECIFICACOES.values())
+    assert variaveis_pca() == variaveis_pca("tcc")
+    with pytest.raises(ValueError, match="desconhecida"):
+        obter_especificacao("inexistente")
+
+
+def test_cli_nomeia_o_ajuste_da_variante() -> None:
+    from novos_fatores_violencia.etl.gerar_fatores import _argumentos, cod_padrao
+
+    assert cod_padrao(2010, None, "taxa_pea") == "pca_2010_taxa_pea"
+    assert cod_padrao(2022, 2010, "taxa_pea") == "pca_2022_taxa_pea_proj2010"
+    assert _argumentos(["--ano", "2010"]).especificacao is None
+    assert _argumentos(["--ano", "2010", "--especificacao", "taxa_pea"]).especificacao == (
+        "taxa_pea"
+    )
+    with pytest.raises(SystemExit):
+        _argumentos(["--ano", "2010", "--especificacao", "inexistente"])
