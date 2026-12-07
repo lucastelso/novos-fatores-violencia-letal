@@ -14,6 +14,10 @@ antes no catálogo (`etl/catalogo.py`).
 
 Os arquivos vêm do TCC (`legado/dados_brutos/`); a série MVI é cópia byte a byte de
 `taxas_de_violencia_2008_2022.parquet` (sha256 `b46aaa8b…26dd5d`).
+
+Indicadores derivados (`DERIVADOS`, ex.: `taxa_pea`) são calculados a partir das colunas
+de qualquer fonte que traga os dois operandos no mesmo município e ano; assim valem para
+2022 sem código novo.
 """
 
 import re
@@ -167,6 +171,53 @@ def _ler_taxas_mvi(arquivo: Path) -> DadosFonte:
     return DadosFonte(municipios=_municipios(lf), fatos=fatos)
 
 
+@dataclass(frozen=True, slots=True)
+class Derivado:
+    """Indicador `cod` = `numerador` / `denominador` × `escala`, por município e ano."""
+
+    cod: str
+    numerador: str
+    denominador: str
+    escala: float
+
+
+DERIVADOS: Final[tuple[Derivado, ...]] = (
+    # Taxa de atividade: a PEA sem o efeito de tamanho do município (roadmap 3.10)
+    Derivado("taxa_pea", "pop_econ_ativa", "pop_total_residente", 100.0),
+)
+
+
+def acrescentar_derivados(fatos: pl.DataFrame) -> pl.DataFrame:
+    """
+    Acrescenta aos fatos os indicadores de `DERIVADOS` cujos operandos estão na fonte.
+    Operando nulo ou denominador ≤ 0 dá valor nulo (descartado e contado na carga).
+    """
+    chaves = ["cod_ibge", "ano_referencia"]
+    novos: list[pl.DataFrame] = []
+    for derivado in DERIVADOS:
+        operandos = {}
+        for papel, cod in (("num", derivado.numerador), ("den", derivado.denominador)):
+            operandos[papel] = fatos.filter(pl.col("cod_indicador") == cod).select(
+                *chaves, pl.col("valor_indicador").alias(papel)
+            )
+        if operandos["num"].is_empty() or operandos["den"].is_empty():
+            continue
+        novos.append(
+            operandos["num"]
+            .join(operandos["den"], on=chaves, how="inner")
+            .select(
+                "cod_ibge",
+                pl.lit(derivado.cod).alias("cod_indicador"),
+                "ano_referencia",
+                pl.when(pl.col("den") > 0)
+                .then(pl.col("num") / pl.col("den") * derivado.escala)
+                .otherwise(None)
+                .alias("valor_indicador"),
+            )
+        )
+    return pl.concat([fatos, *novos]) if novos else fatos
+
+
 FONTES: Final[dict[str, Fonte]] = {
     fonte.nome: fonte
     for fonte in (
@@ -189,9 +240,13 @@ FONTES: Final[dict[str, Fonte]] = {
 
 
 def ler_fonte(nome: str) -> DadosFonte:
-    """Lê a fonte e confere o formato (erro claro se o arquivo mudar de estrutura)."""
+    """
+    Lê a fonte, acrescenta os indicadores derivados e confere o formato (erro claro se o
+    arquivo mudar de estrutura).
+    """
     fonte = FONTES[nome]
-    dados = fonte.ler(fonte.arquivo)
+    lidos = fonte.ler(fonte.arquivo)
+    dados = DadosFonte(municipios=lidos.municipios, fatos=acrescentar_derivados(lidos.fatos))
     for df, esquema in ((dados.municipios, ESQUEMA_MUNICIPIOS), (dados.fatos, ESQUEMA_FATOS)):
         if dict(df.schema) != esquema:
             raise ValueError(f"Fonte {nome}: esquema {dict(df.schema)} ≠ {esquema}.")

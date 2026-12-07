@@ -17,18 +17,56 @@ from novos_fatores_violencia.etl.carregar import (
     tabela_catalogo,
 )
 from novos_fatores_violencia.etl.catalogo import FATORES, INDICADORES
-from novos_fatores_violencia.etl.fontes import ler_fonte
+from novos_fatores_violencia.etl.fontes import ESQUEMA_FATOS, acrescentar_derivados, ler_fonte
 from novos_fatores_violencia.machine_learning.temas_pca import TEMAS_PCA, variaveis_pca
 
 
 def test_censo_2010_reproduz_a_carga_do_banco_de_dev() -> None:
     dados = ler_fonte("censo_2010")
+    da_fonte = dados.fatos.filter(pl.col("cod_indicador") != "taxa_pea")
 
     assert dados.municipios.height == 5596
-    assert dados.fatos.get_column("cod_indicador").n_unique() == 41
-    # Contagem de fato_indicadores_brutos no dump de 08/11 (ESTADO §3.2)
-    assert fatos_validos(dados.fatos).height == 227_851
+    assert da_fonte.get_column("cod_indicador").n_unique() == 41
+    # Contagem de fato_indicadores_brutos no dump de 08/11 (ESTADO §3.2), antes dos derivados
+    assert fatos_validos(da_fonte).height == 227_851
     exigir_catalogo(dados.fatos)
+
+
+def test_taxa_pea_e_a_pea_sobre_a_populacao() -> None:
+    larga = (
+        ler_fonte("censo_2010")
+        .fatos.filter(
+            pl.col("cod_indicador").is_in(["pop_econ_ativa", "pop_total_residente", "taxa_pea"])
+        )
+        .pivot(on="cod_indicador", index="cod_ibge", values="valor_indicador")
+        .drop_nulls()
+    )
+    # Os 5.565 municípios de 2010 (os 31 códigos sem população ficam de fora, ESTADO §3.4)
+    assert larga.height == 5565
+    feito_a_mao = larga["pop_econ_ativa"] / larga["pop_total_residente"] * 100
+    assert (larga["taxa_pea"] - feito_a_mao).abs().max() == 0
+    assert 0 < larga["taxa_pea"].min() < larga["taxa_pea"].max() < 100
+
+
+def test_derivado_com_denominador_nulo_ou_zero_fica_nulo() -> None:
+    fatos = pl.DataFrame(
+        {
+            "cod_ibge": [1, 1, 2, 2, 3],
+            "cod_indicador": ["pop_econ_ativa", "pop_total_residente"] * 2 + ["pop_econ_ativa"],
+            "ano_referencia": [2010] * 5,
+            "valor_indicador": [50.0, 200.0, 10.0, 0.0, 7.0],
+        },
+        schema=ESQUEMA_FATOS,
+    )
+
+    derivados = acrescentar_derivados(fatos).filter(pl.col("cod_indicador") == "taxa_pea")
+
+    # Município 3 não tem população: nenhuma linha; município 2 tem população zero: nulo
+    assert derivados.sort("cod_ibge").get_column("valor_indicador").to_list() == [25.0, None]
+
+
+def test_fonte_sem_os_operandos_nao_ganha_derivados() -> None:
+    assert set(ler_fonte("taxas_mvi").fatos.get_column("cod_indicador")) == {"taxa_mvi"}
 
 
 def test_taxas_mvi_vira_serie_longa_e_2010_e_o_y_do_estudo(fatores_2010: pl.DataFrame) -> None:

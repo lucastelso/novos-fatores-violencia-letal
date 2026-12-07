@@ -246,6 +246,15 @@ INDICADORES: Final[tuple[Indicador, ...]] = (
         "IBGE/PNUD",
     ),
     Indicador(
+        "taxa_pea",
+        "Taxa de Atividade (PEA / População)",
+        "Percentual da população residente na força de trabalho: pop_econ_ativa / "
+        "pop_total_residente × 100, calculado no ETL para cada município e ano. Versão "
+        "relativa da PEA, sem o efeito de tamanho do município (roadmap 3.10). O "
+        "denominador é a população total, não a em idade ativa, que não está no banco.",
+        "Derivado (IBGE/PNUD)",
+    ),
+    Indicador(
         "formal_trab",
         "Trabalho Formal",
         "Proporção de indivíduos ocupados com vínculo formal de trabalho.",
