@@ -60,7 +60,18 @@ class MetadadosOLS(BaseModel):
     graus_liberdade_residuos: int
 
 
+class MetricasEscalaTaxa(BaseModel):
+    """Observado × previsto na escala da taxa (previsões revertidas da transformação)."""
+
+    mse: float
+    rmse: float
+    mae: float
+    r_quadrado: float = Field(description="1 − SQR/SQT na escala da taxa")
+    corr_quadrado: float
+
+
 class QualidadeAjusteOLS(BaseModel):
+    # Na escala do ajuste (transformada, se houver transformação)
     r_quadrado: float
     r_quadrado_ajustado: float
     f_estatistica: float | None
@@ -68,18 +79,39 @@ class QualidadeAjusteOLS(BaseModel):
     log_verossimilhanca: float
     aic: float
     bic: float
+    escala_taxa: MetricasEscalaTaxa
+
+
+class EfeitoMarginal(BaseModel):
+    """AME na escala da taxa, com erro-padrão pelo método delta (None se não finito)."""
+
+    ame: float | None
+    erro_padrao: float | None
+    ic_95: list[float | None]
 
 
 class ParametrosOLS(BaseModel):
     coeficientes: dict[str, float]
     erros_padrao: dict[str, float]
     p_valores: dict[str, float]
+    ic_95: dict[str, list[float]]
+    efeito_marginal_medio: dict[str, EfeitoMarginal]
+    replicacao_tcc: dict[str, float | None] = Field(
+        description="Tabela 10 do TCC: inversa da transformação aplicada a cada coeficiente"
+    )
 
 
 class PontoResiduo(BaseModel):
     unidade: str
     ajustado: float
     residuo: float
+
+
+class PontoObservadoPrevisto(BaseModel):
+    cod_ibge: int | None
+    unidade: str
+    observado: float
+    previsto: float
 
 
 class PontoQQ(BaseModel):
@@ -89,6 +121,7 @@ class PontoQQ(BaseModel):
 
 class VetoresPlotOLS(BaseModel):
     dispersao_residuos: list[PontoResiduo]
+    observado_previsto: list[PontoObservadoPrevisto]
     qq_plot: list[PontoQQ]
 
 
@@ -98,6 +131,7 @@ class ResultadoOLS(BaseModel):
     parametros: ParametrosOLS
     diagnosticos: DiagnosticosOLS
     vetores_plot: VetoresPlotOLS
+    ressalvas: list[str]
 
 
 class RespostaOLS(BaseModel):

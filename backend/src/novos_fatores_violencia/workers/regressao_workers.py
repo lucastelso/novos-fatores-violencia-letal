@@ -21,10 +21,12 @@ def worker_ols_treinamento(
     transformation: TRANSFORMATIONS,
     cov_type: COV_TYPES,
     test_norm: TESTS_NORMALIDADE,
+    codigos: list[int] | None = None,
 ) -> dict[str, Any]:
     """
     Função PURA. Roda isolada num worker do pool: ajusta o OLS e devolve o payload
-    da API (dicionário de tipos nativos).
+    da API (dicionário de tipos nativos). `codigos` (IBGE) acompanham os rótulos nos
+    vetores dos gráficos.
     """
     engine = LinearRegressionEngine()
     engine.fit(
@@ -35,5 +37,6 @@ def worker_ols_treinamento(
         transformation=transformation,
         cov_type=cov_type,
         test_norm=test_norm,
+        codigos=codigos,
     )
     return engine.extract_api_metrics()
