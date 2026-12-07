@@ -72,7 +72,10 @@ class DimensaoIndicadores(Base):
 
 
 class DimensaoMunicipios(Base):
-    """Dimensão espacial: um registro por código IBGE de 7 dígitos."""
+    """
+    Dimensão espacial: um registro por código IBGE de 7 dígitos. Latitude e longitude são
+    o centroide do IBGE (graus decimais), base dos pesos espaciais do I de Moran.
+    """
 
     __tablename__ = "dim_municipios"
 
@@ -81,11 +84,18 @@ class DimensaoMunicipios(Base):
     nome_municipio: Mapped[str] = mapped_column(String(255), nullable=False)
     uf: Mapped[str] = mapped_column(String(2), nullable=False)
     regiao: Mapped[str] = mapped_column(String(20), nullable=False)
+    latitude: Mapped[float | None] = mapped_column(DUPLA, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(DUPLA, nullable=True)
 
     __table_args__ = (
         Index("ix_dim_municipios_cod_ibge", "cod_ibge"),
         Index("ix_dim_municipios_id_dim_municipio", "id_dim_municipio"),
         Index("ix_dim_municipios_uf", "uf"),
+        CheckConstraint("(latitude IS NULL) = (longitude IS NULL)", name="coordenadas_completas"),
+        CheckConstraint(
+            "latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180",
+            name="coordenadas_validas",
+        ),
     )
 
 
