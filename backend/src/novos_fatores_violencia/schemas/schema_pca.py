@@ -10,6 +10,7 @@ class AjustePCA(BaseModel):
     ano_dados: int
     origem: str
     ajuste_base: str | None = None
+    especificacao: str = Field(description="Composição dos temas: 'tcc' ou uma variante")
     pop_minima: int
     n_amostra: int
     eh_padrao: bool

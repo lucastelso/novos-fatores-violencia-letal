@@ -19,6 +19,7 @@ AJUSTES = pl.DataFrame(
         "ano_dados": [2010, 2010],
         "origem": ["legado", "recalculado"],
         "ajuste_base": [None, None],
+        "especificacao": ["tcc", "tcc"],
         "pop_minima": [100_000, 100_000],
         "n_amostra": [282, 282],
         "eh_padrao": [True, False],

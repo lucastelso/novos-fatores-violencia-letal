@@ -18,11 +18,11 @@ from novos_fatores_violencia.core.erros_http import NaoEncontrado
 from novos_fatores_violencia.core.process_pool import executar_no_pool
 from novos_fatores_violencia.core.repository import FetchFromDB
 from novos_fatores_violencia.machine_learning.temas_pca import (
-    ANCORAS_SINAL,
+    ESPECIFICACAO_TCC,
     INDICADOR_Y,
     TEMAS_PCA,
     cod_fator,
-    variaveis_pca,
+    obter_especificacao,
 )
 from novos_fatores_violencia.workers.pca_workers import (
     worker_ajustar_pca,
@@ -73,16 +73,19 @@ def selecionar_amostra(
     )
 
 
-def temas_como_listas() -> dict[str, list[str]]:
-    return {tema: list(variaveis) for tema, variaveis in TEMAS_PCA.items()}
+def temas_como_listas(especificacao: str = ESPECIFICACAO_TCC) -> dict[str, list[str]]:
+    return obter_especificacao(especificacao).temas_como_listas()
 
 
 class PCAService(FetchFromDB):
     """Consultas e despacho da PCA. Métodos de leitura devolvem `pl.DataFrame`."""
 
-    async def matriz_do_ano(self, ano: int, pop_minima: int) -> AmostraPCA:
-        """Amostra do ano para a PCA (ver `selecionar_amostra`)."""
-        codigos = [INDICADOR_POPULACAO, INDICADOR_Y, *variaveis_pca()]
+    async def matriz_do_ano(
+        self, ano: int, pop_minima: int, especificacao: str = ESPECIFICACAO_TCC
+    ) -> AmostraPCA:
+        """Amostra do ano para a PCA da especificação (ver `selecionar_amostra`)."""
+        variaveis = obter_especificacao(especificacao).variaveis()
+        codigos = [INDICADOR_POPULACAO, INDICADOR_Y, *variaveis]
         query = """
             WITH amostra AS (
                 SELECT f.id_dim_municipio
@@ -116,30 +119,54 @@ class PCAService(FetchFromDB):
             larga = df.pivot(
                 on="cod_indicador", index=["id_dim_municipio", "cod_ibge"], values="valor_indicador"
             )
-            return selecionar_amostra(larga, pop_minima, variaveis_pca())
+            return selecionar_amostra(larga, pop_minima, variaveis)
 
         return await asyncio.to_thread(_montar, longa)
 
-    async def ajustar(self, amostra: AmostraPCA) -> dict[str, Any]:
+    async def ajustar(
+        self, amostra: AmostraPCA, especificacao: str = ESPECIFICACAO_TCC
+    ) -> dict[str, Any]:
         """PCA temática ajustada nos dados da amostra (no pool de processos)."""
-        colunas = variaveis_pca()
+        espec = obter_especificacao(especificacao)
+        colunas = espec.variaveis()
         X = amostra.dados.select(colunas).to_numpy().astype(np.float64)
         return await executar_no_pool(
-            worker_ajustar_pca, X, colunas, temas_como_listas(), dict(ANCORAS_SINAL)
+            worker_ajustar_pca, X, colunas, espec.temas_como_listas(), dict(espec.ancoras)
         )
 
     async def projetar(
-        self, amostra: AmostraPCA, artefatos: dict[str, dict[str, list[float]]]
+        self,
+        amostra: AmostraPCA,
+        artefatos: dict[str, dict[str, list[float]]],
+        especificacao: str = ESPECIFICACAO_TCC,
     ) -> npt.NDArray[np.float64]:
-        """Escores da amostra nos artefatos de outro ajuste (no pool de processos)."""
-        colunas = variaveis_pca()
+        """
+        Escores da amostra nos artefatos de outro ajuste (no pool de processos). A
+        especificação é a do ajuste de base (`especificacao_do_ajuste`).
+        """
+        espec = obter_especificacao(especificacao)
+        colunas = espec.variaveis()
         X = amostra.dados.select(colunas).to_numpy().astype(np.float64)
         return await executar_no_pool(
-            worker_projetar_pca, X, colunas, temas_como_listas(), artefatos
+            worker_projetar_pca, X, colunas, espec.temas_como_listas(), artefatos
         )
 
+    async def especificacao_do_ajuste(self, cod_ajuste: str) -> str:
+        """Nome da especificação gravada no ajuste (NaoEncontrado se o ajuste não existe)."""
+        df = await self.fetch_as_polars(
+            query_sql="SELECT especificacao FROM pca_ajuste WHERE cod_ajuste = :cod",
+            params={"cod": cod_ajuste},
+        )
+        if df.is_empty():
+            raise NaoEncontrado(f"Ajuste {cod_ajuste} não existe.")
+        return str(df.item(0, 0))
+
     async def artefatos_do_ajuste(self, cod_ajuste: str) -> dict[str, dict[str, list[float]]]:
-        """Coeficientes, médias e desvios gravados, por tema, na ordem de TEMAS_PCA."""
+        """
+        Coeficientes, médias e desvios gravados, por tema, na ordem das variáveis da
+        especificação do ajuste.
+        """
+        espec = obter_especificacao(await self.especificacao_do_ajuste(cod_ajuste))
         query = """
             SELECT fp.cod_fator, i.cod_indicador, c.coeficiente, c.media, c.desvio
             FROM pca_carga AS c
@@ -153,7 +180,7 @@ class PCAService(FetchFromDB):
             raise NaoEncontrado(f"O ajuste {cod_ajuste} não tem cargas gravadas.")
 
         artefatos: dict[str, dict[str, list[float]]] = {}
-        for tema, variaveis in TEMAS_PCA.items():
+        for tema, variaveis in espec.temas.items():
             do_tema = df.filter(pl.col("cod_fator") == cod_fator(tema))
             por_variavel = {
                 linha["cod_indicador"]: linha for linha in do_tema.iter_rows(named=True)
@@ -170,17 +197,20 @@ class PCAService(FetchFromDB):
 
     async def diagnostico_do_ajuste(self, cod_ajuste: str) -> dict[str, Any]:
         """
-        VIF e correlações das 18 variáveis brutas e dos 5 fatores do ajuste, nos
+        VIF e correlações das variáveis brutas (18 no TCC) e dos 5 fatores do ajuste, nos
         municípios que têm escores gravados (no pool de processos). As variáveis vêm do
-        ano e da população mínima do próprio ajuste.
+        ano, da população mínima e da especificação do próprio ajuste.
         """
         meta = await self.fetch_as_polars(
-            query_sql="SELECT ano_dados, pop_minima FROM pca_ajuste WHERE cod_ajuste = :cod",
+            query_sql=(
+                "SELECT ano_dados, pop_minima, especificacao FROM pca_ajuste "
+                "WHERE cod_ajuste = :cod"
+            ),
             params={"cod": cod_ajuste},
         )
         if meta.is_empty():
             raise NaoEncontrado(f"Ajuste {cod_ajuste} não existe.")
-        ano, pop_minima = meta.row(0)
+        ano, pop_minima, especificacao = meta.row(0)
 
         # Identificadores vêm da constante TEMAS_PCA, não do pedido
         fatores = [cod_fator(t) for t in TEMAS_PCA]
@@ -195,8 +225,8 @@ class PCAService(FetchFromDB):
         )
         if escores.is_empty():
             raise NaoEncontrado(f"O ajuste {cod_ajuste} não tem escores gravados.")
-        amostra = await self.matriz_do_ano(ano, pop_minima)
-        colunas = variaveis_pca()
+        amostra = await self.matriz_do_ano(ano, pop_minima, especificacao)
+        colunas = obter_especificacao(especificacao).variaveis()
 
         def _alinhar() -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
             juntos = amostra.dados.join(escores, on="id_dim_municipio", how="inner").drop_nulls(
@@ -215,8 +245,8 @@ class PCAService(FetchFromDB):
     async def listar_ajustes(self) -> pl.DataFrame:
         query = """
             SELECT a.cod_ajuste, a.ano_dados, a.origem, base.cod_ajuste AS ajuste_base,
-                   a.pop_minima, a.n_amostra, a.eh_padrao, a.versao_sklearn, a.descricao,
-                   a.criado_em
+                   a.especificacao, a.pop_minima, a.n_amostra, a.eh_padrao, a.versao_sklearn,
+                   a.descricao, a.criado_em
             FROM pca_ajuste AS a
             LEFT JOIN pca_ajuste AS base ON base.id_pca_ajuste = a.id_ajuste_base
             ORDER BY a.ano_dados, a.cod_ajuste

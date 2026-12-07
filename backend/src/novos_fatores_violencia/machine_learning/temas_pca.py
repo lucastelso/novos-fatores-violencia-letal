@@ -13,8 +13,11 @@ temas por −1, mas o sinal de partida do scikit-learn não é estável entre ve
 (`pca_extractor.py`); a âncora dá o mesmo resultado em qualquer versão.
 """
 
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Final
 
+# Especificação do TCC (a única até a Etapa 3b). As variantes ficam em ESPECIFICACOES.
 TEMAS_PCA: Final[dict[str, tuple[str, ...]]] = {
     "populacao": ("pop_total_residente", "pop_urbana_residente"),
     "educacao": (
@@ -55,11 +58,73 @@ POP_MINIMA_PADRAO: Final[int] = 100_000
 INDICADOR_Y: Final[str] = "taxa_mvi"
 
 
+@dataclass(frozen=True, slots=True)
+class EspecificacaoPCA:
+    """
+    Quais variáveis formam cada tema e qual variável fixa o sinal do fator. Toda
+    especificação tem os mesmos 5 temas (as colunas de `consolidado_modelagem`); muda só
+    a composição de algum deles. O nome fica gravado em `pca_ajuste.especificacao`.
+    """
+
+    nome: str
+    descricao: str
+    temas: Mapping[str, tuple[str, ...]]
+    ancoras: Mapping[str, str]
+
+    def variaveis(self) -> list[str]:
+        """As variáveis da PCA, na ordem dos temas."""
+        return [variavel for variaveis in self.temas.values() for variavel in variaveis]
+
+    def temas_como_listas(self) -> dict[str, list[str]]:
+        return {tema: list(variaveis) for tema, variaveis in self.temas.items()}
+
+
+ESPECIFICACAO_TCC: Final = "tcc"
+
+ESPECIFICACOES: Final[dict[str, EspecificacaoPCA]] = {
+    especificacao.nome: especificacao
+    for especificacao in (
+        EspecificacaoPCA(
+            ESPECIFICACAO_TCC,
+            "As 18 variáveis do TCC (Tabela 6 do ESTUDO_2010.pdf).",
+            TEMAS_PCA,
+            ANCORAS_SINAL,
+        ),
+        # Roadmap 3.10: a PEA é uma contagem (r = −0,004 com a desocupação) e levava o
+        # tamanho do município para o fator Emprego. Aqui ela entra como taxa de
+        # atividade (PEA / população × 100); os outros 4 temas não mudam.
+        EspecificacaoPCA(
+            "taxa_pea",
+            "Fator Emprego com a taxa de atividade (taxa_pea) no lugar da PEA absoluta; "
+            "demais temas iguais aos do TCC.",
+            {**TEMAS_PCA, "emprego": ("taxa_desocup_18_mais", "taxa_pea")},
+            {**ANCORAS_SINAL, "emprego": "taxa_pea"},
+        ),
+    )
+}
+
+for _especificacao in ESPECIFICACOES.values():
+    if list(_especificacao.temas) != list(TEMAS_PCA):
+        raise RuntimeError(f"Especificação {_especificacao.nome}: temas ≠ {list(TEMAS_PCA)}.")
+    if any(_especificacao.ancoras[t] not in v for t, v in _especificacao.temas.items()):
+        raise RuntimeError(f"Especificação {_especificacao.nome}: âncora fora do tema.")
+
+
+def obter_especificacao(nome: str) -> EspecificacaoPCA:
+    """A especificação pelo nome; ValueError se não existir."""
+    try:
+        return ESPECIFICACOES[nome]
+    except KeyError:
+        raise ValueError(
+            f"Especificação {nome!r} desconhecida; use uma de {sorted(ESPECIFICACOES)}."
+        ) from None
+
+
 def cod_fator(tema: str) -> str:
     """Código do fator em dim_fatores_pca e coluna em consolidado_modelagem."""
     return f"fator_{tema}"
 
 
-def variaveis_pca() -> list[str]:
-    """As 18 variáveis da PCA, na ordem dos temas."""
-    return [variavel for variaveis in TEMAS_PCA.values() for variavel in variaveis]
+def variaveis_pca(especificacao: str = ESPECIFICACAO_TCC) -> list[str]:
+    """As variáveis da PCA da especificação (18 no TCC), na ordem dos temas."""
+    return obter_especificacao(especificacao).variaveis()
