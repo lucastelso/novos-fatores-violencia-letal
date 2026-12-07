@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 4 do plano, parte 1 (branch `feat/ols-completo`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **06/12/2026, Etapa 4 do plano, parte 2 (branch `feat/random-forest`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
@@ -12,7 +12,9 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (06/12/2026, Etapa 4, parte 1, branch `feat/ols-completo`):** o OLS devolve ŷ na escala da taxa (gráfico y × ŷ), métricas nessa escala, IC 95%, AME com erro-padrão pelo método delta, a replicação da Tabela 10 e as ressalvas; as Tabelas 8, 9 e 10 do PDF são reproduzidas nos testes. A validação cruzada comum (`machine_learning/validacao.py`, `POST /api/ml/comparacao-modelos`) avalia RLM, Log-RLM, RLM-BC e o RF do TCC nas mesmas partições 5×3, com PCA, padronização e λ ajustados só no treino. Achados em §4.6: o R² da Tabela 9 mistura escalas; São Paulo (distância de Cook 1,09) derruba os modelos transformados fora da amostra; o RF do TCC cai de 0,734 para 0,221. São 134 testes.
+**Agora (06/12/2026, Etapa 4, parte 2, branch `feat/random-forest`):** o Random Forest tem rota própria (`POST /api/ml/random-forest`), com os hiperparâmetros do TCC, de uma otimização gravada ou informados, e reproduz o `modelo_rf_683.pkl` (teste 0,430, Tabela 11, Figura 20). A otimização com CV aninhada roda pela CLI (`etl.otimizar_random_forest`), reparte o trabalho no pool e grava em `rf_otimizacao` (migração `0006`). A `rf_2010_n200` estima o procedimento em R² 0,217 ± 0,045 fora da amostra, o mesmo do RF do TCC: a otimização não melhora nada (§4.5). A "validação temporal" do TCC mede persistência (2008 e 2009 têm R² parecido com 2011). São 155 testes.
+
+**Na Etapa 4, parte 1 (06/12/2026, branch `feat/ols-completo`):** o OLS devolve ŷ na escala da taxa (gráfico y × ŷ), métricas nessa escala, IC 95%, AME com erro-padrão pelo método delta, a replicação da Tabela 10 e as ressalvas; as Tabelas 8, 9 e 10 do PDF são reproduzidas nos testes. A validação cruzada comum (`machine_learning/validacao.py`, `POST /api/ml/comparacao-modelos`) avalia RLM, Log-RLM, RLM-BC e o RF do TCC nas mesmas partições 5×3, com PCA, padronização e λ ajustados só no treino. Achados em §4.6: o R² da Tabela 9 mistura escalas; São Paulo (distância de Cook 1,09) derruba os modelos transformados fora da amostra; o RF do TCC cai de 0,734 para 0,221. São 134 testes.
 
 **Na Etapa 3b (06/12/2026, branch `feat/emprego-taxa-pea`):** o fator Emprego ganhou uma variante sem o efeito de tamanho (roadmap 3.10). O indicador derivado `taxa_pea` (PEA / população total × 100) é calculado no ETL para qualquer fonte que traga os dois operandos, e cada ajuste da PCA grava a sua especificação (`pca_ajuste.especificacao`, migração `0005`): `tcc` (as 18 variáveis do estudo) ou `taxa_pea` (a taxa de atividade no lugar da PEA absoluta). O serviço da PCA monta a matriz, projeta e diagnostica com as variáveis da especificação do ajuste, e a projeção herda a da base. O ajuste `pca_2010_taxa_pea` está no banco de dev e no dump; a especificação do TCC continua padrão. Resultado em §4.2. São 108 testes. As alterações estão no working tree, organizadas em levas para commit (§8).
 
@@ -44,6 +46,7 @@ Duas máquinas (KDE e GNOME) partiram de `7d4b8f0` e trabalharam em paralelo. Em
 | 06/12 (`feat/pipeline-pca`) | `c984305`…`570ec52` | Etapa 3: âncoras de sinal, worker e serviço da PCA, `gerar_fatores`, rotas `/pca` e `/meta/anos`, VIF e correlações, dump com `pca_2010` |
 | 06/12 (`feat/emprego-taxa-pea`) | levas 01–06 (a commitar) | Etapa 3b: `taxa_pea` derivada, especificação da PCA (0005), `gerar_fatores --especificacao`, `pca_2010_taxa_pea`, dump |
 | 06/12 (`feat/ols-completo`) | levas 07–11 (a commitar) | Etapa 4, parte 1: OLS na escala da taxa (IC, AME, replicação TCC, ressalvas), validação comum, `POST /ml/comparacao-modelos` |
+| 06/12 (`feat/random-forest`) | levas 12–18 (a commitar) | Etapa 4, parte 2: partições comuns, RF do TCC, `rf_otimizacao` (0006), otimização com CV aninhada pela CLI, `POST /ml/random-forest`, dump |
 
 ### Onde parou (diagnóstico da retomada de 21/10)
 
@@ -142,6 +145,8 @@ flowchart LR
 - **Serviços** (`services/`):
   - `IndicadoresBase`: consultas do dashboard e dos fatores; devolve `pl.DataFrame` (o envelope da resposta é montado na rota); unidade fora da lista branca → `EntradaInvalida`.
   - `LinearModelService`: busca os fatores (com nome e UF para os rótulos "Município - UF"), descarta nulos (`NaoEncontrado` se nada sobrar) e despacha o OLS com `executar_no_pool`.
+  - `RandomForestService` (`services/random_forest_service.py`): escores do ajuste ordenados por código IBGE (a partição do TCC depende da ordem), série de MVI de todos os anos para os mesmos municípios e hiperparâmetros (`tcc`, `otimizado` ou `manual`); recusa otimização de outra especificação (422).
+  - `OtimizacaoRFService` (`services/otimizacao_rf_service.py`): leitura de `rf_otimizacao` e, só pela CLI, a otimização com CV aninhada repartida em tarefas (contexto × lote de 5 configurações) no pool; dá o mesmo resultado do procedimento sequencial (teste).
   - `ComparacaoModelosService` (`services/comparacao_service.py`): matriz das variáveis brutas do ano (união das especificações pedidas, para todas usarem a mesma amostra) e despacho da validação comum; amostra vazia → 404, menor que 50 → 422.
   - `PCAService` (`services/pca_service.py`): monta a matriz de um ano a partir da tabela fato (pivot com `on=`), aplica a regra da amostra (população ≥ `pop_minima`, Y do ano presente, as variáveis da especificação completas), despacha ajuste, projeção e diagnóstico ao pool e lê os ajustes gravados. As variáveis vêm da especificação (`temas_pca.ESPECIFICACOES`) do pedido ou, na leitura, da gravada no ajuste. Gravar é só pela CLI.
   - Cliente do Ipeadata: não está ligado à API.
@@ -199,12 +204,13 @@ A naming convention está definida (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`; `models/i
 | `consolidado_modelagem` | `id_consolidado`, `id_pca_ajuste` (FK), `id_dim_municipio` (FK), `ano_referencia`, `taxa_violencia` (a MVI do ano), `fator_populacao`, `fator_educacao`, `fator_infraestrutura`, `fator_pobreza_desigualdade`, `fator_emprego` (fatores e taxa anuláveis) | PK; `UNIQUE(id_pca_ajuste, ano_referencia, id_dim_municipio)`; CHECKs | `(ano_referencia, taxa_violencia)` |
 | `pca_ajuste` | `id_pca_ajuste`, `cod_ajuste`, `ano_dados`, `origem` (`legado`, `recalculado`, `projetado`), `id_ajuste_base` (FK para si, só na projeção), `especificacao` (desde a `0005`; padrão `'tcc'`), `pop_minima`, `n_amostra`, `random_state`, `versao_sklearn`, `eh_padrao`, `descricao`, `criado_em` | PK; `UNIQUE(cod_ajuste)`; CHECKs de origem, de base só na projeção, de ano e de amostra | `UNIQUE (ano_dados) WHERE eh_padrao` (um padrão por ano) |
 | `pca_fator_ajuste` | `id_pca_ajuste`, `id_dim_fator`, `autovalor`, `variancia_explicada`, `sinal_invertido` | PK composta; CHECK da variância em (0, 1] | — |
+| `rf_otimizacao` | `id_rf_otimizacao`, `cod_otimizacao`, `ano_dados`, `especificacao`, `pop_minima`, `n_amostra`, `n_iter`, `semente`, `espaco_busca` (JSONB), `melhores_hiperparametros` (JSONB), `r2_cv_completo`, `rmse_cv_completo`, `r2_externo_media`, `r2_externo_dp`, `rmse_externo_media`, `resultado` (JSONB: CV do completo, folds externos, ranking), `versao_sklearn`, `duracao_s`, `eh_padrao`, `criado_em` (desde a `0006`) | PK; `UNIQUE(cod_otimizacao)`; CHECKs de ano, `n_iter > 0` e amostra | `UNIQUE (ano_dados) WHERE eh_padrao` |
 | `pca_carga` | `id_pca_ajuste`, `id_dim_indicador`, `id_dim_fator`, `coeficiente` (autovetor com o sinal do fator, o "peso" da Tabela 6), `media`, `desvio` (StandardScaler, ddof = 0) | PK composta; FK composta para `pca_fator_ajuste`; CHECK `desvio > 0` | — |
 
 ### 3.2 Estado do banco
 
 - O schema do banco em execução está em `.claude/schemas/schema.sql`, gerado por `infra/postgres/gerar_schema.sh` (`pg_dump --schema-only` dentro do container; substitui o antigo `schemas_postgres.md`, escrito à mão). Em 06/12 ele confirmou `cod_ibge integer` e os dois índices de `consolidado_modelagem` que divergiam do ORM (abaixo). Em 23/11 o banco de dev respondeu às rotas com 41 indicadores, 11.603 linhas em `agregar-indicador` por município (pop ≥ 100 mil) e 282 municípios no OLS.
-- **Dump versionado desde 06/12 (Etapa 3b):** `infra/postgres/backup_fatores_violencia_20261206_204607.dump` (2,6 MB, migração 0005). Contagens: `dim_municipios` 5.596; `dim_indicadores` 43; `fato_indicadores_brutos` 316.516 (227.851 de 2010 + 5.565 de `taxa_pea` 2010 + 83.100 de `taxa_mvi` 2008–2022); `dim_fatores_pca` 5; `pca_ajuste` 3 (`legado_2010`, padrão de 2010, `pca_2010` e `pca_2010_taxa_pea`); `pca_fator_ajuste` 10 e `pca_carga` 36; `consolidado_modelagem` 846 (282 por ajuste). Restaurado num banco descartável com as mesmas contagens. Substitui o dump das 18:25 (Etapa 3: 42 indicadores, 2 ajustes, migração 0004).
+- **Dump versionado desde 06/12 (Etapa 4, `feat/random-forest`):** `infra/postgres/backup_fatores_violencia_20261206_212441.dump` (2,6 MB, migração 0006, com a otimização `rf_2010_n200`, padrão de 2010; restaurado num banco descartável com as mesmas contagens). As demais contagens são as do dump da Etapa 3b, descrito a seguir. **Dump da Etapa 3b:** `backup_fatores_violencia_20261206_204607.dump` (2,6 MB, migração 0005). Contagens: `dim_municipios` 5.596; `dim_indicadores` 43; `fato_indicadores_brutos` 316.516 (227.851 de 2010 + 5.565 de `taxa_pea` 2010 + 83.100 de `taxa_mvi` 2008–2022); `dim_fatores_pca` 5; `pca_ajuste` 3 (`legado_2010`, padrão de 2010, `pca_2010` e `pca_2010_taxa_pea`); `pca_fator_ajuste` 10 e `pca_carga` 36; `consolidado_modelagem` 846 (282 por ajuste). Restaurado num banco descartável com as mesmas contagens. Substitui o dump das 18:25 (Etapa 3: 42 indicadores, 2 ajustes, migração 0004).
 - **Migrações 0003 e 0004 (06/12):** aplicadas no banco de dev e testadas em `downgrade` e `upgrade`; a 0004 criou o `legado_2010` a partir dos 282 escores existentes.
 - O dump anterior (`backup_fatores_violencia_20261108_201636.dump`, de 08/11, pg_dump 17.10, formato custom, sem dono nem privilégios) substituiu o de 27/08. Nele `cod_ibge` já é `integer`, alinhado ao ORM. Os índices de `consolidado_modelagem` ainda **divergem do ORM**: o índice `(ano_referencia, taxa_violencia)` se chama `ix_consolidado_ano_uf` (no ORM, `ix_consolidado_ano_taxa`) e existe um `ix_consolidado_ano_taxa_desc` `(ano_referencia, taxa_violencia DESC NULLS LAST)` que o ORM não declara. A mudança para inteiro (`7b6c86f`, 13/09) foi feita sem migration.
 - **Alembic (06/12):** `0001_baseline` reproduz o schema do banco como estava, inclusive os dois índices divergentes (verificado num banco descartável: diff vazio contra o de dev). `0002_concilia_indices_orm` renomeia `ix_consolidado_ano_uf` → `ix_consolidado_ano_taxa` e remove o `ix_consolidado_ano_taxa_desc`. No banco de dev: `alembic stamp 0001` → `upgrade head`; `alembic check` sem diferenças. Banco novo: `alembic upgrade head`. Backup anterior ao stamp guardado fora do repositório. O dump versionado ainda é o de 08/11 (sem a tabela `alembic_version`); será regenerado quando os dados mudarem (Etapa 2).
@@ -263,7 +269,8 @@ Existiam **duas medidas diferentes com o mesmo nome**:
 | OLS (y sem transformação, log10, ln ou Box-Cox) | `machine_learning/regression_models.py` | ŷ revertido para a escala da taxa, IC 95%, AME (método delta), replicação da Tabela 10; Tabelas 8, 9 e 10 nos testes | sim (`POST /api/ml/regressao-linear`) |
 | Validação cruzada comum | `machine_learning/validacao.py`, `workers/validacao_workers.py` | RepeatedKFold 5×3, PCA/scaler/λ no treino; RLM, Log, BC e RF do TCC | sim (`POST /api/ml/comparacao-modelos`) |
 | Multinível (RLMM-BC) | `machine_learning/mixed_models_regression.py` | esboço, **nunca executado** | não |
-| Random Forest | `machine_learning/random_forest.py` | hiperparâmetros do TCC e fábrica (`n_jobs=1`); usado pela validação comum; rota própria na próxima branch | só na comparação |
+| Random Forest | `machine_learning/random_forest.py`, `workers/random_forest_workers.py` | reproduz o pickle do TCC; dentro e fora da amostra, impureza, permutação fora da amostra, PDP, validação temporal | sim (`POST /api/ml/random-forest`) |
+| Otimização do RF | `machine_learning/otimizacao_rf.py`, `services/otimizacao_rf_service.py`, `etl/otimizar_random_forest.py` | busca aleatória com CV aninhada, PCA no treino de cada fold externo; gravada em `rf_otimizacao` | só leitura (`GET /api/ml/random-forest/otimizacoes`) |
 | ICC, I de Moran | — | ausente | — |
 
 ### 4.2 PCA temática
@@ -368,7 +375,13 @@ A mediana foi de **56 ms por ajuste** nesta máquina.
 
 ### 4.5 Random Forest
 
-**Código novo:** ausente.
+**Código novo (Etapa 4, 06/12, branch `feat/random-forest`).** `avaliar_random_forest` recebe os escores de um ajuste (linhas ordenadas por código IBGE) e devolve: a partição 94/6 do TCC (`train_test_split(train_size=0.94, random_state=42)`), o modelo nos n municípios, as previsões fora da amostra nas partições comuns 5×3, a importância por impureza (no modelo completo e no da partição do TCC) e por permutação (queda do R² no teste de cada fold da 1ª repetição, 10 embaralhamentos), o PDP de cada fator e o R² contra a taxa de cada ano da série. Com os hiperparâmetros do pickle e os escores do `legado_2010`, o scikit-learn 1.9 reproduz o modelo do TCC (`tests/test_random_forest.py`): índices do teste iguais aos do pickle, R² de treino 0,7232 e de teste 0,4296, importâncias por impureza do pickle (Tabela 11 do PDF com ±0,05 ponto percentual: o PDF dá 22,92; 21,98; 19,56; 19,52; 16,02, e o pickle, 22,88; 21,98; 19,59; 19,48; 16,06) e a Figura 20 (2010: 0,706; 2011: 0,683; 2012: 0,645; 2016: 0,603; 2019: 0,287; 2022: −0,009).
+
+- **Fora da amostra:** R² 0,221 ± 0,066 nos 15 folds (0,734 dentro da amostra). Importância por permutação de 0,046 (População) a 0,077 (Pobreza), com desvios-padrão da mesma ordem: nenhum fator domina.
+- **Validação temporal mede persistência:** o modelo da partição do TCC tem R² de 0,640 contra 2008 e 0,636 contra 2009, anos anteriores aos dados, quase o mesmo de 2011 (0,683). Com os mesmos municípios e o X de 2010, o R² contra outros anos reflete a estabilidade da taxa de cada município, não previsão. A queda depois de 2018 (2019: 0,287; 2020: −0,028; 2022: −0,009) coincide com a mudança do nível e da distribuição das taxas (não verificado se é mudança de registro ou real).
+- **Otimização (roadmap 4.9).** Espaço: `n_estimators` 100–500, `max_depth` 5–50, `max_features` 1–5, `min_samples_split` 2–20, `min_samples_leaf` 1–20, `ccp_alpha` contínuo em [0; 0,9], `bootstrap`; os hiperparâmetros do TCC estão dentro. Procedimento: as configurações são sorteadas uma vez; no contexto completo, a escolha é pelo menor RMSE médio em 5×3 (os hiperparâmetros que a API usa); em cada um dos 5 folds externos, a PCA é reajustada no treino externo, a escolha é refeita por CV interna e a escolhida é medida no teste externo. A `rf_2010_n200` (200 configurações, semente 42, 786 s com 4 workers disputando CPU) escolheu `max_features=1`, `min_samples_leaf=5`, `min_samples_split=13`, `max_depth=34`, `n_estimators=433`, `ccp_alpha=0,371`. CV do completo (otimista): R² 0,237, RMSE 19,41. **Folds externos (honesto): R² 0,217 ± 0,045, RMSE 19,70 ± 2,31.** As 5 melhores configurações vão de RMSE 19,408 a 19,437, e cada fold externo escolheu uma diferente (`max_features` 1 ou 2, `ccp_alpha` de 0,09 a 0,86): a superfície é plana, e o desempenho não depende dos hiperparâmetros. Pela API, com os hiperparâmetros otimizados, o teste da partição 94/6 dá 0,453 (TCC: 0,430), diferença sem significado com 17 municípios.
+
+**Legado (registro anterior):**
 
 **Legado**
 - `RandomizedSearchCV` com 500 iterações e `RepeatedKFold` 5×3 sobre o dataset inteiro, sem CV aninhada (`legado/models.py:39-55`).
@@ -532,7 +545,13 @@ Desde a Etapa 4 (06/12), a validação comum (`machine_learning/validacao.py`) a
 | `machine_learning/pca_extractor.py` | `ExtratorPCATematico` (transformador do scikit-learn que faz PCA por tema sobre Polars, com sinal por âncora) e `projetar_tema` (escores a partir de artefatos gravados). |
 | `machine_learning/regression_models.py` | `LinearRegressionEngine` (OLS com transformações de y, diagnósticos, IC, AME, replicação do TCC) e as funções `transformar_y`, `transformar_com_lambda`, `reverter_y`, `derivadas_reversao`, `efeito_marginal_medio`, `metricas_escala_taxa`. |
 | `machine_learning/mixed_models_regression.py` | `MixedModelEngine` via juliacall/MixedModels.jl (esboço, não ligado). |
-| `machine_learning/random_forest.py` | Hiperparâmetros do RF do TCC (`HIPERPARAMETROS_TCC`, partição 94/6 com semente 42) e `novo_random_forest` (`n_jobs=1`). |
+| `machine_learning/random_forest.py` | Hiperparâmetros do RF do TCC (`HIPERPARAMETROS_TCC`), `novo_random_forest` (`n_jobs=1`), `particao_tcc` e `avaliar_random_forest`. |
+| `machine_learning/particoes.py` | Partições comuns da validação cruzada (RepeatedKFold 5×3, semente 42). |
+| `machine_learning/otimizacao_rf.py` | Espaço de busca, sorteio, contextos da CV aninhada, avaliação de lotes, escolha, resumo e o procedimento sequencial de referência. |
+| `workers/random_forest_workers.py` | `worker_random_forest` (payload com y × ŷ e ressalvas) e os workers da otimização. |
+| `services/random_forest_service.py`, `services/otimizacao_rf_service.py` | Coleta e despacho do RF; leitura e execução da otimização. |
+| `etl/otimizar_random_forest.py` | CLI da otimização (`--ano`, `--especificacao`, `--n-iter`, `--semente`, `--padrao`, `--substituir`). |
+| `api/r_random_forest.py`, `schemas/schema_rf.py` | Rotas e contratos do RF e das otimizações. |
 | `utils/statstests.py` | Jarque-Bera, Shapiro-Wilk, Shapiro-Francia (Blom + Royston), Breusch-Pagan e VIF. |
 | `utils/mapeamentos.py` | Dicionário que mapeia o nome legível para o código do indicador. |
 | `etl/catalogo.py` | Catálogo dos indicadores (42) e dos fatores (5): fonte única dos metadados. |
@@ -543,7 +562,7 @@ Desde a Etapa 4 (06/12), a validação comum (`machine_learning/validacao.py`) a
 | `etl/gerar_fatores.py` | CLI da PCA: ajusta ou projeta um ano e grava o ajuste completo numa transação. |
 | `machine_learning/temas_pca.py` | Especificações da PCA temática (`ESPECIFICACOES`: `tcc`, com as 18 variáveis do estudo, e `taxa_pea`), âncoras de sinal, população mínima e indicador Y. |
 | `backend/scripts/reproduzir_2010.sh` | Reconstrói os dados de 2010 do zero (migrações, cargas, escores do TCC e `pca_2010`). |
-| `backend/alembic.ini`, `backend/migrations/` | Alembic assíncrono: `env.py`, modelo `script.py.mako` e as versões `0001_baseline`, `0002_concilia_indices_orm`, `0003_corrige_codigos`, `0004_pca_versionada` e `0005_especificacao_pca`. |
+| `backend/alembic.ini`, `backend/migrations/` | Alembic assíncrono: `env.py`, modelo `script.py.mako` e as versões `0001_baseline`, `0002_concilia_indices_orm`, `0003_corrige_codigos`, `0004_pca_versionada`, `0005_especificacao_pca` e `0006_rf_otimizacao`. |
 | `dados_legado/*.parquet` | Base de 2010 (5.596 municípios), fatores dos 282 em duas cópias (float32 com `COD`; float64 sem `COD`) e, desde 06/12, a série de MVI 2008–2022 (`taxas_mvi_2008_2022.parquet`, cópia byte a byte do legado, sha256 `b46aaa8b…26dd5d`). |
 | `backend/tests/` | 108 testes pytest (13 novos na Etapa 2: ETL, catálogo, COPY, filtro por ajuste; 23 na Etapa 3: PCA contra o TCC e as Tabelas 4 a 7, projeção, âncoras, amostra, CLI, rotas da PCA; 8 na Etapa 3b: `taxa_pea`, especificações, variante da PCA), sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
 | `backend/scripts/` | Scripts manuais (Ipeadata, consulta ao banco e PCA), fora da coleta do pytest e da imagem. |
@@ -580,7 +599,7 @@ Situação em 06/12/2026 (Etapa 3): os itens marcados **Resolvido** ou **Parcial
 | A4 | Chave privada TLS, não cifrada, versionada em 2 commits. **Parcial**: fora do índice e rotacionada (`b70bd02`); reescrever o histórico depende de D6 | `infra/nginx/certs/chave.key` (`50d59ef`, `91d53f5`); visibilidade do repositório no GitHub **não verificada** |
 | A5 | Duas "taxas de violência" sob o mesmo código, e o metadado não corresponde ao dado. **Resolvido** (`de7afd3`, `68d7b21`): `taxa_homicidios_datasus` e `taxa_mvi` | `etl/carga_inicial.py:69,225`; `etl/carga_consolidada.py:14`; `models/indicadores.py:92` |
 | A6 | Números de 2010 incoerentes entre readme e notebook, e não comparáveis entre si (0,617 × 0,683) | `legado/readme.md`; `legado/treinamento_random_forest.py:71-106`; seção 4.6 |
-| A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox (roadmap 2.6b, necessário para o scatter y × ŷ). **Parcial** (Etapa 4): ŷ revertido e validação comum com tudo ajustado no treino; falta a otimização do RF com CV aninhada (4.9) | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `workers/pca_workers.py` (`worker_ajustar_pca`, na amostra inteira) |
+| A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox (roadmap 2.6b, necessário para o scatter y × ŷ). **Resolvido** (Etapa 4): ŷ revertido, validação comum com tudo ajustado no treino e otimização do RF com CV aninhada (4.9). Os endpoints de inferência seguem na amostra inteira, como manda a replicação | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `workers/pca_workers.py` (`worker_ajustar_pca`, na amostra inteira) |
 | A8 | A imagem do backend inclui o `.venv` local (camada `COPY . .` de 769 MB) e não tem Julia nem sysimage. **Parcial**: com o `.dockerignore` (`2603a4e`), a camada caiu para 291 kB e a imagem de 2,34 para 1,34 GB. Desde o merge, `.dockerignore` em lista branca e `COPY src/` (GNOME); imagem de 1,34 GB em 23/11. Falta Julia (roadmap 4.1) | o contexto `./backend` não tem `.dockerignore` próprio (`docker-compose.yml:37`); `backend/Dockerfile:26,53` |
 | A9 | O ProcessPool usa `fork` (padrão do Python 3.12 no Linux, verificado) num processo com threads; o Julia é inicializado no import. **Parcial**: `spawn` (`72238e1`), depois `forkserver` com pré-carga dos workers (GNOME, `core/process_pool.py`); falta tirar a inicialização do Julia do import (roadmap 4.1–4.3) | `core/process_pool.py`; `machine_learning/mixed_models_regression.py:11-26` |
 
@@ -643,9 +662,9 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
 cd backend
 uv lock --check                                   # lock coerente com o pyproject
 uv sync                                           # runtime = requirements.txt, mais o grupo dev
-uv run alembic upgrade head                       # banco de dev em 0005 (head)
+uv run alembic upgrade head                       # banco de dev em 0006 (head)
 uv run alembic check                              # → "No new upgrade operations detected."
-uv run pytest                                     # → 134 passed (~7 s; inclui o pool forkserver de verdade)
+uv run pytest                                     # → 155 passed (~20 s; inclui o pool forkserver de verdade)
 uv run ruff check src tests scripts migrations    # → 37 achados, todos em arquivos não tocados (multinível, regression_models, Ipeadata, um script)
 uv run mypy src/novos_fatores_violencia           # → 6 erros em 3 arquivos (mixed_models_regression, regression_models, api_ipea); o resto limpo
 
@@ -655,6 +674,8 @@ uv run mypy src/novos_fatores_violencia           # → 6 erros em 3 arquivos (m
 # PCA de um ano (grava o ajuste; reinicie o backend depois, para limpar o cache)
 uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano 2010 --substituir   # → pca_2010
 uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano 2010 --especificacao taxa_pea --substituir   # → pca_2010_taxa_pea
+# Otimização do RF (CV aninhada; ~8–13 min com 4 workers)
+uv run python -m novos_fatores_violencia.etl.otimizar_random_forest --ano 2010 --padrao   # → rf_2010_n200
 # 2022, quando houver X: ajuste próprio e projeção nos componentes de 2010
 #   ... gerar_fatores --ano 2022            → pca_2022
 #   ... gerar_fatores --ano 2022 --projetar-com pca_2010 → pca_2022_proj2010
@@ -690,6 +711,15 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 #   GET  /api/pca/ajustes/pca_1999/diagnostico  → 404
 #   GET  /api/meta/anos                         → 2008–2022; 2010 com 42 indicadores e os 2 ajustes
 #   POST /api/ml/regressao-linear {"ajuste_pca":"pca_2010","transformation":"nenhuma"} → R² = 0,2118
+# Acrescentados na Etapa 4 (06/12, backend reconstruído; rotas de modelo com 1,2 s de intervalo):
+#   POST /api/ml/regressao-linear {"transformation":"nenhuma","cov_type":"nonrobust"}
+#        → R² 0,2118, MSE na escala da taxa 400,89 (1,7 s na 1ª chamada); {} → MSE 419,25
+#   POST /api/ml/comparacao-modelos {"especificacoes":["tcc","taxa_pea"]} → 200 em 6,4 s
+#        (R² fora: rlm 0,110; log −0,906; bc −0,121; rf 0,221; taxa_pea: 0,076; −0,479; −0,087; 0,219)
+#   POST /api/ml/comparacao-modelos {"ano_referencia":2022,"modelos":["rlm"]} → 404
+#   POST /api/ml/random-forest {} → 200 em 5,8 s (teste 94/6 0,4296; fora 0,221)
+#   POST /api/ml/random-forest {"hiperparametros":"otimizado"} → 200 em 7,7 s (rf_2010_n200; fora 0,237)
+#   GET  /api/ml/random-forest/otimizacoes → rf_2010_n200, R² externo 0,217
 ```
 
 ### 7.2 Não executado
@@ -708,6 +738,26 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-06 (Etapa 4, parte 2, branch `feat/random-forest`)
+
+- **Sem commits** (levas em `refactor/levas/`):
+  - 12 `refactor(ml): partições comuns em módulo próprio`;
+  - 13 `feat(ml): avaliação do Random Forest do TCC`;
+  - 14 `feat(banco): tabela rf_otimizacao` (migração `0006`);
+  - 15 `feat(ml): otimização do RF com CV aninhada pela CLI`;
+  - 16 `feat(api): POST /ml/random-forest e leitura das otimizações`;
+  - 17 `chore(banco): dump com a otimização rf_2010_n200`;
+  - 18 documentação.
+- **Verificado:**
+  - o scikit-learn 1.9 reproduz o `modelo_rf_683.pkl` (previsões com |Δ| < 10⁻¹³; teste, Tabela 11, Figura 20 nos testes);
+  - a otimização repartida no pool dá exatamente o resultado do procedimento sequencial (teste com configurações baratas);
+  - migração `0006` em `downgrade` e `upgrade`; `alembic check` limpo; backup anterior fora do repositório;
+  - `rf_2010_n200` gravada pela CLI no banco de dev; dump novo restaurado num banco descartável com as mesmas contagens (banco removido);
+  - cada leva passa no pytest sozinha (134, 139, 139, 145 e 155 testes); ruff e mypy limpos nos arquivos tocados;
+  - backend reconstruído e smoke test pelo nginx (§7.1).
+- **Achados:** §4.5 (otimização não melhora o RF: 0,217 ± 0,045 fora da amostra; validação temporal mede persistência).
+- **Pendências:** seleção de variáveis (4.10); I de Moran; tempo das rotas de modelo numa VM barata (comparação 6,4 s e RF 5,8–7,7 s nesta máquina, com teto de 18 s).
 
 ### 2026-12-06 (Etapa 4, parte 1, branch `feat/ols-completo`)
 

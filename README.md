@@ -45,7 +45,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
 | **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo | Planejado (Etapa 6) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
-| **Testes** | Nenhum | 134 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
+| **Testes** | Nenhum | 155 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
 
 ---
 
@@ -109,7 +109,9 @@ A comparação honesta usa as mesmas 15 partições (validação cruzada 5×3, s
 | RLM-BC | 0,176 | −0,121 ± 0,597 | 22,8 |
 | *Random forest* (hiperparâmetros do TCC) | 0,734 | 0,221 ± 0,070 | 19,6 |
 
-Os R² negativos dos modelos transformados vêm de um único município: São Paulo, cujo fator População fica perto de 27 desvios-padrão da média do treino. Quando São Paulo cai no teste, a reversão exponencial prevê de 257 a 448 mortes por 100 mil habitantes, contra 14,8 observadas. Dentro da amostra, São Paulo também domina a estimação: a distância de Cook é 1,09 (limiar usual de 4/n = 0,014), e sem ele o coeficiente de População na RLM passa de 6,04 para 8,38. O fator População mede tamanho e tem cauda muito longa; tratá-lo (por exemplo, com o logaritmo da população antes da PCA) é uma decisão de método ainda em aberto. Os hiperparâmetros do *random forest* do TCC foram escolhidos com a amostra inteira, o que favorece o modelo; a estimativa sem esse viés vem da otimização com validação cruzada aninhada.
+Os R² negativos dos modelos transformados vêm de um único município: São Paulo, cujo fator População fica perto de 27 desvios-padrão da média do treino. Quando São Paulo cai no teste, a reversão exponencial prevê de 257 a 448 mortes por 100 mil habitantes, contra 14,8 observadas. Dentro da amostra, São Paulo também domina a estimação: a distância de Cook é 1,09 (limiar usual de 4/n = 0,014), e sem ele o coeficiente de População na RLM passa de 6,04 para 8,38. O fator População mede tamanho e tem cauda muito longa; tratá-lo (por exemplo, com o logaritmo da população antes da PCA) é uma decisão de método ainda em aberto. Os hiperparâmetros do *random forest* do TCC foram escolhidos com a amostra inteira, o que favorece o modelo. A otimização com validação cruzada aninhada (200 configurações; a PCA reajustada no treino de cada partição externa) estima o desempenho do procedimento inteiro em R² = 0,217 ± 0,045: o mesmo do modelo do TCC fora da amostra. As melhores configurações diferem pouco entre si (RMSE de 19,41 a 19,44), e cada partição externa escolheu uma diferente: com esses cinco fatores, o teto do *random forest* fica em torno de 0,22, e o 0,683 do estudo original nunca dependeu dos hiperparâmetros.
+
+A "validação temporal" do TCC (o modelo de 2010 contra as taxas de 2011 a 2022) mede sobretudo a persistência da taxa de cada município: o mesmo modelo "prevê" 2008 (R² = 0,640) e 2009 (0,636), anos anteriores aos dados, tão bem quanto 2011 (0,683). Como os municípios e o X são os mesmos, não é previsão fora da amostra.
 
 ### 2.7 Ressalvas de interpretação
 
@@ -154,6 +156,7 @@ Princípios: E/S sempre assíncrona; trabalho de CPU sempre num *pool* de proces
 | `pca_ajuste` | Cada ajuste da PCA: ano dos dados, amostra, especificação dos temas (`tcc` ou uma variante, como `taxa_pea`), origem (`legado`, `recalculado` ou `projetado`) e, na projeção, o ajuste de base; um ajuste padrão por ano |
 | `pca_fator_ajuste`, `pca_carga` | Variância explicada por fator; coeficientes do autovetor, média e desvio da padronização por indicador |
 | `consolidado_modelagem` | Matriz de modelagem: os escores de um ajuste e a taxa de MVI do ano, por município |
+| `rf_otimizacao` | Otimizações de hiperparâmetros do *random forest* gravadas pela CLI: espaço de busca, semente, hiperparâmetros escolhidos, desempenho otimista e estimado (CV aninhada), ranking; uma padrão por ano |
 
 Dois indicadores de violência coexistem e não devem ser confundidos: `taxa_mvi`, a variável dependente (MVI por 100 mil habitantes, IPEA, 2008–2022), e `taxa_homicidios_datasus` (homicídios do DATASUS por 100 mil habitantes, só 2010).
 
@@ -233,6 +236,8 @@ Cargas avulsas: `uv run python -m novos_fatores_violencia.etl.carregar --catalog
 
 PCA de um ano: `uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano <N>` ajusta a PCA na amostra do ano (ajuste `pca_<N>`); com `--projetar-com pca_2010`, projeta o ano nos componentes e na padronização de 2010 (`pca_<N>_proj2010`). `--especificacao taxa_pea` usa a variante do fator Emprego (`pca_<N>_taxa_pea`); a projeção herda a especificação da base. `--padrao` torna o ajuste o padrão do ano, e `--substituir` refaz um ajuste existente. Tudo é gravado numa transação.
 
+Otimização do *random forest*: `uv run python -m novos_fatores_violencia.etl.otimizar_random_forest --ano <N> [--especificacao] [--n-iter 200] [--semente 42] [--padrao]` faz a busca aleatória com validação cruzada aninhada, repartida entre os workers do pool (cerca de 8 a 13 minutos com 200 configurações), e grava o resultado em `rf_otimizacao`. A API usa a otimização padrão do ano quando o pedido escolhe `"hiperparametros": "otimizado"`.
+
 ### 3.6 Endpoints atuais
 
 | Método e rota | Descrição |
@@ -247,6 +252,8 @@ PCA de um ano: `uv run python -m novos_fatores_violencia.etl.gerar_fatores --ano
 | `GET /api/pca/ajustes/{cod}` | Um ajuste com a variância explicada por fator e os coeficientes, cargas fatoriais, médias e desvios por indicador |
 | `GET /api/pca/ajustes/{cod}/diagnostico` | VIF (usual e sem intercepto) e correlações de Pearson das 18 variáveis e dos 5 fatores, na amostra do ajuste |
 | `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta, diagnósticos, IC 95%, AME na escala da taxa, replicação da Tabela 10, observado × previsto e ressalvas; `ajuste_pca` escolhe o ajuste (padrão: o do ano) |
+| `POST /api/ml/random-forest` | *Random forest* sobre os fatores de um ajuste, com hiperparâmetros do TCC (padrão), de uma otimização gravada ou informados: partição 94/6 do TCC, desempenho dentro e fora da amostra, importância por impureza e por permutação, dependência parcial (PDP), validação temporal e observado × previsto |
+| `GET /api/ml/random-forest/otimizacoes[/{cod}]` | Otimizações gravadas pela CLI, com o detalhe da CV aninhada e o ranking das configurações |
 | `POST /api/ml/comparacao-modelos` | RLM, Log-RLM, RLM-BC e *random forest* do TCC nas mesmas partições 5×3, com PCA, padronização e λ ajustados no treino; métricas dentro e fora da amostra e observado × previsto fora da amostra, por especificação da PCA |
 
 ### 3.7 Mudanças de stack em relação ao legado
