@@ -54,6 +54,7 @@ MODULOS_DOS_WORKERS = [
     "novos_fatores_violencia.workers.regressao_workers",
     "novos_fatores_violencia.workers.pca_workers",
     "novos_fatores_violencia.workers.validacao_workers",
+    "novos_fatores_violencia.workers.random_forest_workers",
 ]
 _CONTEXTO.set_forkserver_preload(["__main__", *MODULOS_DOS_WORKERS])
 
