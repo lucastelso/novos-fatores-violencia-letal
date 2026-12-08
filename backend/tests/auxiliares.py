@@ -1,14 +1,21 @@
 """
-Peças reutilizadas pelos testes: sessão de banco falsa e banco bloqueado.
+Peças reutilizadas pelos testes: sessão de banco falsa, banco bloqueado e o ajuste
+multinível pelo statsmodels (para testar o motor sem Julia).
 
 Vêm do templates-stack (tests/auxiliares.py), sem as partes de JWT: o produto é
 público e não tem login.
 """
 
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, cast
 
+import numpy as np
+import numpy.typing as npt
+import statsmodels.api as sm
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from novos_fatores_violencia.machine_learning.mixed_models_regression import AjusteMisto
 
 
 @dataclass
@@ -110,3 +117,41 @@ class BancoBloqueado:
 
     def __call__(self) -> Any:
         raise RuntimeError("Banco de dados bloqueado nos testes.")
+
+
+def ajustar_misto_statsmodels(
+    y: npt.NDArray[np.float64],
+    X: npt.NDArray[np.float64],
+    grupos: npt.NDArray[np.int64],
+    aleatorias: npt.NDArray[np.int64],
+    reml: bool,
+) -> AjusteMisto:
+    """
+    `FuncaoAjuste` do motor multinível com o `MixedLM` do statsmodels (o do TCC), para
+    testar o motor sem Julia. Mesma especificação de `multinivel.jl`: constante e X nos
+    efeitos fixos, constante e X[:, aleatorias − 1] nos aleatórios. Os erros-padrão são
+    os do statsmodels (inversa da Hessiana), não os do GLS do MixedModels.jl.
+    """
+    n = y.size
+    X_const = np.column_stack([np.ones(n), X])
+    Z = np.column_stack([np.ones(n), X[:, aleatorias - 1]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # avisos de convergência em dados sintéticos
+        modelo = sm.MixedLM(y, X_const, groups=grupos, exog_re=Z).fit(reml=reml)
+    niveis = np.unique(grupos)
+    p = X_const.shape[1]
+    return AjusteMisto(
+        beta=np.asarray(modelo.fe_params, dtype=np.float64),
+        erros_padrao=np.asarray(modelo.bse_fe, dtype=np.float64),
+        vcov=np.asarray(modelo.cov_params(), dtype=np.float64)[:p, :p],
+        sigma2=float(modelo.scale),
+        cov_aleatoria=np.asarray(modelo.cov_re, dtype=np.float64),
+        niveis=niveis.astype(np.int64),
+        blups=np.array([np.asarray(modelo.random_effects[g]) for g in niveis]),
+        var_condicional=np.array([np.asarray(modelo.random_effects_cov[g]) for g in niveis]),
+        ajustado=np.asarray(modelo.fittedvalues, dtype=np.float64),
+        objetivo=float(-2 * modelo.llf),
+        singular=False,
+        convergencia="statsmodels",
+        n_avaliacoes=0,
+    )

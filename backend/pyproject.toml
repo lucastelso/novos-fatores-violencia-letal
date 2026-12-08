@@ -66,6 +66,9 @@ pythonpath = ["src"]
 addopts = "-ra --strict-markers"
 # "test_*" e não "test*": utils/statstests.py tem funções teste_* (não são testes)
 python_functions = ["test_*"]
+markers = [
+    "julia: exige o Julia e o projeto backend/julia instanciado (pulado sem eles)",
+]
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.hatch.build.targets.wheel]
