@@ -25,9 +25,11 @@ Registro dos resultados obtidos ao reproduzir e estender o estudo de 2010 (`ESTU
 | **A6** | O RF tem importâncias equilibradas, como o estudo afirma | Por permutação, fora da amostra, de 0,046 (População) a 0,077 (Pobreza e Desigualdade), com desvios da mesma ordem: nenhum fator domina. A ordem entre os fatores é incerta | §4.5 |
 | **A7** | O teste de Shapiro-Francia usado no estudo era o correto; o do código novo estava errado, não o estudo | O `statstests` 1.0.9 do legado (Royston) é reproduzido pelo código corrigido. A versão defeituosa do projeto novo inverteria a conclusão a 5% nos três casos, o que o estudo não sofreu | §4.3 |
 | **A8** | A escolha da Box-Cox tem apoio na normalidade dos resíduos | Sem transformação, o Shapiro-Francia dá p = 1,4×10⁻¹⁰; com Box-Cox, p = 0,044 (Shapiro-Wilk do PDF: 0,991, p = 0,102). Atenção: o apoio é à normalidade, não ao desempenho (ver **B6**) | §4.3, Tabela 8 do PDF |
-| **A9** | O ICC do modelo multinível final bate com a covariância reproduzida do legado | 0,553 (variância 1,524), conforme o texto do PDF. A reprodução vem do notebook; o código novo do multinível só chega na Etapa 5 | §4.6 |
+| **A9** | O ICC do modelo nulo e do final bate com o PDF | Nulo: 0,6635 de 1,8958 (35%); final: 0,5525 de 1,5232 (36%); o PDF dá 0,664 de 1,896 e 0,553 de 1,524. Reproduzido pelo código novo (MixedModels.jl) em 08/12 | §4.4, `tests/test_multinivel.py` |
 | **A10** | A conclusão de que a PCA era necessária se sustenta | Com o VIF usual (com intercepto), 12 das 18 variáveis brutas continuam acima de 10 (por exemplo, populações ≈ 7.000 e 5.400, proporções de pobreza de 64 a 269) | §4.2 (a magnitude do VIF é o problema **B10**) |
 | **A11** | O sinal negativo do fator Emprego resiste à troca do construto | Com a taxa de atividade no lugar da PEA absoluta, β = −4,77 (IC 95% de −8,27 a −1,27; p = 0,0076); no TCC, −10,84 (p = 4×10⁻⁵). Fica mais fraco, mas não some. Regressão linear sem transformação, HC3 | exploratório (07/12), ver **B4** |
+| **A13** | O RLMM-BC do estudo é reproduzido integralmente, com outro motor (MixedModels.jl) | Efeitos fixos (5,293; −0,098; 0,173; −0,157; −0,928; 0,583), Σ (0,553; −0,012; 0,040), σ² (0,9707) e log-verossimilhança REML (−425,6082) do notebook; nível 1 (Shapiro-Francia W' = 0,9447; Breusch-Pagan 0,620, p = 0,431) e BLUPs (Shapiro-Wilk p = 0,160 no intercepto, 0,071 no Emprego); Tabela 9 (corr² 0,6173; RMSE 14,385 contra 14,39) e Tabela 10. Infraestrutura (p = 0,014) e Educação (p = 0,003) significativas só no multinível, como o estudo afirma. Os erros-padrão do GLS são até 10% menores que os do statsmodels (Hessiana), sem mudar as conclusões a 5% | §4.4 |
+| **A14** | O agrupamento por UF tem respaldo: a UF concentra a variação e a dependência espacial | ICC 0,36; o intercepto aleatório de UF leva o I de Moran dos resíduos de 0,46 (RLM-BC) para 0,13, e é por ele que o multinível prevê melhor fora da amostra (**B12**). Por região (5 grupos), o I residual fica em 0,41 e o R² fora da amostra cai para 0,18 | §4.4 |
 | **A12** | A "validação temporal" do TCC (Figura 20) é reproduzida | 2010: 0,706; 2011: 0,683; 2012: 0,645; 2016: 0,603; 2019: 0,287; 2022: −0,009. O número está certo; a leitura é o problema **B8** | §4.5 |
 
 ---
@@ -61,6 +63,7 @@ Validação comum (RepeatedKFold 5×3, semente 42; PCA, padronização e λ ajus
 - A taxa de MVI é fortemente aglomerada: I de Moran = 0,569 (k = 5 vizinhos mais próximos pelos centroides do IBGE).
 - Os cinco fatores quase não reduzem essa estrutura: I dos resíduos do RLM-BC = 0,460 (z = 14,1; p < 10⁻⁴⁰); RLM, 0,488. Estável para k de 4 a 8 (de 0,49 a 0,38). Resíduos fora da amostra do RF: 0,385.
 - **Implicação:** erros-padrão e p-valores das Tabelas 8 a 10 são otimistas; o HC3 trata heterocedasticidade, não dependência. A validação cruzada com folds aleatórios também tende a ser otimista, porque vizinhos caem no treino e no teste (efeito não medido: ver **C3**).
+- *Verificado (08/12):* no RLMM-BC, o I dos resíduos condicionais é 0,132 (z por permutação 4,1; p = 0,001; de 0,151 a 0,082 com k de 4 a 8): o intercepto aleatório de UF absorve a maior parte da dependência, mas não toda (**A14**).
 - *Exploratório:* com efeitos fixos de UF, o I dos resíduos cai para 0,127 (z = 6,2; ainda significativo) e o R² (escala Box-Cox) sobe de 0,229 para 0,584. A maior parte da dependência está entre UFs, o que respalda a escolha do multinível, mas resta dependência dentro delas. A vizinhança é kNN, não contiguidade, porque a amostra são municípios grandes e esparsos (distância mediana ao vizinho de 59 km; máxima de 1.449 km). §4.10.
 
 **B4. O coeficiente de População, "um dos maiores efeitos" do estudo, depende do construto do fator Emprego.** *Exploratório (07/12).*
@@ -85,7 +88,16 @@ Validação comum (RepeatedKFold 5×3, semente 42; PCA, padronização e λ ajus
 - O fator População fica perto de 27 desvios-padrão da média quando São Paulo está no teste: a reversão exponencial (Log e Box-Cox) prevê de 257 a 448 por 100 mil, contra 14,8 observadas. É a origem dos R² negativos de B2.
 - **Implicação:** a cauda do fator População (de −0,47 a 18,5; mediana −0,31) precisa de tratamento ou, no mínimo, de relato. §4.6. *Decisão pendente:* **D2**.
 
+**B12. O desempenho do multinível vem da UF, não dos fatores; fora da amostra, ele supera o RF, o inverso da conclusão do estudo.** *Verificado (08/12).*
+- Dentro da amostra, o "pseudo-R² 0,617" usa o ŷ condicional, que soma o efeito estimado de cada UF. Só com os efeitos fixos (os cinco fatores), o R² na escala da taxa é 0,066; o R² de Nakagawa marginal é 0,215, contra 0,513 do condicional.
+- Fora da amostra (mesmas partições 5×3 dos outros modelos; λ e modelo ajustados no treino; a UF ausente do treino recebe só os efeitos fixos), o RLMM-BC tem R² de 0,394 ± 0,152 com o BLUP da UF (0,465 ± 0,058 sem a inclinação aleatória), contra 0,221 do RF do TCC e 0,110 da RLM. Só com os efeitos fixos, −0,051: pior que a média do fold.
+- **Implicação:** a afirmação de que o RF foi "o mais performático, seguido do RLMM-BC" se inverte quando os modelos são medidos fora da amostra, mas a comparação continua desigual: o multinível recebe a UF, e o RF não. O que a pesquisa captura melhor é a diferença entre UFs; os cinco fatores socioeconômicos, sozinhos, explicam pouco da variação entre municípios. Leitura de associação: a UF resume processos regionais não medidos (mercados ilícitos, políticas estaduais de segurança, registro), e o modelo não diz quais. *Ressalva:* a CV do multinível usa os escores da PCA ajustados nos 282 (como a rota do RF, cujo resultado não mudou com a PCA por fold); a versão com a PCA reajustada em cada fold é a **C5**. §4.4.
+
 ### Gravidade média
+
+**B13. A inclinação aleatória do fator Emprego por UF não se sustenta.** *Verificado (08/12).*
+- Variância da inclinação 0,040 (contra 0,553 do intercepto), estimada com 27 UFs, cinco delas com um ou dois municípios. Tirá-la quase não muda o ajuste (corr² 0,617 → 0,605) e melhora a previsão fora da amostra (0,394 ± 0,152 → 0,465 ± 0,058).
+- O próprio PDF registra que não há "evidência de que esse fator tenha um efeito diferente por Estado" e manteve o termo. Teste da razão de verossimilhança na fronteira **não feito**. *Decisão pendente:* **D7**. §4.4.
 
 **B6. O R² da Tabela 9 mistura escalas, e as transformações pioram o ajuste na escala da taxa.** *Verificado.*
 - O MSE e o RMSE de Log-RLM e RLM-BC estão na escala da taxa (previsões revertidas), mas o R² da tabela (0,212; 0,218; 0,229) é o da escala transformada.
@@ -105,6 +117,11 @@ Validação comum (RepeatedKFold 5×3, semente 42; PCA, padronização e λ ajus
 - **Implicação:** com estes cinco fatores, o 0,683 nunca dependeu dos hiperparâmetros; o que mudou foi a métrica e a amostra (**B1**, **B2**). §4.5.
 
 ### Gravidade baixa
+
+**B14. Os p-valores e as linhas de variância do RLMM-BC na Tabela 10 não batem com o notebook.** *Verificado (08/12).*
+- PDF: Pobreza 0,38; Infraestrutura 0,01; Educação 0,01. Notebook (célula 17), com o mesmo ajuste: 0,207; 0,017; 0,003. As linhas "Group Var. 0,127", "Group x Emprego cov. 0,078" e "Emprego Var. 0,073" não são as variâncias (0,553; −0,012; 0,040); as duas últimas são os erros-padrão do notebook. A origem de 0,38 e 0,127 não foi identificada.
+- O texto da p. 25 cita "Shapiro-Wilk de 0,949, p = 0,160" para o nível 2: o W é o dos resíduos de nível 1 (p ≈ 0) e o p é o dos BLUPs de intercepto (W = 0,945).
+- **Implicação:** as conclusões a 5% não mudam; os números da tabela devem ser trocados pelos do ajuste. §4.4.
 
 **B10. O VIF da Tabela 4 foi calculado sem intercepto.** *Verificado.*
 - O worker reproduz as 18 linhas assim (de 8.324,28 a 8,15). Com o VIF usual, as variáveis de infraestrutura ficam abaixo de 10: energia elétrica 5,1 (contra 4.283,77 na tabela), coleta de lixo 2,7, água encanada 3,9, rede de esgoto 2,3.
@@ -129,7 +146,9 @@ Itens que dependem de uma escolha do autor ou de um dado que ainda não está no
 | **D5** | Se a validação comum ganha uma CV por blocos espaciais (por UF), como sensibilidade (roadmap 4.12) | B3 |
 | **D6** | Modelos que tratem a dependência espacial (efeitos regionais, defasagem ou erro espacial) | B3 |
 | **C1** | Extrair, na Box-Cox, os p-valores e os AME por fator, e compará-los com a Tabela 10, para confirmar o alcance de B4 e B7 | B4, B7 |
-| **C2** | Rodar o RLMM-BC com o código novo (Etapa 5) e checar a dependência espacial dos resíduos condicionais | A9, B3 |
+| ~~**C2**~~ | ~~Rodar o RLMM-BC com o código novo (Etapa 5) e checar a dependência espacial dos resíduos condicionais~~ **Feito em 08/12** | A13, A14, B3, B12 |
+| **C5** | Multinível na validação comum, com a PCA reajustada em cada fold (roadmap 4.8b) | B12 |
+| **D7** | Especificação do multinível: manter a inclinação aleatória do Emprego (a do estudo) ou só o intercepto aleatório (roadmap 4.13) | B13 |
 | **C3** | Medir quanto a CV aleatória superestima o desempenho em relação à CV por blocos espaciais | B3 |
 | **C4** | Se a queda das taxas depois de 2018 é mudança de registro ou real | B8 |
 
@@ -141,3 +160,4 @@ Itens que dependem de uma escolha do autor ou de um dado que ainda não está no
 |---|---|---|
 | 2026-12-06 | A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A12; B1, B2, B5, B6, B7, B8, B9, B10, B11 | Etapas 1 a 4 (confronto com o PDF, PCA, OLS, validação comum, RF, otimização) |
 | 2026-12-07 | B3 (I de Moran), B4 e A11 (coeficientes por especificação da PCA) | Etapa 4, fim (`feat/autocorrelacao-espacial`) e uma regressão exploratória |
+| 2026-12-08 | A9 (atualizado), A13, A14; B3 (atualizado), B12, B13, B14; C2 feito; C5 e D7 | Etapa 5 (`feat/multinivel`): RLMM-BC com o MixedModels.jl |

@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     # Documentação OpenAPI (/api/docs e /api/openapi.json). EXPOR_DOCS=false desliga (404).
     EXPOR_DOCS: bool = True
 
+    # Carrega o Julia (pool do multinível) na subida da API, e não na primeira requisição
+    # (~15 s). Os testes desligam: só os que usam o Julia pagam a carga.
+    AQUECER_JULIA: bool = True
+
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
         env_file_encoding="utf-8",

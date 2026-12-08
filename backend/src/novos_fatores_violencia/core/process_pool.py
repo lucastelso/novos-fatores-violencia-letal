@@ -14,20 +14,26 @@ usar o OpenMP trava no primeiro uso. O forkserver é um processo limpo, e as
 funções despachadas são importadas pelo nome do módulo (funções puras dos workers).
 Cada worker roda limitar_threads_blas ao nascer (uma thread de BLAS por worker).
 
-Exceção planejada (Fase 4 do roadmap): o MixedModels.jl terá um pool próprio de 1 worker,
-também definido neste módulo.
+Exceção (única) ao pool único: o MixedModels.jl roda num pool próprio de 1 worker (fim
+deste módulo). O Julia não pode entrar no pool comum: ele é carregado uma vez por processo
+(o initializer leva ~15 s e o worker fica com algumas centenas de MB), não convive com
+outras threads chamando o juliacall e precisa de um semáforo próprio, de uma vaga.
 """
 
 import asyncio
 import multiprocessing
 import os
 from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 
 from novos_fatores_violencia.core.config import settings
 from novos_fatores_violencia.core.logger import logger
 from novos_fatores_violencia.workers import limitar_threads_blas
+from novos_fatores_violencia.workers.multinivel_workers import (
+    inicializar_worker_julia,
+    worker_aquecer_julia,
+)
 
 # Teto do dimensionamento automático (sem MAX_WORKERS_ML no .env)
 LIMITE_PADRAO_WORKERS = 4
@@ -56,6 +62,8 @@ MODULOS_DOS_WORKERS = [
     "novos_fatores_violencia.workers.validacao_workers",
     "novos_fatores_violencia.workers.random_forest_workers",
     "novos_fatores_violencia.workers.selecao_workers",
+    # Só Python no import (o Julia é carregado pelo initializer do pool Julia)
+    "novos_fatores_violencia.workers.multinivel_workers",
 ]
 _CONTEXTO.set_forkserver_preload(["__main__", *MODULOS_DOS_WORKERS])
 
@@ -105,4 +113,76 @@ async def executar_no_pool[T](funcao: Callable[..., T], *args: object) -> T:
         return await loop.run_in_executor(pool, funcao, *args)
     except BrokenProcessPool:
         reiniciar_pool_quebrado(pool)
+        raise
+
+
+# ==============================================================================
+# POOL JULIA (exceção documentada no topo): 1 worker, Julia carregado no initializer
+# ==============================================================================
+
+MAX_WORKERS_JULIA = 1
+
+_pool_julia: ProcessPoolExecutor | None = None
+
+
+def _novo_pool_julia() -> ProcessPoolExecutor:
+    # Mesmo forkserver do pool comum: o Julia só é carregado depois do fork, no initializer
+    return ProcessPoolExecutor(
+        max_workers=MAX_WORKERS_JULIA, mp_context=_CONTEXTO, initializer=inicializar_worker_julia
+    )
+
+
+def iniciar_pool_julia(aquecer: bool = True) -> ProcessPoolExecutor:
+    """
+    Cria o pool Julia. Com `aquecer`, despacha uma tarefa vazia para o worker nascer e
+    rodar o initializer (carga do Julia e compilação) já na subida da API, e não na
+    primeira requisição; sem Julia no ambiente, só registra o erro.
+    """
+    global _pool_julia
+    _pool_julia = _novo_pool_julia()
+    if aquecer:
+        _pool_julia.submit(worker_aquecer_julia).add_done_callback(_registrar_aquecimento)
+    return _pool_julia
+
+
+def _registrar_aquecimento(tarefa: "Future[dict[str, str]]") -> None:
+    if tarefa.cancelled():
+        return
+    erro = tarefa.exception()
+    if erro is None:
+        logger.info(f"Worker Julia pronto: {tarefa.result()}.")
+    else:
+        logger.error(f"Worker Julia indisponível ({type(erro).__name__}).")
+
+
+def obter_pool_julia() -> ProcessPoolExecutor:
+    if _pool_julia is None:
+        raise RuntimeError("Pool Julia não iniciado (lifespan).")
+    return _pool_julia
+
+
+def encerrar_pool_julia() -> None:
+    global _pool_julia
+    if _pool_julia is not None:
+        _pool_julia.shutdown(wait=True, cancel_futures=True)
+        _pool_julia = None
+
+
+def reiniciar_pool_julia_quebrado(pool_quebrado: ProcessPoolExecutor) -> None:
+    """Troca o pool Julia por um novo (sem aquecer), se ninguém o trocou antes."""
+    global _pool_julia
+    if _pool_julia is pool_quebrado:
+        logger.critical("Pool Julia quebrado (o worker morreu ou o Julia não carregou).")
+        _pool_julia = _novo_pool_julia()
+        pool_quebrado.shutdown(wait=False, cancel_futures=True)
+
+
+async def executar_no_pool_julia[T](funcao: Callable[..., T], *args: object) -> T:
+    """Como executar_no_pool, no worker Julia; se o pool quebrar, recria e relança."""
+    pool = obter_pool_julia()
+    loop = asyncio.get_running_loop()
+    try:
+        return await loop.run_in_executor(pool, funcao, *args)
+    except BrokenProcessPool:
+        reiniciar_pool_julia_quebrado(pool)
         raise
