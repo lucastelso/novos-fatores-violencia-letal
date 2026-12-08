@@ -1,0 +1,9 @@
+/* Tailwind v4: o framework é injetado aqui pelo Vite. Sem arquivo de configuração extra. */
+@import "tailwindcss";
+
+/* Fundo escuro em toda a tela (slate-950) */
+body {
+  background-color: #020617;
+  margin: 0;
+  padding: 0;
+}
