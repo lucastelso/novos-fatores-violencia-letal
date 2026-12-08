@@ -291,6 +291,7 @@ Otimização do *random forest*: `uv run python -m novos_fatores_violencia.etl.o
 | `GET /api/dashboard/agregar-indicador` | Indicadores por município, UF ou região, com população mínima e ano |
 | `GET /api/dashboard/comparar-indicadores` | Dois indicadores lado a lado (base do gráfico de dispersão), com normalização opcional |
 | `GET /api/dashboard/estatisticas-indicador` | Resumo de cinco números, média e variância por UF ou região (base dos boxplots) |
+| `GET /api/dashboard/mapa-indicador` | Um indicador em cada município (código IBGE, valor e população do ano, se houver): base do mapa coroplético |
 | `GET /api/meta/anos` | Anos com dados: número de indicadores, presença da taxa de MVI e ajustes da PCA disponíveis (é por aqui que o painel descobre 2022) |
 | `GET /api/pca/ajustes` | Ajustes da PCA gravados: ano, origem, amostra e ajuste padrão |
 | `GET /api/pca/ajustes/{cod}` | Um ajuste com a variância explicada por fator e os coeficientes, cargas fatoriais, médias e desvios por indicador |

@@ -14,7 +14,7 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (08/12/2026, Etapa 6, branch `feat/frontend`):** o painel público está no ar em `https://localhost:8444/app/` (a raiz redireciona para ele). É um SPA em React 19 + TypeScript + Vite 8, a partir do `templates-stack` sem as partes de autenticação, com abas de visão geral, descritivas, comparação de indicadores, PCA e modelos (OLS, multinível, random forest e comparação na validação cruzada). Cada modelo mostra o y × ŷ com a reta identidade e, ao lado, as métricas e todos os testes; todo gráfico tem uma visão em tabela. Contra corrida e inconsistência: filtros e abas na URL, validados contra o que a API informa; a troca de filtro cancela a requisição anterior; cada resultado carrega os parâmetros com que foi pedido, e a tela rotula por eles. O container do frontend (31,6 MB) é um nginx sem root. A navegação foi verificada no Firefox headless: todas as abas, sem erro no console, com os números de 2010 iguais aos dos testes do backend (§7.1). Faltam o mapa (dependência nova a decidir), 2010 × 2022 (depende de 2022) e as telas de seleção de variáveis e de otimizações do RF.
+**Agora (08/12/2026, Etapa 6, branch `feat/frontend`):** o painel público está no ar em `https://localhost:8444/app/` (a raiz redireciona para ele). É um SPA em React 19 + TypeScript + Vite 8, a partir do `templates-stack` sem as partes de autenticação, com abas de visão geral, descritivas, comparação de indicadores, PCA e modelos (OLS, multinível, random forest e comparação na validação cruzada). Cada modelo mostra o y × ŷ com a reta identidade e, ao lado, as métricas e todos os testes; todo gráfico tem uma visão em tabela. Contra corrida e inconsistência: filtros e abas na URL, validados contra o que a API informa; a troca de filtro cancela a requisição anterior; cada resultado carrega os parâmetros com que foi pedido, e a tela rotula por eles. O container do frontend (31,6 MB) é um nginx sem root. A navegação foi verificada no Firefox headless: todas as abas, sem erro no console, com os números de 2010 iguais aos dos testes do backend (§7.1). Depois do merge (`3c9eb53`), na branch `feat/selecao-e-mapa`: telas da seleção de variáveis e das otimizações do RF e a rota do mapa (`GET /api/dashboard/mapa-indicador`). Faltam o mapa no painel (a ferramenta foi escolhida, a instalação aguarda o autor) e 2010 × 2022 (depende de 2022).
 
 **Na Etapa 5 (08/12/2026, merge `a7769e7`):** o RLMM-BC do TCC tem rota própria (`POST /api/ml/regressao-multinivel`), ajustada pelo MixedModels.jl 5.14.0 (Julia 1.12.6) num pool de processos dedicado, de um worker, que carrega o Julia na subida da API. O projeto Julia (`backend/julia`) é versionado e pré-compilado na imagem, que passou a `python:3.12-slim-trixie` (OpenSSL 3.5, exigido pelo juliacall com o Julia 1.12). O modelo reproduz o notebook legado em todas as referências (efeitos fixos, Σ, σ², log-verossimilhança, diagnósticos de nível 1 e 2) e o PDF (ICC, Tabelas 9 e 10). Achados em §4.4: fora da amostra, com o BLUP da UF, R² 0,39 (0,47 sem a inclinação aleatória de Emprego), acima do RF (0,22), mas só com os efeitos fixos, −0,05: o desempenho vem da UF, não dos fatores; o intercepto de UF leva o I de Moran dos resíduos de 0,46 para 0,13; o R² de Nakagawa é 0,215/0,513, e não 0,213/0,517 como registrado antes. São 232 testes. As alterações estão no working tree, à espera da aprovação dos commits (§8).
 
@@ -612,7 +612,7 @@ E[I] ≈ −0,0098 nos resíduos; todos os z analíticos entre 13,4 e 15,0 (p < 
 | `api/dependencias.py` | `get_indicadores_repo`/`IndicadoresRepoDep` e `get_pca_repo`/`PCARepoDep` (pontos de troca dos repositórios nos testes). |
 | `api/r_pca.py` | GET dos ajustes da PCA (lista, detalhe com variância e cargas, diagnóstico com VIF e correlações, este no pool com `check_thread_capacity`) e `/meta/anos`; respostas cacheadas. |
 | `schemas/schema_pca.py` | Contratos das rotas da PCA e de `/meta/anos`. |
-| `api/r_dashboard.py` | 4 rotas GET: lista, agregação, comparação (com `pop_minima` e `normalizacao`) e estatísticas de indicadores; chamadas cacheadas e embrulhadas em `com_erros_http`. |
+| `api/r_dashboard.py` | 5 rotas GET: lista, agregação, comparação (com `pop_minima` e `normalizacao`), estatísticas de indicadores e, desde 08/12, `mapa-indicador` (um indicador por município, com a população do ano); chamadas cacheadas e embrulhadas em `com_erros_http`. |
 | `api/r_ml_models.py` | `POST /ml/regressao-linear`, `/ml/comparacao-modelos`, `/ml/selecao-variaveis` (`check_thread_capacity`) e `/ml/regressao-multinivel` (`check_julia_capacity`), com payload validado e resultado cacheado por payload. |
 | `services/consulta_indicadores.py` | `IndicadoresBase`: SQL do dashboard e dos fatores, devolvendo `pl.DataFrame`; valida os códigos pedidos contra `dim_indicadores` (`_exigir_indicadores`). |
 | `services/linear_models_service.py` | Busca os fatores e despacha o OLS com `executar_no_pool`; `rotulos_municipios` ("Município - UF"). |
@@ -858,6 +858,9 @@ docker compose up -d --build frontend && docker compose restart nginx   # painel
 #   (282 municípios, média 31,61; PCA = Tabelas 5 e 7; OLS sem transformação R² 0,212 e β = notebook;
 #   multinível ICC 35,0%/36,3%, Nakagawa 0,215/0,513, R² fora 0,394, só intercepto 0,465; RF 0,734/0,221/0,430;
 #   CV = §4.6); link com ajuste e transformação inexistentes cai nos padrões; rota desconhecida → 404 do SPA
+#   GET /api/dashboard/mapa-indicador?indicador=taxa_mvi&ano=2010 → 200 em 0,12 s, 5.540 municípios (282 com
+#        população ≥ 100 mil), 291 kB; ano=2022 → população nula; indicador=xyz → 422
+#   Seleção de variáveis no painel: exaustivo R² fora 0,270; forward com avaliação aninhada 0,187 (= §4.9)
 #   Na imagem, como appuser: Julia carregado dos caches de /opt/julia_depot (nada em /tmp/julia_depot/compiled),
 #        initializer em 16,6 s, pico de RSS 1,06 GB no processo do worker; /opt/julia_depot e /app sem escrita
 ```
@@ -879,7 +882,16 @@ docker compose up -d --build frontend && docker compose restart nginx   # painel
 - Pendências abertas
 -->
 
-### 2026-12-08 (Etapa 6: frontend, branch `feat/frontend`)
+### 2026-12-08 (continuação: seleção, otimizações do RF e rota do mapa, branch `feat/selecao-e-mapa`)
+
+- **Início:** os cinco commits da Etapa 6, aprovados pelo autor, entraram em `main` pelo merge `--no-ff` `3c9eb53` (sem push), depois de lint, typecheck e build de cada commit de código numa worktree descartável (o primeiro leva um `App.tsx` intermediário, só com o 404, para compilar sozinho).
+- **Alterações (sem commits):**
+  - `GET /api/dashboard/mapa-indicador` (`IndicadoresBase.mapa_indicador`, `ValorMunicipio`), com testes da consulta (código como parâmetro, 422 para indicador desconhecido) e da rota;
+  - telas: seleção de variáveis (sub-aba de Modelos, candidatas na URL, padrão = as 18 da PCA) e otimizações do RF (na vista do RF); colunas de texto alinhadas à esquerda nas tabelas.
+- **Verificado:** 236 testes; ruff e mypy limpos nos arquivos tocados; lint, typecheck e build do frontend limpos; rota pelo nginx (5.540 municípios com a taxa em 2010, 282 com 100 mil habitantes ou mais; 2022 sem população; 422); telas no Firefox headless com os números de §4.9 (exaustivo 0,270; forward aninhado 0,187) e a `rf_2010_n200`.
+- **Mapa:** avaliação das ferramentas no roadmap 5.6. A instalação do mapshaper foi barrada pela regra de dependências e aguarda o autor.
+
+### 2026-12-08 (Etapa 6: frontend, merge `3c9eb53`)
 
 - **Início:** os seis commits da Etapa 5, aprovados pelo autor, entraram em `main` pelo merge `--no-ff` `a7769e7` (sem push). Antes, cada commit de código foi testado sozinho numa worktree descartável: os dois primeiros falhavam porque o teste do motor importava o schema da API, que estava no commit seguinte; a branch, só local, foi refeita com o schema no commit do motor (árvore final idêntica) e os três passaram (218, 219 e 232 testes). Branch nova `feat/frontend` a partir de `a7769e7`.
 - **Alterações (sem commits, à espera da aprovação do autor):**
