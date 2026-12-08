@@ -15,6 +15,7 @@ services:
       - ./infra/nginx/certs:/etc/nginx/certs:ro
     depends_on:
       - backend
+      - frontend
     networks:
       - fatores_violencia_network
       
@@ -60,13 +61,13 @@ services:
     networks:
       - fatores_violencia_network
 
-  # frontend:
-  #   build: 
-  #     context: ./frontend
-  #   container_name: fatores_violencia_frontend
-  #   restart: unless-stopped
-  #   networks:
-  #     - fatores_violencia_network
+  frontend:
+    build:
+      context: ./frontend
+    container_name: fatores_violencia_frontend
+    restart: unless-stopped
+    networks:
+      - fatores_violencia_network
 
 volumes:
   postgres_data:

@@ -30,7 +30,9 @@ Base da análise: li todo o backend (~2,3 mil linhas), a infra, o README, o road
 
 > Depois do merge de 23/11: Sprint 3 em ~45% (as 4 rotas do dashboard corrigidas e testadas; OLS com `response_model`, lista branca e pool) e Sprint 5 em ~30% (31 testes sem banco, entre eles o OLS de 2010 reproduzido de ponta a ponta). **Total: ~35%.**
 >
-> Em 08/12 (Etapa 5, branch `feat/multinivel`): multinível com MixedModels.jl num pool Julia dedicado (4.1–4.4, 4.7), imagem com o Julia pré-compilado (6.3b) e I de Moran dos resíduos condicionais (4.11); 232 testes. **Total: ~65%.** Achados (ESTADO §4.4): o RLMM-BC do notebook é reproduzido em todas as referências; fora da amostra, com o BLUP da UF, R² 0,39 (0,47 só com intercepto aleatório), acima do RF (0,22), mas só com os efeitos fixos, −0,05; o intercepto de UF leva o I de Moran dos resíduos de 0,46 para 0,13. Próximo: Etapa 6 (frontend) ou o multinível na comparação comum (4.8b).
+> Em 08/12 (Etapa 6, branch `feat/frontend`): painel React em `https://localhost:8444/app/` (5.1–5.5, 5.7, 5.8, 5.10, 6.1b), com visão geral, descritivas, comparação de indicadores, PCA e modelos (OLS, multinível, RF, comparação na CV), cada modelo com o y × ŷ e o painel de testes; navegação verificada no Firefox headless. **Total: ~75%.** Faltam o mapa (5.6, dependência nova), 2010 × 2022 (5.9, depende de 2022) e as telas de seleção de variáveis e de otimizações do RF (5.8b). Próximo: Etapa 7 (infra, CI e deploy).
+>
+> Em 08/12 (Etapa 5, merge `a7769e7`): multinível com MixedModels.jl num pool Julia dedicado (4.1–4.4, 4.7), imagem com o Julia pré-compilado (6.3b) e I de Moran dos resíduos condicionais (4.11); 232 testes. **Total: ~65%.** Achados (ESTADO §4.4): o RLMM-BC do notebook é reproduzido em todas as referências; fora da amostra, com o BLUP da UF, R² 0,39 (0,47 só com intercepto aleatório), acima do RF (0,22), mas só com os efeitos fixos, −0,05; o intercepto de UF leva o I de Moran dos resíduos de 0,46 para 0,13. Próximo: Etapa 6 (frontend) ou o multinível na comparação comum (4.8b).
 >
 > Em 07/12 (fim da Etapa 4, branch `feat/autocorrelacao-espacial`): centroides do IBGE no banco (`0007`) e I de Moran dos resíduos no OLS e no RF (4.11); 200 testes. **Total: ~60%.** Achado: resíduos do RLM-BC com I = 0,46 (z = 14), 0,13 com efeitos fixos de UF (ESTADO §4.10). Próximo: Etapa 5 (multinível, 4.1–4.4 e 4.7).
 >
@@ -175,26 +177,27 @@ Ordem: **0 → 1 → 2**. A Fase 3 depende da 1. A Fase 4 depende da 1 (e da 3 p
 - [ ] 4.12 (proposta de 07/12, decisão do autor) CV por blocos espaciais (folds por UF) como sensibilidade da validação comum (4.8): com resíduos autocorrelacionados, folds aleatórios tendem a superestimar o desempenho fora da amostra
 
 ### Fase 5: Frontend (2–3 semanas)
-- [ ] 5.1 Trazer do template: configs (`package.json`, `vite.config.js`, `tsconfig.json`, `eslint.config.js`), `Dockerfile` e `nginx-spa.conf`, `src/core/api/client.ts` (sem o redirect de 401), `src/core/hooks/*`, `src/shared/*` (charts/temaEcharts, cards, estados, abas, layouts, avisos). **Não trazer** `core/auth/*`, `Hub` com permissões, worker ELK e `elkjs`
-- [ ] 5.2 `config.ts` com os prefixos alinhados ao nginx e ao `main.py` (ver 6.1)
-- [ ] 5.3 Schemas TS espelhando os modelos Pydantic (`modules/<modulo>/schemas/`)
-- [ ] 5.4 Aba "Descritivas": seletores de indicador, ano e unidade (`useParametrosUrl`), boxplots, tabela, KPIs
-- [ ] 5.5 Aba "Comparação": scatter de 2 indicadores com normalização
+- [x] 5.1 (08/12) Trazer do template: configs (`package.json`, `vite.config.js`, `tsconfig.json`, `eslint.config.js`), `Dockerfile` e `nginx-spa.conf`, `src/core/api/client.ts` (sem o redirect de 401), `src/core/hooks/*`, `src/shared/*` (charts/temaEcharts, cards, estados, abas, layouts, avisos). **Não trazer** `core/auth/*`, `Hub` com permissões, worker ELK e `elkjs` (trazidos com adaptações: `Header` sem usuário, cliente sem cookie nem 401, retry de 429, grade sólida e paleta validada no tema do ECharts, registro modular do ECharts e abas carregadas sob demanda)
+- [x] 5.2 (08/12) `config.ts` com os prefixos alinhados ao nginx e ao `main.py` (ver 6.1): `API_BASE_URL = '/api'`, `base: '/app/'`
+- [x] 5.3 (08/12) Schemas TS espelhando os modelos Pydantic (`modules/painel/schemas/`)
+- [x] 5.4 (08/12) Aba "Descritivas": seletores de indicador, ano e unidade (`useParametrosUrl`), boxplots, tabela, KPIs, histograma da amostra e série 2008–2022 da taxa
+- [x] 5.5 (08/12) Aba "Comparação": scatter de 2 indicadores com normalização, população mínima, r de Pearson e ρ de Spearman
 - [ ] 5.6 Aba "Mapa": malha municipal do IBGE simplificada (TopoJSON de ~2–5 MB, servida como estático com cache imutável) + `echarts.registerMap`
   - **Insumo (07/12):** malha municipal 2024 do IBGE (`BR_Municipios_2024`, SIRGAS 2000, 5.573 feições, 277 MB) copiada para `dados_geo/BR_Municipios_2024/` (ignorada pelo git: passa do limite de 100 MB por arquivo do GitHub; origem em `~/Documents/BR_Municipios_2024`, sha256 do `.shp` `679c5818…`). Campos: `CD_MUN` (7 dígitos, chave do `cod_ibge`), `NM_MUN`, `SIGLA_UF`, `NM_REGIA`, `AREA_KM2`, além de região imediata e intermediária e arranjo populacional (`CD_RGI`, `CD_RGINT`, `CD_CONCU`);
   - **Script** `backend/scripts/gerar_malha_municipal_manual.py`: lê o `.shp`, descarta feições que não são município (as 5.573 têm de bater com os 5.570 de `dim_municipios`; conferir as 3 a mais, possivelmente corpos d'água), simplifica a geometria preservando a topologia (alvo de 2–5 MB) e grava o TopoJSON/GeoJSON estático do frontend, versionado. **Exige dependência nova** (shapely/pyogrio, ou mapshaper via npm): perguntar antes, conforme o CLAUDE.md;
   - a malha de 2024 não é a de 2010: códigos criados depois (e os "ignorados" `xx999x9` da base de 2010) ficam sem polígono, e a aba deve avisar. Os centroides do I de Moran (API de malhas do IBGE) continuam sendo os oficiais; recalcular a partir do shape só se a malha de 2010 for adotada;
   - extensão possível, mapa dos resíduos e do I de Moran local (LISA) sobre a mesma malha, ligada à 4.12.
-- [ ] 5.7 Aba "PCA": loadings e variância explicada por fator
-- [ ] 5.8 Aba "Modelos": formulário do OLS, coeficientes, diagnósticos, Q-Q e resíduos × ajustados; multinível; importâncias do RF
+- [x] 5.7 (08/12) Aba "PCA": loadings e variância explicada por fator, VIF antes e depois, correlações (o ajuste legado avisa que não tem cargas)
+- [x] 5.8 (08/12) Aba "Modelos": formulário do OLS, coeficientes, diagnósticos, Q-Q e resíduos × ajustados; multinível (ICC, Nakagawa, BLUPs com IC, y × ŷ condicional, marginal e fora da amostra); RF (importância por permutação, PDP, validação temporal, partição do TCC); comparação na CV
+- [ ] 5.8b Telas da seleção de variáveis (`POST /ml/selecao-variaveis`) e das otimizações do RF (`GET /ml/random-forest/otimizacoes`), já servidas pela API
 - [ ] 5.9 Aba "2010 × 2022"
-- [ ] 5.10 `npm run lint && npm run typecheck && npm run build` limpos
+- [x] 5.10 (08/12) `npm run lint && npm run typecheck && npm run build` limpos
 
 ### Fase 6: Infra, integração e deploy (3–4 dias)
 - [x] 6.1 ~~`nginx.conf` do template: `snippets/cabecalhos_seguranca.conf` e `snippets/proxy_backend.conf`, gzip, `client_max_body_size 1m`, timeouts em ordem (18 s banco < 20 s proxy < 25 s cliente), CSP correto por location, `/app/` + `/app/assets/` com cache imutável. Manter o `limit_req` do projeto, com uma zona mais estrita para `/ml/`. Decidir entre `/api-dados` e `/api` (os 4 lugares precisam bater)~~ Rate limit: 10 r/s (burst 20) na API e 1 r/s (burst 3) em `/ml/`, com resposta 429.
-- [ ] 6.1b Ativar as locations `/app/` e `/app/assets/` (já escritas, comentadas) quando o frontend existir. ~~Decidir entre `/api-dados` e `/api`~~ **Decidido: `/api`** (KDE, `7557ee2`; aplicado no merge a `main.py`, `nginx.conf`, snippets e healthcheck do compose; falta o `config.ts` do frontend)
+- [x] 6.1b (08/12: ativas, com `location = /` → 302 para `/app/`, Location relativo) Ativar as locations `/app/` e `/app/assets/` (já escritas, comentadas) quando o frontend existir. ~~Decidir entre `/api-dados` e `/api`~~ **Decidido: `/api`** (KDE, `7557ee2`; aplicado no merge a `main.py`, `nginx.conf`, snippets e healthcheck do compose; e, em 08/12, ao `config.ts` do frontend)
 - [x] 6.2 ~~Compose: `${APP_BIND_IP:-127.0.0.1}`, serviço do frontend, healthcheck do backend, porta do banco só num `docker-compose.override.yml` de dev~~ Feitos o `APP_BIND_IP`, a montagem dos snippets e o healthcheck do backend.
-- [ ] 6.2b Serviço do frontend no compose; porta do banco só num `docker-compose.override.yml` (hoje ela é usada pelo ETL rodado no host)
+- [ ] 6.2b ~~Serviço do frontend no compose~~ (08/12: imagem de 31,6 MB, nginx sem root na porta 8080); porta do banco só num `docker-compose.override.yml` (hoje ela é usada pelo ETL rodado no host)
 - [x] 6.3 ~~Dockerfile do backend no padrão do template: `COPY src/`, `--proxy-headers --forwarded-allow-ips`, versão do uv fixa, estágio do Julia. Avaliar `read_only: true` + `tmpfs` (era o Sprint 5 original)~~ Feitos o `COPY src/`, o uv 0.11.26 fixo e o `--proxy-headers --forwarded-allow-ips`.
 - [ ] 6.3b ~~Estágio do Julia (junto com a 4.1)~~ (08/12) e avaliação de `read_only: true` + `tmpfs` (o depot do Julia em `/opt` já é só leitura; o de `/tmp` só recebe algo se um cache for inválido na CPU)
 - [ ] 6.4 `.env.example` (com base em `templates-stack/backend/env.example`, sem as variáveis de JWT)

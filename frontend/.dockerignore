@@ -1,0 +1,11 @@
+# Lista branca: só o necessário para o build (node_modules e dist são refeitos no container)
+*
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!tsconfig.json
+!eslint.config.js
+!nginx-spa.conf
+!src
+!public

@@ -1,0 +1,349 @@
+// POST /ml/* (schemas/schema_ml.py, schema_multinivel.py, schema_rf.py)
+import type { FatorPCA } from './comum.schema';
+
+export type Transformacao = 'boxcox' | 'log10' | 'ln' | 'nenhuma';
+export type TipoCovariancia = 'nonrobust' | 'HC0' | 'HC1' | 'HC2' | 'HC3';
+export type TesteNormalidade = 'shapiro-wilk' | 'shapiro-francia' | 'nenhum';
+
+// ---------------------------------------------------------------- peças comuns
+
+export interface TesteEstatistico {
+  estatistica: number;
+  p_valor: number;
+}
+
+export interface TesteHeterocedasticidade extends TesteEstatistico {
+  teste: string;
+}
+
+export interface PesosEspaciais {
+  tipo: 'knn';
+  k: number;
+  n: number;
+  padronizacao: 'linha';
+  distancia_vizinho_km: { mediana: number; maxima: number };
+  componentes_conexas: number;
+}
+
+export interface TesteMoran {
+  estatistica_i: number;
+  esperado: number;
+  variancia: number | null;
+  z: number | null;
+  p_valor_normal: number | null;
+  z_permutacao: number | null;
+  p_valor_permutacao: number;
+  n_permutacoes: number;
+  semente: number;
+  inferencia: 'analitica' | 'permutacao';
+}
+
+export interface AutocorrelacaoEspacial {
+  pesos: PesosEspaciais;
+  residuos: TesteMoran;
+  y: TesteMoran;
+}
+
+export interface MetricasEscalaTaxa {
+  mse: number;
+  rmse: number;
+  mae: number;
+  r_quadrado: number;
+  corr_quadrado: number;
+}
+
+export interface EfeitoMarginal {
+  ame: number | null;
+  erro_padrao: number | null;
+  ic_95: (number | null)[];
+}
+
+export interface PontoResiduo {
+  unidade: string;
+  ajustado: number;
+  residuo: number;
+}
+
+export interface PontoObservadoPrevisto {
+  cod_ibge: number | null;
+  unidade: string;
+  observado: number;
+  previsto: number;
+}
+
+export interface PontoQQ {
+  quantil_teorico: number;
+  residuo_observado: number;
+}
+
+export interface ResumoFolds {
+  media: number;
+  dp: number;
+}
+
+export interface MetricasFolds {
+  rmse: ResumoFolds;
+  mae: ResumoFolds;
+  r_quadrado: ResumoFolds;
+}
+
+export interface ParticoesCV {
+  n: number;
+  n_folds: number;
+  n_repeticoes: number;
+  semente: number;
+}
+
+// ---------------------------------------------------------------- OLS
+
+export interface PayloadOLS {
+  ano_referencia: number;
+  features_x: FatorPCA[];
+  transformation: Transformacao;
+  cov_type: TipoCovariancia;
+  test_norm: TesteNormalidade;
+  ajuste_pca: string | null;
+  k_vizinhos: number;
+}
+
+export interface ResultadoOLS {
+  metadados: {
+    ajuste_pca: string | null;
+    transformacao_y: string;
+    lambda_boxcox: number | null;
+    covariancia_tipo: string;
+    n_observacoes: number;
+    graus_liberdade_residuos: number;
+  };
+  qualidade_ajuste: {
+    r_quadrado: number;
+    r_quadrado_ajustado: number;
+    f_estatistica: number | null;
+    f_p_valor: number | null;
+    log_verossimilhanca: number;
+    aic: number;
+    bic: number;
+    escala_taxa: MetricasEscalaTaxa;
+  };
+  parametros: {
+    coeficientes: Record<string, number>;
+    erros_padrao: Record<string, number>;
+    p_valores: Record<string, number>;
+    ic_95: Record<string, number[]>;
+    efeito_marginal_medio: Record<string, EfeitoMarginal>;
+    replicacao_tcc: Record<string, number | null>;
+  };
+  diagnosticos: {
+    normalidade: Record<string, TesteEstatistico>;
+    heterocedasticidade: TesteHeterocedasticidade;
+    vif: Record<string, number>;
+    autocorrelacao_espacial: AutocorrelacaoEspacial | null;
+  };
+  vetores_plot: {
+    dispersao_residuos: PontoResiduo[];
+    observado_previsto: PontoObservadoPrevisto[];
+    qq_plot: PontoQQ[];
+  };
+  ressalvas: string[];
+}
+
+// ---------------------------------------------------------------- multinível
+
+export type GrupoMultinivel = 'uf' | 'regiao';
+
+export interface PayloadMultinivel {
+  ano_referencia: number;
+  features_x: FatorPCA[];
+  efeitos_aleatorios: FatorPCA[];
+  grupo: GrupoMultinivel;
+  transformation: Transformacao;
+  reml: boolean;
+  test_norm: TesteNormalidade;
+  ajuste_pca: string | null;
+  k_vizinhos: number;
+}
+
+export interface ICC {
+  tau00: number;
+  sigma2: number;
+  total: number;
+  icc: number;
+}
+
+export interface EfeitoAleatorio {
+  blup: number;
+  erro_padrao_condicional: number;
+  ic_95: number[];
+}
+
+export interface PontoMultinivel extends PontoObservadoPrevisto {
+  grupo: string;
+  previsto_marginal: number;
+}
+
+export interface MetricasForaMultinivel {
+  folds: MetricasFolds;
+  oof: MetricasEscalaTaxa;
+}
+
+export interface ResultadoMultinivel {
+  metadados: {
+    ano: number;
+    ajuste_pca: string;
+    grupo: GrupoMultinivel;
+    transformacao_y: string;
+    lambda_boxcox: number | null;
+    metodo: 'REML' | 'ML';
+    n_observacoes: number;
+    n_grupos: number;
+    tamanho_grupos: { minimo: number; mediana: number; maximo: number };
+    efeitos_aleatorios: string[];
+    convergencia: string;
+    ajuste_singular: boolean;
+    n_avaliacoes: number;
+    versoes: Record<string, string>;
+  };
+  qualidade_ajuste: {
+    log_verossimilhanca: number;
+    criterio: 'REML' | 'ML';
+    aic: number | null;
+    bic: number | null;
+    r2_nakagawa: {
+      marginal: number;
+      condicional: number;
+      variancia_fixa: number;
+      variancia_aleatoria: number;
+      variancia_residual: number;
+    };
+    icc: { nulo: ICC; final: ICC };
+    escala_taxa: { condicional: MetricasEscalaTaxa; marginal: MetricasEscalaTaxa };
+  };
+  parametros: {
+    coeficientes: Record<string, number>;
+    erros_padrao: Record<string, number>;
+    p_valores: Record<string, number>;
+    ic_95: Record<string, number[]>;
+    efeito_marginal_medio: Record<string, EfeitoMarginal>;
+    replicacao_tcc: Record<string, number | null>;
+    componentes_variancia: {
+      termos: string[];
+      covariancia: number[][];
+      desvios_padrao: number[];
+      correlacoes: (number | null)[][];
+      variancia_residual: number;
+    };
+  };
+  diagnosticos: {
+    normalidade_nivel1: Record<string, TesteEstatistico>;
+    normalidade_nivel2: Record<string, Record<string, TesteEstatistico>>;
+    heterocedasticidade: TesteHeterocedasticidade;
+    vif: Record<string, number>;
+    autocorrelacao_espacial: (AutocorrelacaoEspacial & { residuos_marginais: TesteMoran }) | null;
+  };
+  efeitos_grupo: { grupo: string; n_municipios: number; efeitos: Record<string, EfeitoAleatorio> }[];
+  vetores_plot: {
+    observado_previsto: PontoMultinivel[];
+    dispersao_residuos: PontoResiduo[];
+    qq_plot: PontoQQ[];
+  };
+  fora_amostra: {
+    particoes: ParticoesCV;
+    fracao_teste_sem_grupo_no_treino: number;
+    condicional: MetricasForaMultinivel;
+    marginal: MetricasForaMultinivel;
+    observado_previsto: PontoObservadoPrevisto[];
+  } | null;
+  ressalvas: string[];
+}
+
+// ---------------------------------------------------------------- random forest
+
+export type OrigemHiperparametros = 'tcc' | 'otimizado' | 'manual';
+
+export interface PayloadRF {
+  ano_referencia: number;
+  ajuste_pca: string | null;
+  hiperparametros: OrigemHiperparametros;
+  k_vizinhos: number;
+}
+
+export interface PontoParticaoTCC extends PontoObservadoPrevisto {
+  conjunto: 'treino' | 'teste';
+}
+
+export interface ResultadoRF {
+  metadados: {
+    ano: number;
+    ajuste_pca: string;
+    especificacao: string;
+    n: number;
+    origem_hiperparametros: string;
+    cod_otimizacao: string | null;
+    hiperparametros: Record<string, unknown>;
+    versao_sklearn: string;
+  };
+  particao_tcc: {
+    n_treino: number;
+    n_teste: number;
+    r_quadrado_treino: number;
+    teste: MetricasEscalaTaxa;
+    observado_previsto: PontoParticaoTCC[];
+  };
+  dentro_amostra: MetricasEscalaTaxa;
+  fora_amostra: {
+    folds: MetricasFolds;
+    oof: MetricasEscalaTaxa;
+    observado_previsto: PontoObservadoPrevisto[];
+    autocorrelacao_espacial: AutocorrelacaoEspacial | null;
+  };
+  importancias: {
+    fator: string;
+    impureza: number;
+    impureza_particao_tcc: number;
+    permutacao: number;
+    permutacao_dp: number;
+  }[];
+  dependencia_parcial: { fator: string; grade: number[]; media: number[] }[];
+  validacao_temporal: {
+    ano: number;
+    n: number;
+    r_quadrado_particao_tcc: number;
+    r_quadrado_modelo_completo: number;
+  }[];
+  ressalvas: string[];
+}
+
+// ---------------------------------------------------------------- comparação (CV comum)
+
+export type EspecificacaoPCA = 'tcc' | 'taxa_pea';
+export type ModeloComparado = 'rlm' | 'log_rlm' | 'rlm_bc' | 'rf_tcc';
+
+export interface PayloadComparacao {
+  ano_referencia: number;
+  pop_minima: number;
+  especificacoes: EspecificacaoPCA[];
+  modelos: ModeloComparado[];
+}
+
+export interface ResultadoComparado {
+  especificacao: string;
+  modelo: string;
+  dentro_amostra: MetricasEscalaTaxa;
+  fora_amostra: MetricasFolds;
+  oof: MetricasEscalaTaxa;
+  observado_previsto: PontoObservadoPrevisto[];
+}
+
+export interface Comparacao {
+  amostra: {
+    ano: number;
+    pop_minima: number;
+    n: number;
+    n_pop_minima: number;
+    n_sem_y: number;
+    n_x_incompleto: number;
+  };
+  particoes: ParticoesCV;
+  resultados: ResultadoComparado[];
+  ressalvas: string[];
+}
