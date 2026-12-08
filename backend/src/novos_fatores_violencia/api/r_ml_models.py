@@ -8,7 +8,10 @@ from novos_fatores_violencia.api.dependencias import (
     PCARepoDep,
     SelecaoRepoDep,
 )
-from novos_fatores_violencia.core.check_thread_capacity import check_thread_capacity
+from novos_fatores_violencia.core.check_thread_capacity import (
+    check_julia_capacity,
+    check_thread_capacity,
+)
 from novos_fatores_violencia.core.erros_http import com_erros_http
 from novos_fatores_violencia.schemas.schema_ml import (
     ComparacaoPayloadRequest,
@@ -16,9 +19,14 @@ from novos_fatores_violencia.schemas.schema_ml import (
     RespostaComparacao,
     RespostaOLS,
 )
+from novos_fatores_violencia.schemas.schema_multinivel import (
+    MultinivelPayloadRequest,
+    RespostaMultinivel,
+)
 from novos_fatores_violencia.schemas.schema_selecao import RespostaSelecao, SelecaoPayloadRequest
 from novos_fatores_violencia.services.comparacao_service import ComparacaoModelosService
 from novos_fatores_violencia.services.linear_models_service import LinearModelService
+from novos_fatores_violencia.services.multinivel_service import MultinivelService
 
 router = APIRouter(prefix="/ml", tags=["Estatística Avançada"])
 
@@ -56,6 +64,55 @@ async def rodar_regressao_linear(
                 features_x=payload.features_x,
                 transformacao=payload.transformation,
                 cov_type=payload.cov_type,
+                test_norm=payload.test_norm,
+                ajuste_pca=payload.ajuste_pca,
+                k_vizinhos=payload.k_vizinhos,
+            ),
+        )
+    )
+    return {"status": "sucesso", "dados": dados}
+
+
+@router.post(
+    "/regressao-multinivel",
+    response_model=RespostaMultinivel,
+    # Pool Julia dedicado (1 worker): semáforo próprio, de uma vaga
+    dependencies=[Depends(check_julia_capacity)],
+)
+async def rodar_regressao_multinivel(
+    payload: MultinivelPayloadRequest,
+    repo: IndicadoresRepoDep,
+) -> dict[str, Any]:
+    """
+    Modelo linear misto (MixedModels.jl, REML) sobre os fatores da PCA, com municípios
+    agrupados por UF: efeitos fixos, componentes de variância, BLUPs por grupo, ICC do
+    modelo nulo e do final, R² de Nakagawa, AME na escala da taxa, diagnósticos de nível 1
+    e 2, I de Moran dos resíduos e validação cruzada nas partições comuns (5×3).
+    O padrão é o RLMM-BC do TCC (intercepto e inclinação do fator Emprego aleatórios).
+    """
+    servico = MultinivelService(db_repo=repo)
+    chave = (
+        "multinivel",
+        payload.ano_referencia,
+        tuple(payload.features_x),
+        tuple(payload.efeitos_aleatorios),
+        payload.grupo,
+        payload.transformation,
+        payload.reml,
+        payload.test_norm,
+        payload.ajuste_pca,
+        payload.k_vizinhos,
+    )
+    dados = await com_erros_http(
+        CACHE_MODELOS.obter(
+            chave,
+            lambda: servico.ajustar(
+                ano_referencia=payload.ano_referencia,
+                features_x=payload.features_x,
+                efeitos_aleatorios=payload.efeitos_aleatorios,
+                grupo=payload.grupo,
+                transformacao=payload.transformation,
+                reml=payload.reml,
                 test_norm=payload.test_norm,
                 ajuste_pca=payload.ajuste_pca,
                 k_vizinhos=payload.k_vizinhos,
