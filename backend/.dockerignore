@@ -3,6 +3,8 @@
 !pyproject.toml
 !requirements.txt
 !src
+!julia/Project.toml
+!julia/Manifest.toml
 src/tests
 src/**/dados_legado
 **/__pycache__
