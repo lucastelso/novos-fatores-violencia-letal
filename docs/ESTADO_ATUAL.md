@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **07/12/2026, Etapa 4 do plano fechada com o I de Moran (branch `feat/autocorrelacao-espacial`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **08/12/2026, Etapa 5 do plano: multinível com MixedModels.jl (branch `feat/multinivel`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
@@ -14,7 +14,9 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (07/12/2026, Etapa 4 fechada, branch `feat/autocorrelacao-espacial`):** os centroides municipais do IBGE entraram no banco (migração `0007`, `etl.carga_centroides`), e o OLS e o Random Forest passaram a devolver o I de Moran dos resíduos (pesos kNN, k = 5 por padrão e ajustável no payload; teste analítico de Cliff e Ord nos resíduos de OLS, permutação na taxa e nos resíduos fora da amostra do RF). Achado em §4.10: a taxa de MVI de 2010 é aglomerada no espaço (I = 0,57), e os resíduos do RLM-BC quase não perdem essa estrutura (I = 0,46; z = 14): o pressuposto de erros independentes não se sustenta. Efeitos fixos de UF levam o I a 0,13, ainda significativo. São 200 testes. As alterações estão no working tree, à espera da aprovação dos commits (§8).
+**Agora (08/12/2026, Etapa 5, branch `feat/multinivel`):** o RLMM-BC do TCC tem rota própria (`POST /api/ml/regressao-multinivel`), ajustada pelo MixedModels.jl 5.14.0 (Julia 1.12.6) num pool de processos dedicado, de um worker, que carrega o Julia na subida da API. O projeto Julia (`backend/julia`) é versionado e pré-compilado na imagem, que passou a `python:3.12-slim-trixie` (OpenSSL 3.5, exigido pelo juliacall com o Julia 1.12). O modelo reproduz o notebook legado em todas as referências (efeitos fixos, Σ, σ², log-verossimilhança, diagnósticos de nível 1 e 2) e o PDF (ICC, Tabelas 9 e 10). Achados em §4.4: fora da amostra, com o BLUP da UF, R² 0,39 (0,47 sem a inclinação aleatória de Emprego), acima do RF (0,22), mas só com os efeitos fixos, −0,05: o desempenho vem da UF, não dos fatores; o intercepto de UF leva o I de Moran dos resíduos de 0,46 para 0,13; o R² de Nakagawa é 0,215/0,513, e não 0,213/0,517 como registrado antes. São 232 testes. As alterações estão no working tree, à espera da aprovação dos commits (§8).
+
+**Na Etapa 4, fim (07/12/2026, branch `feat/autocorrelacao-espacial`):** os centroides municipais do IBGE entraram no banco (migração `0007`, `etl.carga_centroides`), e o OLS e o Random Forest passaram a devolver o I de Moran dos resíduos (pesos kNN, k = 5 por padrão e ajustável no payload; teste analítico de Cliff e Ord nos resíduos de OLS, permutação na taxa e nos resíduos fora da amostra do RF). Achado em §4.10: a taxa de MVI de 2010 é aglomerada no espaço (I = 0,57), e os resíduos do RLM-BC quase não perdem essa estrutura (I = 0,46; z = 14): o pressuposto de erros independentes não se sustenta. Efeitos fixos de UF levam o I a 0,13, ainda significativo. São 200 testes. As alterações estão no working tree, à espera da aprovação dos commits (§8).
 
 **Na Etapa 4, parte 3 (06/12/2026, branch `feat/selecao-variaveis`):** seleção de variáveis para a regressão com restrição de VIF (`POST /api/ml/selecao-variaveis`; roadmap 4.10): busca exaustiva, forward, backward e substituição, ranking pelo RMSE fora da amostra (ou AIC, BIC, R² ajustado), OLS completo da melhor combinação e avaliação aninhada opcional. Resultados em §4.9. São 184 testes. As 21 levas das Etapas 3b e 4 viraram commits em 07/12 e estão em `main`.
 
@@ -128,14 +130,11 @@ flowchart LR
     etl -->|"COPY + upsert"| db
     gf["etl/gerar_fatores.py<br/>linha de comando"] -->|"PCAService + pool"| pcs
 
-    subgraph nl["Não importados pela API"]
-        mm["machine_learning/mixed_models_regression.py → juliacall"]
-        rf["machine_learning/random_forest.py (vazio)"]
-    end
+    mls["services/multinivel_service.py"] -->|"executar_no_pool_julia"| pj["pool Julia (1 worker)"]
+    pj --> wm["workers/multinivel_workers.py → juliacall → multinivel.jl (MixedModels.jl)"]
 
     fe["frontend/ · só .gitkeep"]
 
-    style nl stroke-dasharray: 5 5
     style fe stroke-dasharray: 5 5
 ```
 
@@ -187,11 +186,11 @@ flowchart LR
 | Componente | Versão em uso | Fixação |
 |---|---|---|
 | Python (venv local) | 3.12.13 em `backend/.venv` (uv 0.11.21; pacote instalado em modo editável) | `requires-python = ">=3.12, <3.13"` |
-| Python (imagem) | 3.12.15 (`python:3.12-slim-bookworm`, resolvida nos builds de 12/10 e 21/10) | tag, sem digest |
+| Python (imagem) | `python:3.12-slim-trixie` desde 08/12 (OpenSSL 3.5.9; a bookworm tinha 3.0.22, abaixo do OpenSSL_jll 3.5.4 do Julia 1.12, o que o juliacall não aceita); antes, 3.12.15 na bookworm | tag, sem digest |
 | PostgreSQL | 17.10 (`postgres:17-bookworm`) | tag, sem digest |
 | nginx | 1.31.3 (`nginx:alpine`) | tag flutuante |
 | uv no build | `ghcr.io/astral-sh/uv:0.11.26` | fixado (GNOME) |
-| Julia | host: 1.12.6 (juliaup); imagem: **ausente** | pacotes Julia sem versão (`machine_learning/mixed_models_regression.py:23`) |
+| Julia | 1.12.6 no host (juliaup, canal `release`) e na imagem (tarball oficial com sha256 no `Dockerfile`); MixedModels 5.14.0, StatsModels 0.7.10, PythonCall 0.9.35 (o par do juliacall 0.9.35) | `backend/julia/Project.toml` (compat) e `Manifest.toml` versionados; na imagem, pré-compilados com `JULIA_CPU_TARGET` multi-alvo em `/opt/julia_depot` (380 MB; `/opt/julia`, 1,0 GB; imagem de 1,34 para 3,21 GB) |
 | Dependências Python | `backend/requirements.txt` (gerado por `uv pip compile`): fastapi 0.141.1, starlette 1.6.0, uvicorn 0.52.4, pydantic 2.13.4, pydantic-settings 2.15.0, sqlalchemy 2.0.52, psycopg 3.3.4 (binary 3.3.4, pool 3.3.1), alembic 1.19.1, polars 1.43.2, pyarrow 25.0.1, numpy 2.5.2, scipy 1.18.1, scikit-learn 1.9.0, statsmodels 0.14.6, juliacall 0.9.35 (juliapkg 0.1.26), httpx 0.28.1 e **pandas 3.0.5 (transitiva via statsmodels)** | `==` sem hashes; o `.venv` bate 100% com o arquivo (verificado). O `backend/uv.lock` fixa as mesmas versões de runtime (conferido com `uv lock --check` em 23/11). O `threadpoolctl` 3.6.0 é dependência direta no `pyproject.toml` e no `requirements.txt` |
 | Dev | pytest 9.1.1, pytest-asyncio 1.4.0, ruff 0.17.1, mypy 2.4.0 (versões atuais no PyPI em 21/10/2026) | grupo `dev` do `pyproject.toml`, fixado no `uv.lock` e instalado no `.venv`. O hook do Claude Code ainda usa o ruff do sistema (0.16.8) |
 | Legado (referência) | Python 3.11.16, numpy 1.26.4, pandas 2.2.3, scikit-learn 1.5.2 (pickle do RF gravado com 1.5.1), scipy 1.13.1, statsmodels 0.14.6, statstests 1.0.9 | venv local `legado/fatores_violencia_letal/` |
@@ -278,12 +277,12 @@ Existiam **duas medidas diferentes com o mesmo nome**:
 | PCA temática | `machine_learning/pca_extractor.py`, `workers/pca_workers.py`, `etl/gerar_fatores.py` | verificada contra o TCC em 06/12 (escores e Tabelas 4 a 7; `tests/test_pca.py`); sinal fixado por âncoras; artefatos gravados por ajuste | sim (`GET /api/pca/*`, só leitura) |
 | OLS (y sem transformação, log10, ln ou Box-Cox) | `machine_learning/regression_models.py` | ŷ revertido para a escala da taxa, IC 95%, AME (método delta), replicação da Tabela 10; Tabelas 8, 9 e 10 nos testes | sim (`POST /api/ml/regressao-linear`) |
 | Validação cruzada comum | `machine_learning/validacao.py`, `workers/validacao_workers.py` | RepeatedKFold 5×3, PCA/scaler/λ no treino; RLM, Log, BC e RF do TCC | sim (`POST /api/ml/comparacao-modelos`) |
-| Multinível (RLMM-BC) | `machine_learning/mixed_models_regression.py` | esboço, **nunca executado** | não |
+| Multinível (RLMM-BC) | `machine_learning/multinivel.jl`, `machine_learning/mixed_models_regression.py`, `workers/multinivel_workers.py` | MixedModels.jl num pool Julia dedicado; reproduz o notebook (células 16 e 17) e o PDF (ICC, Tabelas 9 e 10); CV nas partições comuns, Moran (§4.4) | sim (`POST /api/ml/regressao-multinivel`) |
 | Random Forest | `machine_learning/random_forest.py`, `workers/random_forest_workers.py` | reproduz o pickle do TCC; dentro e fora da amostra, impureza, permutação fora da amostra, PDP, validação temporal | sim (`POST /api/ml/random-forest`) |
 | Seleção de variáveis | `machine_learning/selecao_variaveis.py`, `workers/selecao_workers.py` | exaustiva (≤ 25 mil combinações), forward, backward, substituição; VIF centrado; critério fora da amostra; avaliação aninhada | sim (`POST /api/ml/selecao-variaveis`) |
 | Otimização do RF | `machine_learning/otimizacao_rf.py`, `services/otimizacao_rf_service.py`, `etl/otimizar_random_forest.py` | busca aleatória com CV aninhada, PCA no treino de cada fold externo; gravada em `rf_otimizacao` | só leitura (`GET /api/ml/random-forest/otimizacoes`) |
 | I de Moran | `machine_learning/autocorrelacao_espacial.py` | pesos kNN sobre os centroides do IBGE; Cliff e Ord nos resíduos de OLS, permutação na taxa e nos resíduos do RF; testado contra a fórmula densa, a variância clássica e Monte Carlo (§4.10) | sim (OLS e RF) |
-| ICC | — | ausente (Etapa 5) | — |
+| ICC | `machine_learning/mixed_models_regression.py` (`icc`) | modelo nulo e final, como no TCC (§4.4) | sim (multinível) |
 
 ### 4.2 PCA temática
 
@@ -363,27 +362,50 @@ Loadings e variância explicada na amostra de 282 (verificados):
 
 **Fluxo na API:** `POST /api/ml/regressao-linear` → `LinearModelService` → `get_fatores` (`pl.DataFrame`) → `ProcessPoolExecutor` (spawn) → `ml_workers.worker_ols_treinamento`. Responde 404 quando o ano não tem dados de modelagem.
 
-### 4.4 Multinível (RLMM-BC)
+### 4.4 Multinível (RLMM-BC; Etapa 5, 08/12, branch `feat/multinivel`)
 
-**Especificação do legado** (`legado/modelos_parametricos.py:47-68`)
+**Especificação do legado** (`legado/modelos_parametricos.py:47-68`; notebook `modelos_parametricos.ipynb`, células 6, 16 e 17)
 - Box-Cox(y+1), com λ = 0,2138 estimado na amostra inteira.
-- `MixedLM` com REML, `groups = UF` e `re_formula = '1 + FATOR_EMPREGO'` (intercepto e inclinação aleatórios).
+- `MixedLM` com REML, `groups = UF` e `re_formula = '1 + FATOR_EMPREGO'` (intercepto e inclinação aleatórios). O PDF (p. 25) diz que o algoritmo não convergiu com inclinações aleatórias para todos os fatores, e por isso só o Emprego ficou aleatório.
 
-**Código novo.** O fluxo é Polars → Arrow → `DataFrame(Arrow.Table(...))` em Julia, seguido de `fit(MixedModel, @formula($formula_str), df_julia)`, do R² de Nakagawa e das métricas. Problemas encontrados:
-- O módulo inicializa o Julia e roda `Pkg.add` sem versões **no import** (`:21-26`).
-- Usa estado global em `Main` (`:68,100,104`).
-- Na linha 104, o macro `@formula` atua sobre a expressão em tempo de parse, então uma `String` interpolada não vira fórmula. Provável erro **(não verificado: não há Julia nem MixedModels no ambiente do projeto, nem `julia_env` no `.venv`)**.
-- O R² de Nakagawa (`:128`) só está correto para intercepto aleatório.
-- Não está na imagem Docker, que não tem Julia nem sysimage.
+**Implementação (Etapa 5).** O ajuste é do MixedModels.jl 5.14.0 (Julia 1.12.6), num pool de processos próprio, de um worker (`core/process_pool.py`, exceção documentada ao pool único); o resto é numpy:
+- `machine_learning/multinivel.jl`: módulo `Multinivel`, sem variáveis no `Main`. Recebe só números (y transformado, X sem a constante, o código inteiro do grupo e os índices das inclinações aleatórias) e monta a fórmula com `term()`, sem texto interpretado: `y ~ 1 + x₁ + … + xₚ + (1 + xₐ | grupo)`. Devolve β, EP, Cov(β), σ², Σ = σ²ΛΛ', BLUPs, variâncias condicionais, ŷ condicional, o critério e o estado do otimizador;
+- `workers/multinivel_workers.py`: carrega o Julia uma vez por processo (no initializer do pool Julia), num módulo do juliacall (`newmodule`), e compila os ajustes com dados sintéticos (`_aquecer`). Com `PYTHON_JULIACALL_EXE` e `PYTHON_JULIACALL_PROJECT` definidos juntos, o juliacall não chama o juliapkg: nada é resolvido nem instalado em runtime. Fora da imagem, o padrão é o `julia` do PATH e o projeto `backend/julia` (Project.toml e Manifest.toml versionados);
+- `machine_learning/mixed_models_regression.py` (`MultinivelEngine`): recebe a função de ajuste por parâmetro, o que permite testar todo o cálculo derivado sem Julia, com o `MixedLM` do statsmodels no lugar (`tests/auxiliares.py`). Calcula previsões condicionais (com o BLUP da UF) e marginais (só efeitos fixos) na escala da taxa; ICC do modelo nulo e do final; R² de Nakagawa e Schielzeth na forma geral de Johnson (2014), σ²_a = tr(ΣZ'Z)/n, válida com inclinação aleatória; AME no preditor marginal (UF típica), com o método delta; a replicação da Tabela 10; normalidade dos resíduos de nível 1 e dos BLUPs de cada termo; Breusch-Pagan dos resíduos condicionais contra ŷ condicional (o teste do notebook); VIF; I de Moran dos resíduos condicionais e marginais (permutação); a validação cruzada nas partições comuns (5×3, semente 42), com λ e modelo ajustados no treino; no teste, a UF ausente do treino recebe só os efeitos fixos (3,0% das previsões em 2010: AC, DF e RR têm um município cada).
+- `POST /api/ml/regressao-multinivel` (`services/multinivel_service.py`, `schemas/schema_multinivel.py`): padrão = especificação do TCC; `efeitos_aleatorios` (subconjunto dos fatores; vazio = só intercepto), `grupo` (`uf` ou `regiao`), `transformation`, `reml`, `ajuste_pca`, `k_vizinhos`. Semáforo próprio de uma vaga (`check_julia_capacity`, 429), 503 se o Julia não estiver disponível (`Indisponivel`), cache pelo payload.
 
-**statsmodels na stack nova.** Usando arrays numpy, sem pandas no código do projeto, o statsmodels reproduz o legado exatamente:
-- efeitos fixos: 5,293; −0,098; 0,173; −0,157; −0,928; 0,583;
-- `cov_re`: 0,553; −0,012; 0,040;
-- escala: 0,9707.
+**Reprodução do notebook e do PDF** (`tests/test_multinivel.py`; os testes `julia` usam o MixedModels.jl, os demais o statsmodels)
 
-A mediana foi de **56 ms por ajuste** nesta máquina.
+| Referência | Valor de referência | Reproduzido |
+|---|---|---|
+| Efeitos fixos (célula 17): Intercepto, Pobreza, Infraestrutura, Educação, Emprego, População | 5,293; −0,098; 0,173; −0,157; −0,928; 0,583 | idênticos em 3 casas (MixedModels.jl e statsmodels) |
+| Σ e σ² (célula 17) | 0,553; −0,012; 0,040; 0,9707 | MixedModels.jl 0,55250; −0,01238; 0,04020; 0,97067 (statsmodels: 0,55252; −0,01236; 0,04018) |
+| Log-verossimilhança REML (célula 17) | −425,6082 | −425,6082 |
+| ICC (PDF, p. 25) | nulo 0,664 de 1,896 (35%); final 0,553 de 1,524 (36%) | nulo 0,6635 / 1,8958 = 0,350; final 0,5525 / 1,5232 = 0,363 (o PDF somou os valores arredondados) |
+| Nível 1 (célula 16) | Shapiro-Francia W' = 0,9447, p = 6,73×10⁻⁸; Breusch-Pagan 0,620 (p = 0,431) | iguais |
+| Nível 2, BLUPs (célula 16) | intercepto: SW p = 0,160, SF p = 0,120; Emprego: SW p = 0,071, SF p = 0,062 | iguais |
+| Tabela 9 | MSE 207,00; RMSE 14,39; pseudo-R² 0,617 | MSE 206,93, RMSE 14,385 e corr² 0,6173 (o MSE é o mesmo em 5 otimizadores do statsmodels e nos dois parquets do legado: diferença de 0,03%, origem não identificada) |
+| Tabela 10 (RLMM-BC) | 33,473; −0,094; 0,185; −0,148; −0,645; 0,732 | `inv_boxcox(β arredondado a 3 casas, λ) − 1`, como nos outros modelos (§4.6) |
 
-**Grupos:** são 27 UFs. AC, DF e RR têm 1 município cada; PI e RO têm 2. Com tão poucos municípios por grupo, a variância da inclinação por UF fica mal identificada.
+- **Erros-padrão.** Os do MixedModels.jl são os do GLS condicional às variâncias estimadas, Cov(β̂) = (X'V⁻¹X)⁻¹ com V = ZΣZ' + σ²I (conferido com a álgebra densa, precisão relativa 10⁻⁶): 0,179; 0,076; 0,071; 0,053; 0,140; 0,087. O statsmodels do TCC usa a inversa da Hessiana da verossimilhança restrita e dá 0,181; 0,078; 0,072; 0,053; 0,145; 0,095 (o de População é 10% maior). Os p-valores (z) mudam pouco (Pobreza 0,195 contra 0,207; Infraestrutura 0,014 contra 0,017; Educação 0,003 nos dois), e as conclusões a 5% são as mesmas.
+- **p-valores do PDF.** A Tabela 10 traz 0,38; 0,01; 0,01; 0,00; 0,00 para o RLMM-BC, que não batem com o `summary` do próprio notebook (0,207; 0,017; 0,003; 0,000; 0,000). As linhas "Group Var. 0,127", "Group x Emprego cov. 0,078" e "Emprego Var. 0,073" também não são as variâncias (0,553; −0,012; 0,040): as duas últimas são os erros-padrão do notebook. A origem de 0,38 e 0,127 não foi identificada.
+- **Shapiro-Wilk do PDF.** "Estatística de 0,949 e p de 0,160" junta dois testes da célula 16: W = 0,949 é o dos resíduos de nível 1 (p ≈ 0), e p = 0,160 é o dos BLUPs de intercepto (W = 0,945).
+- **R² de Nakagawa.** O registro anterior desta seção (§4.6: 0,213 marginal e 0,517 condicional) não foi reproduzido. Com REML e a forma de Johnson: **0,215 e 0,513** (σ²_f = 0,428; σ²_a = 0,593; σ² = 0,971); a variante só com τ₀₀ dá 0,220 e 0,503, e o ajuste por ML, 0,216 e 0,494. Os dois ajustes (statsmodels e MixedModels.jl) dão o mesmo valor.
+
+**Resultados de 2010** (282 municípios, `legado_2010`, Box-Cox, REML, k = 5 vizinhos)
+
+| Especificação | ICC final | Nakagawa (marg. / cond.) | corr² dentro | R² fora (folds, média ± dp) | R² fora, só efeitos fixos | I de Moran, resíduos condicionais |
+|---|---|---|---|---|---|---|
+| TCC: intercepto e Emprego aleatórios por UF | 0,363 | 0,215 / 0,513 | 0,617 | 0,394 ± 0,152 (empilhado 0,415) | −0,051 | 0,132 (z perm. 4,1; p = 0,001) |
+| Só intercepto aleatório por UF | 0,367 | 0,213 / 0,502 | 0,605 | **0,465 ± 0,058** (empilhado 0,470) | 0,005 | 0,136 (z 4,2) |
+| Só intercepto aleatório por região | 0,232 | 0,235 / 0,412 | 0,321 | 0,180 ± 0,156 | −0,019 | 0,405 (z 11,9) |
+
+- **O desempenho vem da UF, não dos fatores.** Fora da amostra, com o BLUP da UF do treino, o RLMM-BC tem R² de 0,39 (0,47 sem a inclinação aleatória), acima do RF do TCC (0,22) e da RLM (0,11) nas mesmas partições (§4.6). Só com os efeitos fixos, o mesmo modelo prevê pior que a média do fold (−0,05). Dentro da amostra, o ŷ marginal tem R² 0,066 na escala da taxa, contra 0,593 do condicional. A comparação com o RF não é entre métodos com a mesma informação: o RF não recebe a UF.
+- **A inclinação aleatória de Emprego piora a previsão** (0,394 ± 0,152 contra 0,465 ± 0,058) e quase não muda o ajuste dentro da amostra (corr² 0,617 contra 0,605). Com 27 UFs, a variância da inclinação (0,040) é mal identificada; o ajuste não é singular. Teste formal da inclinação (razão de verossimilhança na fronteira) **não feito**.
+- **Dependência espacial.** O intercepto de UF absorve a maior parte da autocorrelação dos resíduos: I = 0,132 contra 0,460 na RLM-BC (§4.10), perto do 0,127 do exploratório com efeitos fixos de UF. O que sobra é significativo e estável em k (0,151; 0,132; 0,126; 0,082 com k = 4, 5, 6 e 8). Os resíduos marginais (y − Xβ) guardam a estrutura inteira (I = 0,576).
+- **Tempo e memória.** No worker já aquecido, a requisição completa (modelo final, nulo, 15 folds, diagnósticos e Moran) leva cerca de 1 s nesta máquina; a carga do Julia e a compilação dos ajustes (initializer), cerca de 14 s, feitas na subida da API (`AQUECER_JULIA`).
+
+**Grupos:** são 27 UFs. AC, DF e RR têm 1 município cada; PI e RO têm 2. Os BLUPs dessas UFs são encolhidos para zero, e a variância da inclinação por UF fica mal identificada.
 
 ### 4.5 Random Forest
 
@@ -430,11 +452,12 @@ Reproduzida em memória, com o venv legado e com o venv novo, a partir de `legad
 - Divulgado no readme: 33,473; −0,094; 0,185; −0,148; −0,645; 0,732.
 - Reproduzido com `MixedLM` REML: 5,293; −0,098; 0,173; −0,157; −0,928; 0,583.
 - O resultado reproduzido bate com o notebook (`modelos_parametricos.ipynb`, célula 17), **não com o readme**. Os valores "0,078" e "0,073" do readme são os **erros-padrão** da covariância e da variância no notebook.
+- Desde 08/12, reproduzido também pelo código novo, com o MixedModels.jl (§4.4).
 
 **"R² ≈ 0,617" do RLMM-BC**
 - Reproduzido: 0,6173.
 - É corr²(y, ŷ), com ŷ = previsões **condicionais** (com BLUPs) revertidas da Box-Cox, calculado **dentro da amostra**.
-- Para comparação, o R² de Nakagawa é 0,213 (marginal) e 0,517 (condicional), e 1 − SQR/SQT dá 0,593.
+- Para comparação, o R² de Nakagawa é 0,215 (marginal) e 0,513 (condicional), e 1 − SQR/SQT dá 0,593. (Este item registrava 0,213 e 0,517, valores que a Etapa 5 não reproduziu com nenhuma das variantes da fórmula: §4.4.)
 
 **"R² ≈ 0,683" do RF**
 - Reproduzido: 0,683.
@@ -463,8 +486,8 @@ Isso resolve a "divergência" entre readme e notebook registrada acima: os dois 
 | Tab. 5 e 6 (PCA) | variâncias e cargas | reproduzidas pelo pipeline novo (seção 4.2; `tests/test_pca.py`) |
 | Tab. 7 (VIF dos fatores) | 4,575; 3,233; 3,005; 2,958; 1,707 | reproduzida (seção 4.2; `tests/test_pca.py`) |
 | Tab. 8 (pressupostos) | Shapiro-Wilk: RLM 0,910, Log 0,979, BC 0,991 (p = 0,102); Breusch-Pagan: 9,491 (p = 0,091), 6,131 (0,294), 6,736 (0,241) | reproduzida (06/12; BP na versão de Koenker, padrão do statsmodels; `tests/test_regression_models.py`) |
-| Tab. 9 (métricas) | MSE: RLM 400,89; Log 432,87; BC 419,25; RLMM-BC 207,00; RF 150,57 | RLM, Log e BC reproduzidos (06/12): MSE/RMSE com ŷ revertido; o R² da tabela (0,212/0,218/0,229) é o da escala transformada. RLMM-BC e RF nas Etapas 4 e 5 |
-| ICC (texto, p. 25) | 0,664/1,896 no modelo nulo; 0,553/1,524 no final | o final bate com `cov_re` e a escala reproduzidos acima |
+| Tab. 9 (métricas) | MSE: RLM 400,89; Log 432,87; BC 419,25; RLMM-BC 207,00; RF 150,57 | RLM, Log e BC reproduzidos (06/12): MSE/RMSE com ŷ revertido; o R² da tabela (0,212/0,218/0,229) é o da escala transformada. RLMM-BC (08/12): MSE 206,93, RMSE 14,385, pseudo-R² 0,6173 (§4.4) |
+| ICC (texto, p. 25) | 0,664/1,896 no modelo nulo; 0,553/1,524 no final | reproduzidos pelo código novo (08/12; §4.4) |
 | Tab. 11 (importâncias do RF) | 22,92%; 21,98%; 19,56%; 19,52%; 16,02% | a verificar (Etapa 4) |
 
 *Tabela 9 e desempenho fora da amostra (06/12, Etapa 4).* O R² da Tabela 9 mistura escalas: o MSE de Log-RLM e RLM-BC usa ŷ revertido (escala da taxa), mas o R² é o da escala transformada. Na escala da taxa, o R² dentro da amostra é 0,2118 (RLM), 0,1489 (Log-RLM) e 0,1757 (RLM-BC): as transformações pioram o ajuste na escala da taxa. Na validação comum (RepeatedKFold 5×3, semente 42, PCA, scaler e λ no treino; `tests/test_validacao.py`):
@@ -495,7 +518,7 @@ Isso resolve a "divergência" entre readme e notebook registrada acima: os dois 
 |---|---|
 | `fatores_pca.parquet` → `consolidado_modelagem` (origem: `legado/componentes_principais.py:70`) | scaler + PCA nos 282 |
 | `etl/gerar_fatores.py` → `workers/pca_workers.py` (ajuste `pca_2010`) | scaler + PCA na amostra inteira do ano (282 em 2010), como no TCC |
-| `machine_learning/regression_models.py:37` e `machine_learning/mixed_models_regression.py:45` | λ da Box-Cox em todo o y |
+| `machine_learning/regression_models.py` (`transformar_y`), chamada pelo OLS e pelo multinível na amostra inteira | λ da Box-Cox em todo o y (nas rotas de inferência; nas CVs, só no treino) |
 | `machine_learning/regression_models.py:64` | OLS em todas as linhas, sem avaliação fora da amostra |
 | `legado/models.py:44-55` | busca de hiperparâmetros do RF em todo o dataset |
 | `legado/notebooks/projeto_especializacao.ipynb`, célula 53 | escolha do RF pelo melhor R² **de teste** (seleção feita no conjunto de teste) |
@@ -514,8 +537,8 @@ Desde a Etapa 4 (06/12), a validação comum (`machine_learning/validacao.py`) a
 - a definição e a fonte de Y;
 - se Moji das Cruzes entra na amostra;
 - a PCA de 2022: projetar nos loadings de 2010 ou reajustar (a CLI já faz as duas coisas: `--projetar-com pca_2010` ou ajuste próprio);
-- MixedModels.jl ou statsmodels;
-- a estrutura de grupos do multinível (a partição para comparar modelos foi fixada em 06/12: RepeatedKFold 5×3, semente 42);
+- ~~MixedModels.jl ou statsmodels~~ (08/12: MixedModels.jl na API, conforme o `CLAUDE.md`; o statsmodels fica como referência nos testes);
+- a estrutura de grupos do multinível (a partição para comparar modelos foi fixada em 06/12: RepeatedKFold 5×3, semente 42) e a inclinação aleatória de Emprego (§4.4: piora a previsão; roadmap 4.13);
 - ~~os pesos espaciais para o I de Moran~~ (07/12: kNN com k = 5 como padrão, sensibilidade pelo `k_vizinhos`); falta decidir se a validação comum ganha uma CV por blocos espaciais (por UF) e se entram modelos espaciais (§4.10);
 - São Paulo e a cauda do fator População (§4.6): log da população antes da PCA, modelo robusto ou só reportar;
 - a especificação padrão da PCA de 2010 (`tcc` ou `taxa_pea`; §4.2 e §4.6).
@@ -556,9 +579,11 @@ O TCC não testa dependência espacial (o PDF não menciona Moran nem autocorrel
 
 E[I] ≈ −0,0098 nos resíduos; todos os z analíticos entre 13,4 e 15,0 (p < 10⁻⁴⁰), e todas as permutações no mínimo possível (p = 0,001). Com k = 5: RLM-BC sobre o `pca_2010_taxa_pea`, I = 0,453 (z = 13,8); resíduos fora da amostra do RF do TCC, I = 0,385 (z por permutação = 11,6).
 
+*Multinível (08/12, §4.4):* nos resíduos condicionais do RLMM-BC, I = 0,132 (z por permutação 4,1; p = 0,001); com k = 4, 6 e 8: 0,151; 0,126; 0,082. Só com intercepto aleatório por UF, 0,136; por região, 0,405.
+
 *Exploratório (script, fora do código):* com 26 indicadoras de UF no RLM-BC, o I dos resíduos cai para 0,127 (E = −0,057; z = 6,2; p = 4,5 × 10⁻¹⁰), e o R² na escala Box-Cox sobe de 0,229 para 0,584; só as indicadoras de UF, sem os fatores, dão I = 0,153 e R² = 0,470.
 
-**Leitura.** A taxa de MVI de 2010 é aglomerada no espaço, e os cinco fatores quase não reduzem essa estrutura: o I dos resíduos (0,46) fica perto do da própria taxa (0,57). O pressuposto de erros independentes da RLM-BC não se sustenta, e os erros-padrão e p-valores do TCC (Tabelas 8 a 10) são otimistas: o HC3 corrige heterocedasticidade, não dependência. A maior parte da dependência está entre UFs, o que é coerente com a escolha do multinível por UF no TCC (ICC = 0,553) e sugere que o intercepto aleatório da Etapa 5 deve absorvê-la em boa parte, mas não toda: sobra dependência dentro das UFs, talvez ligada às regiões metropolitanas (**não verificado**). O RF, que não recebe a localização, deixa a mesma estrutura nos resíduos fora da amostra. Duas consequências de método: (i) com resíduos autocorrelacionados, a validação cruzada com folds aleatórios (§4.6) tende a ser otimista, porque vizinhos caem no treino e no teste; uma CV por blocos espaciais (por exemplo, por UF) daria uma estimativa mais conservadora; (ii) tratar a dependência exige outro desenho (efeitos regionais, modelo de defasagem ou de erro espacial), e nenhum deles transforma a associação em efeito causal.
+**Leitura.** A taxa de MVI de 2010 é aglomerada no espaço, e os cinco fatores quase não reduzem essa estrutura: o I dos resíduos (0,46) fica perto do da própria taxa (0,57). O pressuposto de erros independentes da RLM-BC não se sustenta, e os erros-padrão e p-valores do TCC (Tabelas 8 a 10) são otimistas: o HC3 corrige heterocedasticidade, não dependência. A maior parte da dependência está entre UFs, o que é coerente com a escolha do multinível por UF no TCC (ICC = 0,553) e o intercepto aleatório da Etapa 5 de fato a absorve em boa parte, mas não toda (I = 0,13): sobra dependência dentro das UFs, talvez ligada às regiões metropolitanas (**não verificado**). O RF, que não recebe a localização, deixa a mesma estrutura nos resíduos fora da amostra. Duas consequências de método: (i) com resíduos autocorrelacionados, a validação cruzada com folds aleatórios (§4.6) tende a ser otimista, porque vizinhos caem no treino e no teste; uma CV por blocos espaciais (por exemplo, por UF) daria uma estimativa mais conservadora; (ii) tratar a dependência exige outro desenho (efeitos regionais, modelo de defasagem ou de erro espacial), e nenhum deles transforma a associação em efeito causal.
 
 ---
 
@@ -570,8 +595,8 @@ E[I] ≈ −0,0098 nos resíduos; todos os z analíticos entre 13,4 e 15,0 (p < 
 | `core/config.py` | Lê as credenciais do Postgres, `MAX_WORKERS_ML` e `EXPOR_DOCS` com pydantic-settings e monta a URL `postgresql+psycopg`. |
 | `core/database.py` | Define a engine assíncrona (endurecida: `hide_parameters`, timeouts, `pool_recycle`), a `AsyncSessionLocal` e a dependência `get_db` com rollback. |
 | `core/process_pool.py` | Pool único (forkserver, pré-carga dos workers, initializer de BLAS, `calcular_workers_ml`, `executar_no_pool`, recriação do pool quebrado). |
-| `core/check_thread_capacity.py` | Dependência das rotas CPU-bound: semáforo com timeout de 0,5 s, responde 429. |
-| `core/erros_http.py` | Exceções de domínio (`EntradaInvalida`, `NaoEncontrado`) e `com_erros_http` (422, 404, 504). |
+| `core/check_thread_capacity.py` | Dependências das rotas CPU-bound: `check_thread_capacity` (semáforo do pool comum) e `check_julia_capacity` (semáforo do pool Julia, uma vaga), com timeout de 0,5 s e 429. |
+| `core/erros_http.py` | Exceções de domínio (`EntradaInvalida`, `NaoEncontrado`, `Indisponivel`) e `com_erros_http` (422, 404, 503, 504). |
 | `core/logger.py` | Configura um logger colorido para stdout, com nível DEBUG fixo. |
 | `core/repository.py` | `FetchFromDB.fetch_as_polars` converte SQL parametrizado em `pl.DataFrame` (ou `LazyFrame`), com a conversão em thread. |
 | `core/cache_async_lru.py` | `AsyncLRUCache` (do templates-stack, com `obter` e `limpar` acrescentados): TTL, teto de entradas e de bytes, deduplicação de cargas simultâneas. |
@@ -583,7 +608,7 @@ E[I] ≈ −0,0098 nos resíduos; todos os z analíticos entre 13,4 e 15,0 (p < 
 | `api/r_pca.py` | GET dos ajustes da PCA (lista, detalhe com variância e cargas, diagnóstico com VIF e correlações, este no pool com `check_thread_capacity`) e `/meta/anos`; respostas cacheadas. |
 | `schemas/schema_pca.py` | Contratos das rotas da PCA e de `/meta/anos`. |
 | `api/r_dashboard.py` | 4 rotas GET: lista, agregação, comparação (com `pop_minima` e `normalizacao`) e estatísticas de indicadores; chamadas cacheadas e embrulhadas em `com_erros_http`. |
-| `api/r_ml_models.py` | `POST /ml/regressao-linear` com payload validado e `check_thread_capacity`; resultado cacheado por payload; responde `RespostaOLS`, 404 quando o ano não tem dados e 422 com fator desconhecido. |
+| `api/r_ml_models.py` | `POST /ml/regressao-linear`, `/ml/comparacao-modelos`, `/ml/selecao-variaveis` (`check_thread_capacity`) e `/ml/regressao-multinivel` (`check_julia_capacity`), com payload validado e resultado cacheado por payload. |
 | `services/consulta_indicadores.py` | `IndicadoresBase`: SQL do dashboard e dos fatores, devolvendo `pl.DataFrame`; valida os códigos pedidos contra `dim_indicadores` (`_exigir_indicadores`). |
 | `services/linear_models_service.py` | Busca os fatores e despacha o OLS com `executar_no_pool`; `rotulos_municipios` ("Município - UF"). |
 | `services/comparacao_service.py` | `ComparacaoModelosService`: matriz das variáveis brutas do ano e despacho da validação comum. |
@@ -598,7 +623,11 @@ E[I] ≈ −0,0098 nos resíduos; todos os z analíticos entre 13,4 e 15,0 (p < 
 | `services/readme.md` | Notas sobre os indicadores do dashboard. |
 | `machine_learning/pca_extractor.py` | `ExtratorPCATematico` (transformador do scikit-learn que faz PCA por tema sobre Polars, com sinal por âncora) e `projetar_tema` (escores a partir de artefatos gravados). |
 | `machine_learning/regression_models.py` | `LinearRegressionEngine` (OLS com transformações de y, diagnósticos, IC, AME, replicação do TCC) e as funções `transformar_y`, `transformar_com_lambda`, `reverter_y`, `derivadas_reversao`, `efeito_marginal_medio`, `metricas_escala_taxa`. |
-| `machine_learning/mixed_models_regression.py` | `MixedModelEngine` via juliacall/MixedModels.jl (esboço, não ligado). |
+| `machine_learning/mixed_models_regression.py` | `MultinivelEngine` (recebe a função de ajuste; previsões condicionais e marginais, ICC, Nakagawa de Johnson, AME, Tabela 10, diagnósticos de nível 1 e 2, Moran, `validacao_cruzada`) e `AjusteMisto`. |
+| `machine_learning/multinivel.jl` | Módulo Julia `Multinivel`: `ajustar` (fórmula por `term()`, MixedModels.jl, NamedTuple de saída), `configurar` (1 thread de BLAS) e `versoes`. |
+| `workers/multinivel_workers.py` | Carga do Julia por processo (`modulo_julia`, juliacall sem juliapkg), `ajustar_julia`, initializer do pool Julia com aquecimento e `worker_multinivel`. |
+| `services/multinivel_service.py`, `schemas/schema_multinivel.py` | Coleta dos escores com o grupo e o centroide, despacho ao pool Julia (`BrokenProcessPool` → 503) e contratos da rota. |
+| `backend/julia/` | Projeto Julia versionado (Project.toml e Manifest.toml): MixedModels, StatsModels, LinearAlgebra e PythonCall. |
 | `machine_learning/random_forest.py` | Hiperparâmetros do RF do TCC (`HIPERPARAMETROS_TCC`), `novo_random_forest` (`n_jobs=1`), `particao_tcc` e `avaliar_random_forest`. |
 | `machine_learning/selecao_variaveis.py` | `Avaliador` (Gram, VIF, métricas), `selecionar` (exaustivo, forward, backward, substituição) e `avaliar_selecao_aninhada`. |
 | `workers/selecao_workers.py`, `services/selecao_service.py`, `schemas/schema_selecao.py` | Worker (seleção + OLS da melhor + ressalvas), serviço (validação das candidatas, amostra) e contratos. |
@@ -622,9 +651,9 @@ E[I] ≈ −0,0098 nos resíduos; todos os z analíticos entre 13,4 e 15,0 (p < 
 | `backend/scripts/reproduzir_2010.sh` | Reconstrói os dados de 2010 do zero (migrações, cargas, escores do TCC e `pca_2010`). |
 | `backend/alembic.ini`, `backend/migrations/` | Alembic assíncrono: `env.py`, modelo `script.py.mako` e as versões `0001_baseline`, `0002_concilia_indices_orm`, `0003_corrige_codigos`, `0004_pca_versionada`, `0005_especificacao_pca`, `0006_rf_otimizacao` e `0007_centroides_municipios`. |
 | `dados_legado/*.parquet` | Base de 2010 (5.596 municípios), fatores dos 282 em duas cópias (float32 com `COD`; float64 sem `COD`) e, desde 06/12, a série de MVI 2008–2022 (`taxas_mvi_2008_2022.parquet`, cópia byte a byte do legado, sha256 `b46aaa8b…26dd5d`) e, desde 07/12, os centroides do IBGE (`centroides_municipios_ibge.parquet`, sha256 `bf73f8eb…78f8`). |
-| `backend/tests/` | 200 testes desde 07/12 (16 do I de Moran: referências da estatística, rotas do OLS e do RF com os centroides versionados). Na Etapa 3b eram 108 testes pytest (13 novos na Etapa 2: ETL, catálogo, COPY, filtro por ajuste; 23 na Etapa 3: PCA contra o TCC e as Tabelas 4 a 7, projeção, âncoras, amostra, CLI, rotas da PCA; 8 na Etapa 3b: `taxa_pea`, especificações, variante da PCA), sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
+| `backend/tests/` | 232 testes desde 08/12 (32 da Etapa 5: motor multinível contra o notebook e o PDF com o statsmodels; MixedModels.jl contra o notebook e contra o GLS denso, marcados `julia`; rota com o ajuste trocado, 422, 404, 503, 429 e cache; pool Julia real; import do worker sem Julia). Eram 200 em 07/12 (16 do I de Moran: referências da estatística, rotas do OLS e do RF com os centroides versionados). Na Etapa 3b eram 108 testes pytest (13 novos na Etapa 2: ETL, catálogo, COPY, filtro por ajuste; 23 na Etapa 3: PCA contra o TCC e as Tabelas 4 a 7, projeção, âncoras, amostra, CLI, rotas da PCA; 8 na Etapa 3b: `taxa_pea`, especificações, variante da PCA), sem banco (o `conftest.py` bloqueia o `AsyncSessionLocal` e o `get_db`): rotas com repositório falso, health com sessão falsa, cache, OLS ponta a ponta no pool, Shapiro-Francia e OLS contra o notebook legado, pool (recriação após worker morto), semáforo (429), config, BLAS com 1 thread, Swagger fixo. `tests/auxiliares.py` traz a `SessaoFalsa` do templates-stack. |
 | `backend/scripts/` | Scripts manuais (Ipeadata, consulta ao banco e PCA), fora da coleta do pytest e da imagem. |
-| `backend/Dockerfile` | Build em dois estágios (uv 0.11.26, venv em `/opt/venv`, `COPY src/`) com runtime non-root e `--proxy-headers --forwarded-allow-ips`. |
+| `backend/Dockerfile` | Build em três estágios sobre `python:3.12-slim-trixie`: Julia (tarball com sha256, projeto instanciado e pré-compilado multi-alvo), builder (uv 0.11.26, venv em `/opt/venv`) e runtime non-root (`/opt/julia*` de root, só leitura; `PYTHON_JULIACALL_EXE`/`PROJECT`), com `--proxy-headers --forwarded-allow-ips`. |
 | `backend/.dockerignore` | Lista branca: só `pyproject.toml`, `requirements.txt` e `src/` (sem `src/tests` e `dados_legado`). |
 | `backend/pyproject.toml` | Metadados, dependências com `>=`, grupo `dev`, ruff (`select = E, F, I, UP`; line-length 100), mypy estrito com plugin do pydantic e overrides de stubs, pytest. |
 | `backend/requirements.txt` | Lock gerado por `uv pip compile`, sem hashes e sem as dependências de dev; alimenta a imagem. |
@@ -658,8 +687,8 @@ Situação em 06/12/2026 (Etapa 3): os itens marcados **Resolvido** ou **Parcial
 | A5 | Duas "taxas de violência" sob o mesmo código, e o metadado não corresponde ao dado. **Resolvido** (`de7afd3`, `68d7b21`): `taxa_homicidios_datasus` e `taxa_mvi` | `etl/carga_inicial.py:69,225`; `etl/carga_consolidada.py:14`; `models/indicadores.py:92` |
 | A6 | Números de 2010 incoerentes entre readme e notebook, e não comparáveis entre si (0,617 × 0,683) | `legado/readme.md`; `legado/treinamento_random_forest.py:71-106`; seção 4.6 |
 | A7 | Box-Cox, PCA e ajustes feitos sem partição; ŷ sem a inversa da Box-Cox (roadmap 2.6b, necessário para o scatter y × ŷ). **Resolvido** (Etapa 4): ŷ revertido, validação comum com tudo ajustado no treino e otimização do RF com CV aninhada (4.9). Os endpoints de inferência seguem na amostra inteira, como manda a replicação | `machine_learning/regression_models.py:37,64`; `machine_learning/mixed_models_regression.py:45`; `workers/pca_workers.py` (`worker_ajustar_pca`, na amostra inteira) |
-| A8 | A imagem do backend inclui o `.venv` local (camada `COPY . .` de 769 MB) e não tem Julia nem sysimage. **Parcial**: com o `.dockerignore` (`2603a4e`), a camada caiu para 291 kB e a imagem de 2,34 para 1,34 GB. Desde o merge, `.dockerignore` em lista branca e `COPY src/` (GNOME); imagem de 1,34 GB em 23/11. Falta Julia (roadmap 4.1) | o contexto `./backend` não tem `.dockerignore` próprio (`docker-compose.yml:37`); `backend/Dockerfile:26,53` |
-| A9 | O ProcessPool usa `fork` (padrão do Python 3.12 no Linux, verificado) num processo com threads; o Julia é inicializado no import. **Parcial**: `spawn` (`72238e1`), depois `forkserver` com pré-carga dos workers (GNOME, `core/process_pool.py`); falta tirar a inicialização do Julia do import (roadmap 4.1–4.3) | `core/process_pool.py`; `machine_learning/mixed_models_regression.py:11-26` |
+| A8 | A imagem do backend inclui o `.venv` local (camada `COPY . .` de 769 MB) e não tem Julia nem sysimage. **Parcial**: com o `.dockerignore` (`2603a4e`), a camada caiu para 291 kB e a imagem de 2,34 para 1,34 GB. Desde o merge, `.dockerignore` em lista branca e `COPY src/` (GNOME); imagem de 1,34 GB em 23/11. **Resolvido** (08/12): Julia e pacotes pré-compilados num estágio próprio; a imagem foi para 3,21 GB (`/opt/julia` 1,0 GB, depot 380 MB, venv 856 MB) | o contexto `./backend` não tem `.dockerignore` próprio (`docker-compose.yml:37`); `backend/Dockerfile:26,53` |
+| A9 | O ProcessPool usa `fork` (padrão do Python 3.12 no Linux, verificado) num processo com threads; o Julia é inicializado no import. **Parcial**: `spawn` (`72238e1`), depois `forkserver` com pré-carga dos workers (GNOME, `core/process_pool.py`); **Resolvido** (08/12): o Julia só é carregado pelo initializer do pool Julia (teste: importar o worker não importa o juliacall) | `core/process_pool.py`; `workers/multinivel_workers.py` |
 
 ### Média
 
@@ -672,9 +701,9 @@ Situação em 06/12/2026 (Etapa 3): os itens marcados **Resolvido** ou **Parcial
 | M5 | ETL inicial incompatível com o ORM atual: a junção texto × inteiro dá `SchemaError` no Polars 1.43.2 (comportamento verificado; não executado contra o banco). **Parcial**: o GNOME passou `cod_ibge` para Int32 nos dois lados da junção (`00bb184`); ainda não executado contra um banco. Também não usa COPY, fixa o ano em 2010, e o `DO NOTHING` não corrige valores já gravados. **Resolvido** (`5bc49b3`, `edb1eb8`): ETL substituído por fontes declarativas, COPY e upsert com `DO UPDATE`; executado no banco de dev e num banco vazio | `etl/carga_inicial.py:78,126-129,143-165,239`; `etl/carga_consolidada.py:34,61-63` |
 | M6 | A API conecta ao banco como superusuário do Postgres | `core/config.py:6-7`; `docker-compose.yml:21-22,40-41` |
 | M7 | Nenhum teste: os scripts em `tests/` não têm funções `test_*`, e `api_test.py` chama `main()` sem argumentos e depende da rede. **Parcial**: 30 testes sem banco (`72238e1`, `1343adf`, `7b018d6`) e scripts movidos para `backend/scripts/` (`09df5ac`); 64 em 06/12 (`eb83c8c`, `4a208b9`), com o banco bloqueado em todos; faltam testes de integração | `backend/src/tests/api_test.py:5,79`; `backend/src/tests/fetch_data_test.py` |
-| M8 | Dependências não reprodutíveis: sem `uv.lock`, sem hashes, dependências de dev ausentes, `uv:latest`, imagens por tag, pacotes Julia sem versão. **Parcial**: `uv.lock` e ferramentas de dev fixadas (`1f1f43b`); uv do build fixado em 0.11.26 (GNOME). Faltam hashes, digests das imagens e versões do Julia | `backend/pyproject.toml:14-38`; `backend/Dockerfile:16`; `docker-compose.yml:3,18`; `machine_learning/mixed_models_regression.py:23` |
+| M8 | Dependências não reprodutíveis: sem `uv.lock`, sem hashes, dependências de dev ausentes, `uv:latest`, imagens por tag, pacotes Julia sem versão. **Parcial**: `uv.lock` e ferramentas de dev fixadas (`1f1f43b`); uv do build fixado em 0.11.26 (GNOME). Julia e pacotes fixados em 08/12 (`backend/julia/Manifest.toml`, sha256 do tarball). Faltam hashes e digests das imagens | `backend/pyproject.toml:14-38`; `backend/Dockerfile:16`; `docker-compose.yml:3,18`; `machine_learning/mixed_models_regression.py:23` |
 | M9 | Código morto ou duplicado. **Parcial**: `services/resultado_ml.py` removido (`a668700`); `services/modelagem_service.py` removido (`4795c11`) | `services/resultado_ml.py:5,33` (segunda `LinearModelService`, com `await` em método síncrono); `machine_learning/mixed_models_regression.py`; `machine_learning/random_forest.py` (vazio) |
-| M10 | `@formula` recebe uma `String`; o R² de Nakagawa só é correto para intercepto aleatório (no legado, também usa variâncias relativas à escala) | `machine_learning/mixed_models_regression.py:104,128`; `legado/models.py:406-407` |
+| M10 | `@formula` recebe uma `String`; o R² de Nakagawa só é correto para intercepto aleatório (no legado, também usa variâncias relativas à escala). **Resolvido** (08/12): fórmula por `term()`; Nakagawa de Johnson (2014) | `machine_learning/multinivel.jl`; `machine_learning/mixed_models_regression.py` (`r2_nakagawa`) |
 | M11 | Validade de construto dos fatores Emprego e População (decisão do autor). A correlação de 0,695 entre os dois fatores (diagnóstico de 06/12) reforça que o Emprego carrega tamanho populacional. **Parcial** (Etapa 3b): variante `pca_2010_taxa_pea` (r com População 0,038), com o TCC preservado; a colinearidade passa para Pobreza (r = −0,762). Falta a decisão do autor sobre a especificação padrão, depois da comparação por CV (roadmap 4.8); População continua medindo tamanho | seção 4.2 |
 | M12 | Insumos e referência fora do git (`legado/`, `dados_novos/`, `ESTUDO_2010.pdf`). **Parcial**: o PDF está na raiz desde 20/11, ignorado pelo git por decisão do autor | `.gitignore` |
 | M13 | Hardening de containers pendente para produção: o código pertence ao `appuser`; o compose não define `read_only`, `cap_drop`, `no-new-privileges` nem limites de recursos. **Parcial** (GNOME): healthcheck do backend no compose, `--proxy-headers --forwarded-allow-ips` restrito à rede Docker e portas em `127.0.0.1`; falta o resto (roadmap 6.3b) | `backend/Dockerfile:50,53,59`; `docker-compose.yml` |
@@ -688,7 +717,7 @@ Situação em 06/12/2026 (Etapa 3): os itens marcados **Resolvido** ou **Parcial
 | B2 | Prefixo `/api-dados` em vez do `/api` do roadmap; é coerente entre nginx e backend, e ainda não há frontend. **Resolvido** (`7557ee2`; o GNOME ainda usava `/api-dados`, e o merge aplicou `/api` ao nginx e ao compose) | `main.py:38`; `infra/nginx/nginx.conf:98` |
 | B3 | CSP com resíduo de outro projeto (`/api-financeira/`, que nem é uma expressão válida); `/docs` e `/openapi.json` sem rate limit. **Resolvido**: CSP corrigida (`13f722d`); `/docs` com CSP própria, assets em versão fixa e rate limit (`196d095`); desde o merge, em `/api/docs`, condicionado a `EXPOR_DOCS` | `infra/nginx/nginx.conf:35,64-82` |
 | B4 | Índices e `UNIQUE` redundantes; `Mapped[str]` em colunas anuláveis. **Parcial** (`e7e4efb`): anuláveis tipadas como opcionais (`Mapped[float \| None]`); os redundantes continuam | `models/indicadores.py:27-28,31-33,47-48,66,77-78` |
-| B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: `core/`, `api/`, `workers/` e `main.py` limpos; em 23/11 restam 24 erros em 7 arquivos (ETL, PCA, multinível, modelagem, Ipeadata e o `fit` sem anotação do `LinearRegressionEngine`; roadmap 1.13b); mesmo número no início de 06/12; ao fim da Etapa 3, 6 erros em 3 arquivos (`mixed_models_regression.py`, `regression_models.py`, `api_ipea.py`) | `services/consulta_indicadores.py:24,28,54,132,210,295` |
+| B5 | Tipagem: `Literal[dict.keys()]` e retornos anotados como `DataFrame` que devolvem `dict` (mypy estrito: 114 erros em `HEAD`). **Parcial**: `core/`, `api/`, `workers/` e `main.py` limpos; em 23/11 restam 24 erros em 7 arquivos (ETL, PCA, multinível, modelagem, Ipeadata e o `fit` sem anotação do `LinearRegressionEngine`; roadmap 1.13b); mesmo número no início de 06/12; ao fim da Etapa 3, 6 erros em 3 arquivos (`mixed_models_regression.py`, `regression_models.py`, `api_ipea.py`); em 08/12, 1 erro (`api_ipea.py`) | `services/consulta_indicadores.py:24,28,54,132,210,295` |
 | B6 | Quartis com interpolação `nearest` (padrão do Polars), diferente da interpolação linear do numpy e do pandas | `services/consulta_indicadores.py:278,280` |
 | B7 | Um λ igual a 0 vira `None` (roadmap 2.6b). **Resolvido** (Etapa 4, teste de regressão) | `machine_learning/regression_models.py:130` |
 | B8 | O cliente do Ipeadata usa HTTP e cria um `AsyncClient` novo a cada chamada | `services/api_ipea.py:13,19,80` |
@@ -722,9 +751,16 @@ uv lock --check                                   # lock coerente com o pyprojec
 uv sync                                           # runtime = requirements.txt, mais o grupo dev
 uv run alembic upgrade head                       # banco de dev em 0007 (head)
 uv run alembic check                              # → "No new upgrade operations detected."
-uv run pytest                                     # → 200 passed (~20 s; inclui o pool forkserver de verdade)
-uv run ruff check src tests scripts migrations    # → 32 achados, todos em arquivos não tocados (multinível, Ipeadata, um script)
-uv run mypy src/novos_fatores_violencia           # → 4 erros em 2 arquivos (mixed_models_regression, api_ipea); o resto limpo
+uv run pytest                                     # → 232 passed (~60 s; inclui o pool forkserver e o pool Julia de verdade)
+uv run pytest -m "not julia"                      # → sem o Julia (os testes `julia` também se pulam sozinhos se ele faltar)
+uv run ruff check src tests scripts migrations    # → 19 achados, todos em arquivos não tocados (Ipeadata e um script)
+uv run mypy src/novos_fatores_violencia           # → 1 erro (api_ipea); o resto limpo
+
+# Julia para o multinível fora da imagem (uma vez por máquina; ~75 s de pré-compilação)
+juliaup add 1.12.6                                # se o `julia` do PATH for outra versão
+julia +1.12.6 --project=julia -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+# O worker usa o `julia` do PATH e este projeto; para outro executável:
+#   PYTHON_JULIACALL_EXE=/caminho/do/julia (e PYTHON_JULIACALL_PROJECT=$PWD/julia)
 
 # Dados de 2010 do zero (idempotente; num banco já carregado informa 0 linhas alteradas)
 ./scripts/reproduzir_2010.sh                      # ~5 s; POSTGRES_DB=<outro> para um banco descartável
@@ -792,6 +828,17 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 #        → R² 0,2118, I resíduos 0,383; {"ajuste_pca":"pca_2010_taxa_pea"} → I 0,453; {"k_vizinhos":1} → 422
 #   POST /api/ml/random-forest {} → 200 em 5,9 s; fora da amostra: folds 0,221, I resíduos 0,385 (z perm. 11,55)
 #   POST /api/ml/selecao-variaveis {} → 200 em 3,2 s (OLS da melhor sem Moran: indicadores brutos)
+# Acrescentados em 08/12 (multinível; imagem nova, trixie + Julia):
+#   log do backend: "Worker Julia pronto: julia 1.12.6, mixedmodels 5.14.0" 17 s depois do ProcessPool
+#   POST /api/ml/regressao-multinivel {} → 200 em 1,1 s (2ª chamada, cache: 0,01 s); n 282, 27 UFs,
+#        legado_2010, β_emprego −0,9280, corr² 0,6173, ICC 0,350/0,363, I resíduos cond. 0,132, R² fora 0,394
+#   POST ... {"efeitos_aleatorios":[]} → 200 em 0,2 s (R² fora 0,465); {"grupo":"regiao","efeitos_aleatorios":[]} → 5 grupos
+#   POST ... {"ajuste_pca":"pca_2010_taxa_pea"} → 200 (corr² 0,585; R² fora 0,420); {"reml":false} → AIC 851,35, BIC 887,77
+#   POST ... {"ano_referencia":2022} → 404; {"features_x":["fator_populacao"]} (Emprego aleatório sem o fixo) → 422
+#   POST /api/ml/regressao-linear {} → R² 0,2288; POST /api/ml/random-forest {} → R² fora 0,221 (inalterados)
+#   docker stats: backend 1,1 GiB (API, 4 workers do pool comum e o worker Julia)
+#   Na imagem, como appuser: Julia carregado dos caches de /opt/julia_depot (nada em /tmp/julia_depot/compiled),
+#        initializer em 16,6 s, pico de RSS 1,06 GB no processo do worker; /opt/julia_depot e /app sem escrita
 ```
 
 ### 7.2 Não executado
@@ -810,6 +857,24 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-08 (Etapa 5: multinível, branch `feat/multinivel`)
+
+- **Início da sessão:** `main` = `origin/main` (`03046e9`), sem divergência; branch nova a partir dele. O índice da memória do assistente apontava para um arquivo que não existe mais (levas de 07/12); a linha saiu.
+- **Alterações (sem commits, à espera da aprovação do autor):**
+  - `backend/julia/` (Project.toml e Manifest.toml: MixedModels 5.14.0, StatsModels 0.7.10, LinearAlgebra, PythonCall 0.9.35), criado com o Julia 1.12.6;
+  - `machine_learning/multinivel.jl` e `machine_learning/mixed_models_regression.py` (reescrito: `MultinivelEngine`), `workers/multinivel_workers.py`;
+  - `core/process_pool.py` (pool Julia), `core/check_thread_capacity.py` (`check_julia_capacity`; o semáforo passou a um `asynccontextmanager`), `core/erros_http.py` (`Indisponivel` → 503), `core/config.py` (`AQUECER_JULIA`), `main.py` (lifespan);
+  - `services/multinivel_service.py`, `schemas/schema_multinivel.py`, `POST /api/ml/regressao-multinivel`;
+  - testes: `test_multinivel.py`, `test_api_multinivel.py`, `test_process_pool.py`, `auxiliares.ajustar_misto_statsmodels`, marcador `julia` no `pyproject.toml`, `AQUECER_JULIA=false` no `conftest.py`;
+  - `backend/Dockerfile` (estágio do Julia; base trixie) e `backend/.dockerignore`;
+  - regras em `.claude/rules/` (infra, core, endpoints; ignoradas pelo git), roadmap, este documento, README e achados.
+- **Verificado:**
+  - o MixedModels.jl reproduz o notebook (células 16 e 17) e o PDF (ICC, Tabelas 9 e 10), e os erros-padrão dele são os do GLS denso (§4.4); os cálculos derivados também são testados com o statsmodels no lugar do Julia;
+  - 232 testes (os 4 `julia` e o do pool Julia rodam nesta máquina); ruff e mypy limpos nos arquivos tocados (restam 19 achados do ruff e 1 erro do mypy, no Ipeadata e num script);
+  - imagem reconstruída (3,21 GB), Julia carregado dos caches pré-compilados como `appuser`, stack no ar e smoke test pelo nginx (§7.1).
+- **Achados:** §4.4 (o desempenho do multinível vem da UF; a inclinação aleatória de Emprego piora a previsão; o intercepto de UF absorve a maior parte da dependência espacial; R² de Nakagawa 0,215/0,513, não 0,213/0,517; p-valores e linhas de variância da Tabela 10 do RLMM-BC diferentes do notebook). Registrados em `achados_para_revisao.md` (A13, A14, B12–B14).
+- **Pendências:** commits e merge (decisão do autor); multinível na comparação comum com a PCA por fold (roadmap 4.8b); especificação do multinível (4.13); memória do worker Julia (~1 GB) no deploy barato; dump do banco inalterado (a etapa não mexeu em dados).
 
 ### 2026-12-07 (Etapa 4, fim: I de Moran, branch `feat/autocorrelacao-espacial`)
 

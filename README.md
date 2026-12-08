@@ -15,13 +15,13 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | Melhoria | Original (2025) | Este projeto | Situação |
 |---|---|---|---|
 | **Reprodução verificável dos números** | Os coeficientes publicados não podiam ser obtidos a partir do código sem conhecer etapas não documentadas | Testes automatizados reproduzem a PCA de 2010 (escores com erro < 2×10⁻⁴; Tabelas 4 a 7 do estudo), o OLS (coeficientes com erro < 10⁻⁴, R² = 0,2118), o λ da Box-Cox (0,2138) e o teste de Shapiro-Francia do pacote de referência | Feito |
-| **Correção da Tabela 10** | Os coeficientes "normalizados" do RLM-BC e do RLMM-BC eram a inversa da Box-Cox aplicada a cada coeficiente, o que não corresponde ao efeito na escala da taxa | Verificado e documentado; o OLS devolve o β na escala transformada com IC 95%, o efeito marginal médio (AME) na escala da taxa, com erro-padrão pelo método delta, e uma coluna de replicação com os números originais (Tabela 10 reproduzida) | Feito (OLS; multinível na Etapa 5) |
+| **Correção da Tabela 10** | Os coeficientes "normalizados" do RLM-BC e do RLMM-BC eram a inversa da Box-Cox aplicada a cada coeficiente, o que não corresponde ao efeito na escala da taxa | Verificado e documentado; o OLS e o multinível devolvem o β na escala transformada com IC 95%, o efeito marginal médio (AME) na escala da taxa, com erro-padrão pelo método delta, e uma coluna de replicação com os números originais (Tabela 10 reproduzida) | Feito |
 | **Multicolinearidade medida da forma usual** | O VIF das variáveis brutas (Tabela 4) foi calculado sem intercepto, o que infla as variáveis de média alta (energia elétrica: 4.283,77) | O VIF usual, com intercepto, ao lado do VIF da replicação. A PCA continua justificada (12 das 18 variáveis acima de 10), mas as variáveis de infraestrutura não tinham colinearidade severa (energia elétrica: 5,1) | Feito |
 | **Fator Emprego sem o tamanho do município** | A PEA entrava como contagem, praticamente não correlacionada com a taxa de desocupação (r = −0,004); o fator Emprego carregava o tamanho do município (r = 0,695 com o fator População) | Variante da PCA com a taxa de atividade (PEA / população × 100) no lugar da PEA absoluta: variância explicada de 50,2% para 84,4% e correlação com População de 0,695 para 0,038. A especificação do TCC continua gravada e é a padrão | Feito (escolha da padrão em aberto) |
 | **Variável dependente sem ambiguidade** | Duas variáveis diferentes com o mesmo nome `TAXA_VIOLENCIA`: homicídios do DATASUS por habitante na base completa e a taxa de MVI do IPEA na base de modelagem (diferentes em 281 dos 282 municípios) | Códigos distintos no catálogo (`taxa_mvi`, a variável dependente, e `taxa_homicidios_datasus`), cada um com definição e fonte | Feito |
-| **Métricas comparáveis entre modelos** | O R² ≈ 0,617 (multinível) e o R² ≈ 0,683 (*random forest*) vinham de métricas, alvos e partições diferentes | Todos os modelos avaliados nas mesmas partições de validação cruzada repetida (5×3) e com as mesmas métricas, na escala da taxa. Fora da amostra, o R² do RLM cai de 0,212 para 0,110 e o do *random forest* do TCC, de 0,734 para 0,221 | Feito (multinível na Etapa 5) |
+| **Métricas comparáveis entre modelos** | O R² ≈ 0,617 (multinível) e o R² ≈ 0,683 (*random forest*) vinham de métricas, alvos e partições diferentes | Todos os modelos avaliados nas mesmas partições de validação cruzada repetida (5×3) e com as mesmas métricas, na escala da taxa. Fora da amostra, o R² do RLM cai de 0,212 para 0,110 e o do *random forest* do TCC, de 0,734 para 0,221; o do multinível, com o efeito da UF, fica em 0,394 | Feito (no multinível, ainda sobre os escores da PCA ajustados na amostra inteira) |
 | **Validação sem vazamento de informação** | PCA, padronização, λ da Box-Cox e hiperparâmetros ajustados na amostra inteira antes de qualquer partição | Padronização, PCA temática, λ da Box-Cox e modelo ajustados apenas no treino de cada partição; a amostra completa continua sendo usada para a inferência sobre os coeficientes de 2010, como na replicação | Feito |
-| **Pressupostos verificados de forma sistemática** | Normalidade, heterocedasticidade e VIF | Acrescenta intervalos de confiança, autocorrelação espacial dos resíduos (I de Moran, com vizinhança pelos centroides do IBGE), dependência parcial (PDP) para o *random forest* e o ICC | Parcial (ICC com o multinível, na Etapa 5) |
+| **Pressupostos verificados de forma sistemática** | Normalidade, heterocedasticidade e VIF | Acrescenta intervalos de confiança, autocorrelação espacial dos resíduos (I de Moran, com vizinhança pelos centroides do IBGE), dependência parcial (PDP) para o *random forest*, o ICC dos modelos nulo e final, o R² de Nakagawa válido para inclinações aleatórias e a normalidade dos efeitos de UF | Feito |
 | **Ressalvas explícitas** | Interpretações causais implícitas ("a educação exerce efeito redutor") | Toda resposta de modelo acompanha as ressalvas de associação × causalidade, de falácia ecológica e de desempenho dentro × fora da amostra | Feito |
 
 ### 1.2 Reprodutibilidade e extensão para 2022
@@ -33,7 +33,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Dados longitudinais** | Uma tabela larga com o ano fixo no nome das colunas | Tabela fato em formato longo (município × indicador × ano), carregada por fontes declarativas: o Censo de 2022 entra como uma fonte nova, sem mudar o schema nem a carga. A série de MVI de 2008 a 2022 já está no banco | Feito |
 | **PCA auditável e versionada** | Escores salvos sem cargas, médias ou desvios | Cada ajuste da PCA guarda cargas, variância explicada e parâmetros da padronização, o que permite projetar 2022 nas cargas de 2010 (a projeção dos próprios dados de 2010 reproduz o ajuste com erro < 10⁻¹⁰) ou reajustar a PCA; um comando gera cada ajuste | Feito |
 | **Orientação dos fatores estável** | Sinais de Infraestrutura e Emprego invertidos à mão sobre o resultado do scikit-learn, cuja regra de sinal mudou entre versões (na 1.9, o fator Emprego sai invertido em relação ao TCC) | O sinal de cada fator é fixado por uma variável âncora com peso positivo (por exemplo, água encanada em Infraestrutura), em qualquer versão | Feito |
-| **Ambiente fixado** | `requirements.txt` com faixas de versão (`>=`, `<`), sem lock | `uv.lock` com todas as versões, imagem Docker com versões fixas e sementes aleatórias fixas | Feito (Julia na Etapa 5) |
+| **Ambiente fixado** | `requirements.txt` com faixas de versão (`>=`, `<`), sem lock | `uv.lock` com todas as versões, imagem Docker com versões fixas (inclusive o Julia, com sha256, e os pacotes Julia num `Manifest.toml` versionado) e sementes aleatórias fixas | Feito |
 
 ### 1.3 Engenharia do sistema
 
@@ -41,7 +41,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 |---|---|---|---|
 | **Manipulação de dados** | pandas | Polars (motor em Rust, multithread, tipagem estrita); o pandas só existe como dependência transitiva do statsmodels | Feito |
 | **Modelos lineares** | `statsmodels.formula` sobre DataFrames do pandas | API matricial do statsmodels sobre arrays NumPy | Feito |
-| **Modelo multinível** | `MixedLM` do statsmodels, que não convergiu com inclinações aleatórias para todos os fatores | MixedModels.jl (Julia), num processo dedicado, com pacotes pré-compilados na imagem; o MixedLM do statsmodels fica como referência nos testes | Planejado (Etapa 5) |
+| **Modelo multinível** | `MixedLM` do statsmodels, que não convergiu com inclinações aleatórias para todos os fatores | MixedModels.jl (Julia), num processo dedicado, com pacotes pré-compilados na imagem; o MixedLM do statsmodels fica como referência nos testes. Reproduz o notebook do estudo em todos os parâmetros e diagnósticos | Feito |
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
 | **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo | Planejado (Etapa 6) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
@@ -91,7 +91,7 @@ Os pressupostos dos modelos paramétricos são verificados por Shapiro-Wilk e Sh
 
 A reprodução do código legado mostrou que os dois números de destaque do TCC não são comparáveis entre si:
 
-- o **R² ≈ 0,617** do RLMM-BC é o quadrado da correlação entre a taxa observada e a prevista, com previsões condicionais (que incluem os efeitos aleatórios estimados de cada UF) revertidas da Box-Cox e calculadas dentro da amostra. Os R² de Nakagawa do mesmo modelo são 0,213 (marginal) e 0,517 (condicional);
+- o **R² ≈ 0,617** do RLMM-BC é o quadrado da correlação entre a taxa observada e a prevista, com previsões condicionais (que incluem os efeitos aleatórios estimados de cada UF) revertidas da Box-Cox e calculadas dentro da amostra. Os R² de Nakagawa do mesmo modelo, na forma de Johnson (2014) para inclinações aleatórias, são 0,215 (marginal) e 0,513 (condicional);
 - o **R² ≈ 0,683** do RFR é o desempenho do modelo contra a taxa de **2011**, com 94% dos municípios presentes no treino. O R² nos 6% de teste foi de 0,430.
 
 Na Tabela 9, o MSE e o RMSE de Log-RLM e RLM-BC estão na escala da taxa (previsões revertidas), mas o R² está na escala transformada. Na escala da taxa, o R² dentro da amostra é 0,149 (Log-RLM) e 0,176 (RLM-BC), abaixo do RLM (0,212): as transformações não melhoraram o ajuste na escala que interessa, o que é coerente com o MSE maior.
@@ -108,8 +108,14 @@ A comparação honesta usa as mesmas 15 partições (validação cruzada 5×3, s
 | Log-RLM | 0,149 | −0,906 ± 2,641 | 26,7 |
 | RLM-BC | 0,176 | −0,121 ± 0,597 | 22,8 |
 | *Random forest* (hiperparâmetros do TCC) | 0,734 | 0,221 ± 0,070 | 19,6 |
+| RLMM-BC (com o efeito estimado da UF)¹ | 0,593 | 0,394 ± 0,152 | 17,2 |
+| RLMM-BC, só os efeitos fixos¹ | 0,066 | −0,051 ± 0,257 | 22,5 |
+
+¹ Mesmas partições, com o λ e o modelo ajustados no treino; os escores da PCA são os da amostra inteira (no *random forest*, a diferença entre as duas formas foi nula). O município cuja UF não aparece no treino recebe só os efeitos fixos.
 
 Os R² negativos dos modelos transformados vêm de um único município: São Paulo, cujo fator População fica perto de 27 desvios-padrão da média do treino. Quando São Paulo cai no teste, a reversão exponencial prevê de 257 a 448 mortes por 100 mil habitantes, contra 14,8 observadas. Dentro da amostra, São Paulo também domina a estimação: a distância de Cook é 1,09 (limiar usual de 4/n = 0,014), e sem ele o coeficiente de População na RLM passa de 6,04 para 8,38. O fator População mede tamanho e tem cauda muito longa; tratá-lo (por exemplo, com o logaritmo da população antes da PCA) é uma decisão de método ainda em aberto. Os hiperparâmetros do *random forest* do TCC foram escolhidos com a amostra inteira, o que favorece o modelo. A otimização com validação cruzada aninhada (200 configurações; a PCA reajustada no treino de cada partição externa) estima o desempenho do procedimento inteiro em R² = 0,217 ± 0,045: o mesmo do modelo do TCC fora da amostra. As melhores configurações diferem pouco entre si (RMSE de 19,41 a 19,44), e cada partição externa escolheu uma diferente: com esses cinco fatores, o teto do *random forest* fica em torno de 0,22, e o 0,683 do estudo original nunca dependeu dos hiperparâmetros.
+
+O modelo multinível inverte a ordem relatada no estudo, mas por uma razão que pede cautela na leitura. Com o efeito estimado da UF de cada município, ele prevê melhor que o *random forest* fora da amostra (0,394 contra 0,221), e melhor ainda sem a inclinação aleatória do fator Emprego (0,465 ± 0,058), termo cuja variância (0,040, estimada com 27 UFs, cinco delas com um ou dois municípios) é mal identificada e que o próprio estudo reconheceu não ter evidência de variar entre os estados. Só com os efeitos fixos, isto é, só com os cinco fatores, o mesmo modelo prevê pior que a média (−0,051). O ganho vem da filiação à UF, que o *random forest* não recebe, e não dos fatores socioeconômicos: dentro da amostra, o R² de Nakagawa marginal é 0,215, e o ICC do modelo nulo indica que 35% da variância (na escala Box-Cox) está entre UFs (36% depois dos fatores). A UF resume processos regionais não medidos, e o modelo não diz quais; a leitura permanece associativa.
 
 A "validação temporal" do TCC (o modelo de 2010 contra as taxas de 2011 a 2022) mede sobretudo a persistência da taxa de cada município: o mesmo modelo "prevê" 2008 (R² = 0,640) e 2009 (0,636), anos anteriores aos dados, tão bem quanto 2011 (0,683). Como os municípios e o X são os mesmos, não é previsão fora da amostra.
 
@@ -123,7 +129,7 @@ Nas 18 variáveis da PCA de 2010, com k = 5 e VIF ≤ 10, a busca exaustiva aval
 
 O estudo original não testou a dependência espacial. Aqui, a vizinhança entre os municípios da amostra é definida pelos k vizinhos mais próximos (k = 5 por padrão), segundo a distância de grande círculo entre os centroides oficiais do IBGE, com pesos padronizados na linha. A escolha de vizinhos mais próximos, e não de contiguidade, decorre de a amostra reunir apenas municípios com 100 mil habitantes ou mais, que raramente fazem fronteira entre si. Nos resíduos dos modelos de mínimos quadrados, o I de Moran é avaliado pelos momentos exatos de Cliff e Ord (1981), que consideram que os resíduos são uma projeção dos erros; na taxa observada e nos resíduos fora da amostra do *random forest*, por permutação (999 réplicas, semente fixa).
 
-Em 2010, a taxa de MVI é fortemente aglomerada no espaço (I = 0,569), e os cinco fatores pouco reduzem essa estrutura: o I dos resíduos do RLM-BC é 0,460 (z = 14,1; p < 10⁻⁴⁰), resultado estável para k entre 4 e 8 (de 0,49 a 0,38). Os resíduos fora da amostra do *random forest* repetem o padrão (I = 0,385). O pressuposto de independência dos erros, portanto, não se sustenta, e os erros-padrão e p-valores do RLM-BC são otimistas mesmo com a correção HC3, que trata a heterocedasticidade, mas não a dependência. Numa análise exploratória, a inclusão de efeitos fixos de UF reduz o I dos resíduos para 0,127, ainda significativo (z = 6,2): a maior parte da dependência se dá entre UFs, o que dá respaldo à estrutura multinível do estudo, mas resta dependência dentro delas. Daí decorrem duas implicações. A validação cruzada com partições aleatórias tende a superestimar o desempenho fora da amostra quando os resíduos são espacialmente autocorrelacionados (Roberts et al., 2017), e uma validação por blocos espaciais fica proposta como análise de sensibilidade. O tratamento da dependência exige um desenho que a modele (efeitos regionais ou modelos espaciais), o que não altera o caráter associativo das conclusões.
+Em 2010, a taxa de MVI é fortemente aglomerada no espaço (I = 0,569), e os cinco fatores pouco reduzem essa estrutura: o I dos resíduos do RLM-BC é 0,460 (z = 14,1; p < 10⁻⁴⁰), resultado estável para k entre 4 e 8 (de 0,49 a 0,38). Os resíduos fora da amostra do *random forest* repetem o padrão (I = 0,385). O pressuposto de independência dos erros, portanto, não se sustenta, e os erros-padrão e p-valores do RLM-BC são otimistas mesmo com a correção HC3, que trata a heterocedasticidade, mas não a dependência. No modelo multinível do estudo, o intercepto aleatório de UF reduz o I dos resíduos condicionais para 0,132 (z = 4,1 por permutação; de 0,151 a 0,082 com k de 4 a 8), valor próximo do obtido, numa análise exploratória, com efeitos fixos de UF no RLM-BC (0,127): a maior parte da dependência se dá entre UFs, o que dá respaldo à estrutura multinível do estudo, mas resta dependência dentro delas. Agrupar por região, em vez de UF, deixa o I em 0,405. Daí decorrem duas implicações. A validação cruzada com partições aleatórias tende a superestimar o desempenho fora da amostra quando os resíduos são espacialmente autocorrelacionados (Roberts et al., 2017), e uma validação por blocos espaciais fica proposta como análise de sensibilidade. O tratamento da dependência exige um desenho que a modele (efeitos regionais ou modelos espaciais), o que não altera o caráter associativo das conclusões.
 
 ### 2.9 Ressalvas de interpretação
 
@@ -148,7 +154,8 @@ Navegador ──HTTPS──▶ Nginx (TLS, cabeçalhos, limite de requisições)
                    ├─ api/        rotas (somente leitura) e cache das respostas
                    ├─ services/   consultas SQL parametrizadas → Polars
                    ├─ workers/    funções puras despachadas ao pool de processos
-                   └─ machine_learning/  motores estatísticos (statsmodels, scikit-learn)
+                   │               └─ pool Julia (1 processo): MixedModels.jl via juliacall
+                   └─ machine_learning/  motores estatísticos (statsmodels, scikit-learn, MixedModels.jl)
                         │
                         ▼
                   PostgreSQL 17 (schema por migrações Alembic)
@@ -156,7 +163,7 @@ Navegador ──HTTPS──▶ Nginx (TLS, cabeçalhos, limite de requisições)
                   etl/ (linha de comando): carga dos dados e geração dos fatores
 ```
 
-Princípios: E/S sempre assíncrona; trabalho de CPU sempre num *pool* de processos (contexto `forkserver`, uma thread de BLAS por worker, recriado se um worker morrer); nenhum endpoint de escrita (a carga de dados só roda por linha de comando); tempos-limite em ordem crescente (banco 18 s < proxy 20 s < cliente 25 s).
+Princípios: E/S sempre assíncrona; trabalho de CPU sempre num *pool* de processos (contexto `forkserver`, uma thread de BLAS por worker, recriado se um worker morrer); o modelo multinível roda num *pool* próprio, de um processo, que carrega o Julia uma vez, na subida da API, com os pacotes pré-compilados na imagem (nada é instalado em tempo de execução); nenhum endpoint de escrita (a carga de dados só roda por linha de comando); tempos-limite em ordem crescente (banco 18 s < proxy 20 s < cliente 25 s).
 
 ### 3.2 Modelo de dados
 
@@ -193,9 +200,10 @@ novos-fatores-violencia-letal/
 │   │   ├── dados_legado/      # dados versionados (parquet): base de 2010, série MVI 2008–2022, escores do TCC, centroides do IBGE
 │   │   └── main.py
 │   ├── migrations/            # migrações Alembic
+│   ├── julia/                 # projeto Julia do multinível (Project.toml e Manifest.toml versionados)
 │   ├── tests/                 # pytest, sem banco
 │   ├── scripts/               # reproduzir_2010.sh e scripts manuais (precisam de banco ou rede)
-│   ├── Dockerfile             # build multi-stage, debian-slim, usuário sem root
+│   ├── Dockerfile             # build multi-stage (Julia, dependências, runtime), debian-slim, usuário sem root
 │   ├── pyproject.toml, uv.lock, requirements.txt
 │   └── alembic.ini
 ├── frontend/                  # painel React + TypeScript (Etapa 6)
@@ -212,7 +220,7 @@ novos-fatores-violencia-letal/
 
 **Pré-requisitos:** Docker com o plugin `compose`, [uv](https://docs.astral.sh/uv/) e Python 3.12.
 
-1. **Variáveis de ambiente.** Crie um `.env` na raiz (não versionado) com `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DB_HOST` (`localhost` para rodar comandos no host), `DB_PORT` e, opcionalmente, `MAX_WORKERS_ML`, `EXPOR_DOCS` e `APP_BIND_IP`.
+1. **Variáveis de ambiente.** Crie um `.env` na raiz (não versionado) com `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DB_HOST` (`localhost` para rodar comandos no host), `DB_PORT` e, opcionalmente, `MAX_WORKERS_ML`, `EXPOR_DOCS`, `AQUECER_JULIA` (carrega o Julia na subida; padrão `true`) e `APP_BIND_IP`.
 2. **Certificado TLS local.** Veja [`infra/nginx/certs/README.md`](infra/nginx/certs/README.md).
 3. **Banco de dados.** Há dois caminhos, que levam ao mesmo resultado (schema e conteúdo idênticos, verificado):
    - **do zero, a partir dos dados versionados** (banco vazio):
@@ -238,10 +246,19 @@ novos-fatores-violencia-letal/
 ```bash
 cd backend
 uv sync                                         # ambiente idêntico ao uv.lock
-uv run pytest                                   # 200 testes, sem banco
+uv run pytest                                   # 232 testes, sem banco (os marcados `julia` se pulam sem o Julia)
 uv run ruff check src tests scripts migrations  # estilo
 uv run mypy src/novos_fatores_violencia         # tipagem estrita
 ```
+
+O modelo multinível, fora da imagem, precisa do Julia 1.12 e do projeto `backend/julia` instanciado uma vez (cerca de 75 s de pré-compilação):
+
+```bash
+juliaup add 1.12.6
+julia +1.12.6 --project=julia -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+```
+
+O worker usa o `julia` do PATH e esse projeto (ou `PYTHON_JULIACALL_EXE` e `PYTHON_JULIACALL_PROJECT`, juntos), sem o gerenciador de pacotes do juliacall: nada é resolvido nem instalado em tempo de execução.
 
 Mudanças no schema são feitas só por migração (`uv run alembic revision -m "..."`, `upgrade` e `downgrade` escritos à mão, conferidos com `uv run alembic check`). Depois de migrar, `./infra/postgres/gerar_schema.sh` atualiza o schema de referência em `.claude/schemas/schema.sql`; depois de mudar dados, `./infra/postgres/gerar_dump.sh` gera um novo dump (apague o anterior). Depois de uma carga de dados, reinicie o backend para esvaziar o cache.
 
@@ -267,6 +284,7 @@ Otimização do *random forest*: `uv run python -m novos_fatores_violencia.etl.o
 | `GET /api/pca/ajustes/{cod}` | Um ajuste com a variância explicada por fator e os coeficientes, cargas fatoriais, médias e desvios por indicador |
 | `GET /api/pca/ajustes/{cod}/diagnostico` | VIF (usual e sem intercepto) e correlações de Pearson das 18 variáveis e dos 5 fatores, na amostra do ajuste |
 | `POST /api/ml/regressao-linear` | OLS sobre os fatores da PCA, com transformação de y, covariância robusta, diagnósticos, IC 95%, AME na escala da taxa, replicação da Tabela 10, I de Moran dos resíduos e da taxa, observado × previsto e ressalvas; `ajuste_pca` escolhe o ajuste (padrão: o do ano) e `k_vizinhos`, os pesos espaciais (padrão: 5) |
+| `POST /api/ml/regressao-multinivel` | Modelo linear misto (MixedModels.jl, REML) sobre os fatores da PCA, municípios agrupados por UF (ou região); padrão = RLMM-BC do TCC. Efeitos fixos com IC, componentes de variância, BLUPs por grupo com IC, ICC dos modelos nulo e final, R² de Nakagawa, AME na escala da taxa, replicação da Tabela 10, diagnósticos de nível 1 e 2, I de Moran dos resíduos, validação cruzada nas partições comuns (com e sem o efeito do grupo) e observado × previsto |
 | `POST /api/ml/random-forest` | *Random forest* sobre os fatores de um ajuste, com hiperparâmetros do TCC (padrão), de uma otimização gravada ou informados: partição 94/6 do TCC, desempenho dentro e fora da amostra, importância por impureza e por permutação, dependência parcial (PDP), validação temporal, I de Moran dos resíduos fora da amostra e observado × previsto |
 | `GET /api/ml/random-forest/otimizacoes[/{cod}]` | Otimizações gravadas pela CLI, com o detalhe da CV aninhada e o ranking das configurações |
 | `POST /api/ml/selecao-variaveis` | Seleção de k indicadores com VIF ≤ limite (exaustiva, *forward*, *backward* ou substituição), ranking pelo critério (padrão: RMSE fora da amostra), OLS completo da melhor combinação e avaliação aninhada opcional |
@@ -280,7 +298,7 @@ Otimização do *random forest*: `uv run python -m novos_fatores_violencia.etl.o
 | pandas | Polars |
 | arquivos `.parquet` intermediários | PostgreSQL 17 + Alembic; carga por `COPY` com upsert idempotente |
 | `statsmodels.formula` (DataFrame do pandas) | `statsmodels.api` (arrays NumPy) |
-| `MixedLM` (statsmodels) | MixedModels.jl via juliacall (Etapa 5) |
+| `MixedLM` (statsmodels) | MixedModels.jl 5.14 (Julia 1.12) via juliacall, num *pool* de processo dedicado; o `MixedLM` fica como referência nos testes |
 | `statstests` | Shapiro-Francia reimplementado com SciPy, testado contra o `statstests` |
 | matplotlib + seaborn | React + TypeScript + Vite + ECharts (Etapa 6) |
 
@@ -289,6 +307,7 @@ Otimização do *random forest*: `uv run python -m novos_fatores_violencia.etl.o
 ## 4. Referências
 
 - Cliff, A. D.; Ord, J. K. 1981. *Spatial processes: models & applications*. Londres: Pion.
+- Johnson, P. C. D. 2014. Extension of Nakagawa & Schielzeth's R²GLMM to random slopes models. *Methods in Ecology and Evolution* 5(9): 944–946.
 - Kellstedt, P. M.; Whitten, G. D. 2018. *The fundamentals of political science research*. Cambridge University Press.
 - Nakagawa, S.; Schielzeth, H. 2013. A general and simple method for obtaining R² from generalized linear mixed-effects models. *Methods in Ecology and Evolution* 4(2): 133–142.
 - Ribeiro, E.; Cano, I. 2016. Vitimização letal e desigualdade no Brasil: evidências em nível municipal. *Civitas* 16(2): 285–305.
