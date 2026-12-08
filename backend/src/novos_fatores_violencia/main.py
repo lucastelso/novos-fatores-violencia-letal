@@ -19,8 +19,11 @@ from novos_fatores_violencia.core.database import get_db
 from novos_fatores_violencia.core.logger import logger
 from novos_fatores_violencia.core.process_pool import (
     MAX_WORKERS,
+    MAX_WORKERS_JULIA,
     encerrar_pool,
+    encerrar_pool_julia,
     iniciar_pool,
+    iniciar_pool_julia,
 )
 
 # Prefixo sob o qual o Nginx expõe a API. Precisa bater com o `location` do nginx.conf
@@ -39,11 +42,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # de ML submete uma única tarefa ao pool (folds e repetições rodam dentro dela)
     app.state.ml_semaphore = asyncio.Semaphore(MAX_WORKERS)
     logger.info(f"ProcessPool iniciado com {MAX_WORKERS} workers.")
+    # Pool Julia (multinível): exceção ao pool único, com semáforo próprio
+    iniciar_pool_julia(aquecer=settings.AQUECER_JULIA)
+    app.state.julia_semaphore = asyncio.Semaphore(MAX_WORKERS_JULIA)
 
     yield
 
+    encerrar_pool_julia()
     encerrar_pool()
-    logger.info("ProcessPool encerrado.")
+    logger.info("ProcessPool e pool Julia encerrados.")
 
 
 app = FastAPI(

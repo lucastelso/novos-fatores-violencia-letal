@@ -26,6 +26,8 @@ for _variavel, _valor in {
     "POSTGRES_DB": "teste",
     "DB_HOST": "banco-de-teste.invalid",
     "DB_PORT": "5432",
+    # O lifespan dos testes de API não carrega o Julia (só os testes do multinível)
+    "AQUECER_JULIA": "false",
 }.items():
     os.environ[_variavel] = _valor
 

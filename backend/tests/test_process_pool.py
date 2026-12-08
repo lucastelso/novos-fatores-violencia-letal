@@ -9,6 +9,10 @@ from concurrent.futures.process import BrokenProcessPool
 import pytest
 
 from novos_fatores_violencia.core import process_pool
+from novos_fatores_violencia.workers.multinivel_workers import (
+    inicializar_worker_julia,
+    worker_multinivel,
+)
 from novos_fatores_violencia.workers.regressao_workers import worker_ols_treinamento
 
 
@@ -27,7 +31,7 @@ def test_modulos_pre_carregados_existem_e_contem_os_workers() -> None:
     # errado só faria cada worker novo voltar a pagar o import no primeiro uso
     for modulo in process_pool.MODULOS_DOS_WORKERS:
         importlib.import_module(modulo)
-    despachadas = {worker_ols_treinamento}
+    despachadas = {worker_ols_treinamento, worker_multinivel, inicializar_worker_julia}
     assert {f.__module__ for f in despachadas} <= set(process_pool.MODULOS_DOS_WORKERS)
 
 
@@ -79,3 +83,20 @@ def test_encerrar_pool_e_idempotente() -> None:
     with pytest.raises(RuntimeError):
         process_pool.obter_pool()
     process_pool.encerrar_pool()
+
+
+def test_importar_o_worker_julia_nao_carrega_o_julia() -> None:
+    # O forkserver pré-importa multinivel_workers: se o import carregasse o Julia, todo
+    # worker (do pool comum inclusive) nasceria com ele. O Julia só entra pelo initializer
+    import subprocess
+    import sys
+
+    codigo = (
+        "import sys; import novos_fatores_violencia.workers.multinivel_workers; "
+        "print('juliacall' in sys.modules)"
+    )
+    saida = subprocess.run(
+        [sys.executable, "-c", codigo], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+    assert saida == "False"
