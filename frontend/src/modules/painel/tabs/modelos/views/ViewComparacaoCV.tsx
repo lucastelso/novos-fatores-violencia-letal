@@ -92,6 +92,7 @@ export function ViewComparacaoCV({ contexto, filtros, definirFiltros }: PropsVie
             <Seletor rotulo="Modelo no gráfico de dispersão" valor={Math.min(selecionado, r.resultados.length - 1)} largura="w-72" opcoes={graficos.categorias.map((c, i) => ({ valor: i, rotulo: c }))} aoMudar={setSelecionado} />
           </div>
           <TabelaSimples
+            colunasTexto={[1]}
             cabecalho={['Modelo', 'Especificação', 'R² dentro', 'R² fora (folds)', 'RMSE fora', 'MAE fora', 'R² empilhado']}
             linhas={r.resultados.map(x => [
               NOME_MODELO[x.modelo] ?? x.modelo,

@@ -347,3 +347,107 @@ export interface Comparacao {
   resultados: ResultadoComparado[];
   ressalvas: string[];
 }
+
+// ---------------------------------------------------------------- seleção de variáveis (schema_selecao.py)
+
+export type MetodoSelecao = 'exaustivo' | 'forward' | 'backward' | 'substituicao';
+export type CriterioSelecao = 'rmse_cv' | 'aic' | 'bic' | 'r2_ajustado';
+
+export interface PayloadSelecao {
+  ano_referencia: number;
+  pop_minima: number;
+  /** Ausente: as 18 variáveis da PCA (padrão do backend). */
+  candidatas?: string[];
+  n_variaveis: number;
+  vif_maximo: number;
+  metodo: MetodoSelecao;
+  criterio: CriterioSelecao;
+  transformation: Transformacao;
+  top: number;
+  avaliacao_aninhada: boolean;
+}
+
+export interface CombinacaoAvaliada {
+  posicao: number;
+  variaveis: string[];
+  vif: Record<string, number>;
+  vif_max: number;
+  atende_vif: boolean;
+  r_quadrado: number;
+  r_quadrado_ajustado: number;
+  aic: number;
+  bic: number;
+  rmse_cv: number;
+  rmse_cv_dp: number;
+  r_quadrado_cv: number;
+}
+
+export interface PassoSelecao {
+  acao: 'entra' | 'sai' | 'sai_vif' | 'troca';
+  variavel: string | null;
+  sai: string | null;
+  entra: string | null;
+  criterio: number | null;
+  vif: number | null;
+}
+
+export interface ResultadoSelecao {
+  metodo: string;
+  criterio: string;
+  n_variaveis: number;
+  vif_maximo: number;
+  transformacao_y: string;
+  n_candidatas: number;
+  n_avaliadas: number;
+  n_rejeitadas_vif: number;
+  ranking: CombinacaoAvaliada[];
+  caminho: PassoSelecao[];
+  aninhada: {
+    rmse_media: number;
+    rmse_dp: number;
+    r_quadrado_media: number;
+    r_quadrado_dp: number;
+    por_fold: { variaveis: string[]; mse: number; rmse: number; mae: number; r_quadrado: number; corr_quadrado: number }[];
+  } | null;
+  ols_melhor: ResultadoOLS | null;
+  amostra: Comparacao['amostra'];
+  ressalvas: string[];
+}
+
+// ---------------------------------------------------------------- otimizações do RF (schema_rf.py)
+
+export interface OtimizacaoRF {
+  cod_otimizacao: string;
+  ano_dados: number;
+  especificacao: string;
+  pop_minima: number;
+  n_amostra: number;
+  n_iter: number;
+  semente: number;
+  melhores_hiperparametros: Record<string, unknown>;
+  r2_cv_completo: number;
+  rmse_cv_completo: number;
+  r2_externo_media: number;
+  r2_externo_dp: number;
+  rmse_externo_media: number;
+  versao_sklearn: string;
+  duracao_s: number;
+  eh_padrao: boolean;
+  criado_em: string;
+}
+
+/** `resultado` é um dict no backend; tipado aqui pelo que a CLI grava (otimizacao_rf.py). */
+export interface DetalheOtimizacaoRF extends OtimizacaoRF {
+  espaco_busca: Record<string, unknown>;
+  resultado: {
+    cv_completo?: { rmse: number; r_quadrado: number };
+    externo?: {
+      r_quadrado_media: number;
+      r_quadrado_dp: number;
+      rmse_media: number;
+      rmse_dp: number;
+      por_fold: { fold: string; rmse: number; mae: number; r_quadrado: number; hiperparametros: Record<string, unknown> }[];
+    };
+    ranking?: { posicao: number; rmse_media: number; rmse_dp: number; r_quadrado_media: number; hiperparametros: Record<string, unknown> }[];
+  };
+}

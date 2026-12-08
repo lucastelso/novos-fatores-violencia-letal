@@ -11,7 +11,7 @@ import { OverlayCarregandoPainel } from '../../../../../shared/components/estado
 import { linhaMoran } from '../../../../../shared/components/estatistica/testes';
 import { Bloco, GradeMetricas, ListaRessalvas, TabelaSimples, TabelaTestes } from '../../../../../shared/components/estatistica/Tabelas';
 import { fmt, fmtPct } from '../../../../../shared/utils/formatadores';
-import { useRandomForest } from '../../../api/consultas';
+import { useOtimizacaoRF, useOtimizacoesRF, useRandomForest } from '../../../api/consultas';
 import { FATORES_PCA, nomeFator } from '../../../schemas/comum.schema';
 import type { PayloadRF } from '../../../schemas/modelos.schema';
 import type { PropsView } from './tipos';
@@ -90,6 +90,11 @@ export function ViewRandomForest({ contexto, filtros, definirFiltros }: PropsVie
 
   const sobreposicao = consulta.isFetching && <OverlayCarregandoPainel classeSpinner="text-amber-400" />;
   const espacial = r?.fora_amostra.autocorrelacao_espacial;
+  // Otimizações gravadas pela CLI (CV aninhada); o detalhe é o da padrão do ano
+  const otimizacoes = useOtimizacoesRF();
+  const padrao = otimizacoes.data?.find(o => o.eh_padrao && o.ano_dados === contexto.ano) ?? null;
+  const detalhe = useOtimizacaoRF(padrao?.cod_otimizacao ?? null);
+  const externo = detalhe.data?.resultado.externo;
 
   return (
     <div className="space-y-6">
@@ -204,6 +209,53 @@ export function ViewRandomForest({ contexto, filtros, definirFiltros }: PropsVie
       >
         {graficos && <Grafico opcao={graficos.temporal} rotulo="R² do modelo de 2010 contra a taxa de cada ano" />}
       </PainelGrafico>
+
+      {otimizacoes.data && otimizacoes.data.length > 0 && (
+        <Bloco titulo="Otimização dos hiperparâmetros (busca aleatória com validação cruzada aninhada, gravada pela linha de comando)">
+          <TabelaSimples
+            colunasTexto={[2]}
+            cabecalho={['Otimização', 'Ano', 'Especificação', 'Configurações', 'R² fora (folds externos)', 'R² da CV da escolha', 'Duração']}
+            linhas={otimizacoes.data.map(o => [
+              `${o.cod_otimizacao}${o.eh_padrao ? ' (padrão)' : ''}`,
+              o.ano_dados,
+              o.especificacao,
+              o.n_iter,
+              `${fmt(o.r2_externo_media, 3)} ± ${fmt(o.r2_externo_dp, 3)}`,
+              fmt(o.r2_cv_completo, 3),
+              `${fmt(o.duracao_s / 60, 1)} min`,
+            ])}
+            rodape="O R² dos folds externos estima o procedimento inteiro (a escolha refeita sem ver o teste); o da CV da escolha é otimista, porque a mesma CV escolheu a configuração."
+          />
+          {externo && (
+            <div className="grid gap-4 lg:grid-cols-2 mt-4">
+              <TabelaSimples
+                cabecalho={['Fold externo', 'R²', 'RMSE', 'max_features', 'min_samples_leaf', 'ccp_alpha']}
+                linhas={externo.por_fold.map(f => [
+                  f.fold.replace('externo_', ''),
+                  fmt(f.r_quadrado, 3),
+                  fmt(f.rmse, 2),
+                  String(f.hiperparametros.max_features ?? '-'),
+                  String(f.hiperparametros.min_samples_leaf ?? '-'),
+                  typeof f.hiperparametros.ccp_alpha === 'number' ? fmt(f.hiperparametros.ccp_alpha, 3) : '-',
+                ])}
+                rodape="Cada fold externo escolheu uma configuração diferente: a superfície de desempenho é plana."
+              />
+              <TabelaSimples
+                cabecalho={['#', 'RMSE (média ± dp)', 'R²', 'n_estimators', 'max_depth', 'max_features']}
+                linhas={(detalhe.data?.resultado.ranking ?? []).slice(0, 5).map(c => [
+                  c.posicao,
+                  `${fmt(c.rmse_media, 3)} ± ${fmt(c.rmse_dp, 2)}`,
+                  fmt(c.r_quadrado_media, 3),
+                  String(c.hiperparametros.n_estimators ?? '-'),
+                  String(c.hiperparametros.max_depth ?? '-'),
+                  String(c.hiperparametros.max_features ?? '-'),
+                ])}
+                rodape="As cinco melhores configurações na CV do conjunto completo."
+              />
+            </div>
+          )}
+        </Bloco>
+      )}
 
       {r && (
         <Bloco titulo="Ressalvas">
