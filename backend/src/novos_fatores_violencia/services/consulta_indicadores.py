@@ -121,6 +121,39 @@ class IndicadoresBase(FetchFromDB):
             params={'ano': ano, 'pop_minima': pop_minima}
         )
 
+    async def mapa_indicador(self, indicador: str, ano: int = 2010) -> pl.DataFrame:
+        """
+        Valor de um indicador em cada município no ano (base do mapa coroplético), com a
+        população residente do mesmo ano, se houver (nula fora dos anos de Censo), para
+        destacar a amostra. Só três colunas: nome e UF vêm da malha do próprio frontend.
+        Indicador fora de dim_indicadores: EntradaInvalida (422).
+        """
+        await self._exigir_indicadores([indicador])
+        query = """
+            SELECT
+                mun.cod_ibge,
+                fato.valor_indicador AS valor,
+                pop.valor_indicador AS populacao
+            FROM fato_indicadores_brutos AS fato
+            JOIN dim_indicadores AS ind
+                ON ind.id_dim_indicador = fato.id_dim_indicador
+            JOIN dim_municipios AS mun
+                ON mun.id_dim_municipio = fato.id_dim_municipio
+            LEFT JOIN (
+                SELECT f.id_dim_municipio, f.valor_indicador
+                FROM fato_indicadores_brutos AS f
+                JOIN dim_indicadores AS i ON i.id_dim_indicador = f.id_dim_indicador
+                WHERE i.cod_indicador = 'pop_total_residente' AND f.ano_referencia = :ano
+            ) AS pop
+                ON pop.id_dim_municipio = fato.id_dim_municipio
+            WHERE ind.cod_indicador = :indicador
+            AND fato.ano_referencia = :ano
+            ORDER BY mun.cod_ibge;
+        """
+        return await self.fetch_as_polars(
+            query_sql=query, params={"indicador": indicador, "ano": ano}
+        )
+
     async def comparar_indicadores(
             self,
             indicador_1: str,

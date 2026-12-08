@@ -11,6 +11,7 @@ from novos_fatores_violencia.schemas.schema_dashboard import (
     CompararIndicadores,
     EstatisticasIndicador,
     ListaIndicadores,
+    ValorMunicipio,
 )
 from novos_fatores_violencia.services.consulta_indicadores import UnidadeAgrupamento
 
@@ -57,6 +58,29 @@ async def get_agregar_indicador(
             lambda: repo.agregar_indicador(
                 unidade_agrupamento=unidade_agrupamento, pop_minima=pop_minima, ano=ano
             ),
+        )
+    )
+    return {"status": "sucesso", "dados": df.to_dicts()}
+
+
+@router.get(
+    "/mapa-indicador",
+    summary="Valor de um indicador em cada município (mapa coroplético)",
+    response_model=APIResponse[ValorMunicipio],
+)
+async def get_mapa_indicador(
+    repo: IndicadoresRepoDep,
+    indicador: Annotated[str, Query(max_length=50, description="Código do indicador")] = "taxa_mvi",
+    ano: Ano = 2010,
+) -> dict[str, Any]:
+    """
+    Um indicador em todos os municípios com o dado no ano (código IBGE, valor e população
+    do mesmo ano, se houver). Indicador fora de dim_indicadores responde 422.
+    """
+    df = await com_erros_http(
+        CACHE_DASHBOARD.obter(
+            ("mapa", indicador, ano),
+            lambda: repo.mapa_indicador(indicador=indicador, ano=ano),
         )
     )
     return {"status": "sucesso", "dados": df.to_dicts()}

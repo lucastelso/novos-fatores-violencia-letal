@@ -28,6 +28,12 @@ class AgregarIndicador(BaseModel):
     nome_indicador: str
     valor_agregado: float
 
+class ValorMunicipio(BaseModel):
+    """Um indicador num município (mapa); a população é a do mesmo ano, se houver."""
+    cod_ibge: int
+    valor: float
+    populacao: float | None = None
+
 class CompararIndicadores(BaseModel):
     """Resposta padrão para a comparação de dois indicadores pela api"""
     unidade: str
