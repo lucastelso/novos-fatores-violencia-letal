@@ -1,6 +1,6 @@
 # Estado atual do projeto
 
-> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **08/12/2026, Etapa 5 do plano: multinível com MixedModels.jl (branch `feat/multinivel`, alterações ainda não commitadas: ver §8)** (ver §1 e o Changelog).
+> **Documento vivo.** Primeira versão: 21/10/2026, sobre `main @ 7d4b8f0` mais as alterações não commitadas do working tree. Última atualização: **08/12/2026, Etapa 6 do plano: frontend (branch `feat/frontend`, alterações ainda não commitadas: ver §8); a Etapa 5 (multinível) entrou em `main` no merge `a7769e7`** (ver §1 e o Changelog).
 >
 > **Papel.** Este é o **retrato verificado** do projeto. O **plano** (fases, tarefas, checkboxes) é o [`diagnostico_e_roadmap.md`](diagnostico_e_roadmap.md). Os IDs de dívida da §6 (A1, M2…) são deste documento; as tarefas (2.6b, 1.10…) são do roadmap.
 >
@@ -14,7 +14,9 @@
 
 ## 1. Resumo e ponto de parada
 
-**Agora (08/12/2026, Etapa 5, branch `feat/multinivel`):** o RLMM-BC do TCC tem rota própria (`POST /api/ml/regressao-multinivel`), ajustada pelo MixedModels.jl 5.14.0 (Julia 1.12.6) num pool de processos dedicado, de um worker, que carrega o Julia na subida da API. O projeto Julia (`backend/julia`) é versionado e pré-compilado na imagem, que passou a `python:3.12-slim-trixie` (OpenSSL 3.5, exigido pelo juliacall com o Julia 1.12). O modelo reproduz o notebook legado em todas as referências (efeitos fixos, Σ, σ², log-verossimilhança, diagnósticos de nível 1 e 2) e o PDF (ICC, Tabelas 9 e 10). Achados em §4.4: fora da amostra, com o BLUP da UF, R² 0,39 (0,47 sem a inclinação aleatória de Emprego), acima do RF (0,22), mas só com os efeitos fixos, −0,05: o desempenho vem da UF, não dos fatores; o intercepto de UF leva o I de Moran dos resíduos de 0,46 para 0,13; o R² de Nakagawa é 0,215/0,513, e não 0,213/0,517 como registrado antes. São 232 testes. As alterações estão no working tree, à espera da aprovação dos commits (§8).
+**Agora (08/12/2026, Etapa 6, branch `feat/frontend`):** o painel público está no ar em `https://localhost:8444/app/` (a raiz redireciona para ele). É um SPA em React 19 + TypeScript + Vite 8, a partir do `templates-stack` sem as partes de autenticação, com abas de visão geral, descritivas, comparação de indicadores, PCA e modelos (OLS, multinível, random forest e comparação na validação cruzada). Cada modelo mostra o y × ŷ com a reta identidade e, ao lado, as métricas e todos os testes; todo gráfico tem uma visão em tabela. Contra corrida e inconsistência: filtros e abas na URL, validados contra o que a API informa; a troca de filtro cancela a requisição anterior; cada resultado carrega os parâmetros com que foi pedido, e a tela rotula por eles. O container do frontend (31,6 MB) é um nginx sem root. A navegação foi verificada no Firefox headless: todas as abas, sem erro no console, com os números de 2010 iguais aos dos testes do backend (§7.1). Faltam o mapa (dependência nova a decidir), 2010 × 2022 (depende de 2022) e as telas de seleção de variáveis e de otimizações do RF.
+
+**Na Etapa 5 (08/12/2026, merge `a7769e7`):** o RLMM-BC do TCC tem rota própria (`POST /api/ml/regressao-multinivel`), ajustada pelo MixedModels.jl 5.14.0 (Julia 1.12.6) num pool de processos dedicado, de um worker, que carrega o Julia na subida da API. O projeto Julia (`backend/julia`) é versionado e pré-compilado na imagem, que passou a `python:3.12-slim-trixie` (OpenSSL 3.5, exigido pelo juliacall com o Julia 1.12). O modelo reproduz o notebook legado em todas as referências (efeitos fixos, Σ, σ², log-verossimilhança, diagnósticos de nível 1 e 2) e o PDF (ICC, Tabelas 9 e 10). Achados em §4.4: fora da amostra, com o BLUP da UF, R² 0,39 (0,47 sem a inclinação aleatória de Emprego), acima do RF (0,22), mas só com os efeitos fixos, −0,05: o desempenho vem da UF, não dos fatores; o intercepto de UF leva o I de Moran dos resíduos de 0,46 para 0,13; o R² de Nakagawa é 0,215/0,513, e não 0,213/0,517 como registrado antes. São 232 testes. As alterações estão no working tree, à espera da aprovação dos commits (§8).
 
 **Na Etapa 4, fim (07/12/2026, branch `feat/autocorrelacao-espacial`):** os centroides municipais do IBGE entraram no banco (migração `0007`, `etl.carga_centroides`), e o OLS e o Random Forest passaram a devolver o I de Moran dos resíduos (pesos kNN, k = 5 por padrão e ajustável no payload; teste analítico de Cliff e Ord nos resíduos de OLS, permutação na taxa e nos resíduos fora da amostra do RF). Achado em §4.10: a taxa de MVI de 2010 é aglomerada no espaço (I = 0,57), e os resíduos do RLM-BC quase não perdem essa estrutura (I = 0,46; z = 14): o pressuposto de erros independentes não se sustenta. Efeitos fixos de UF levam o I a 0,13, ainda significativo. São 200 testes. As alterações estão no working tree, à espera da aprovação dos commits (§8).
 
@@ -133,9 +135,7 @@ flowchart LR
     mls["services/multinivel_service.py"] -->|"executar_no_pool_julia"| pj["pool Julia (1 worker)"]
     pj --> wm["workers/multinivel_workers.py → juliacall → multinivel.jl (MixedModels.jl)"]
 
-    fe["frontend/ · só .gitkeep"]
-
-    style fe stroke-dasharray: 5 5
+    ngx -->|"/app/* · CSP própria; /app/assets/ imutável"| fe["frontend · nginx sem root :8080<br/>SPA React (Vite) em /app/"]
 ```
 
 ### 2.2 Camadas
@@ -179,7 +179,10 @@ flowchart LR
   - O compose sobe `postgres`, `backend` (com healthcheck em `/api/health`) e `nginx`, com as portas presas a `${APP_BIND_IP:-127.0.0.1}`.
   - O nginx carrega `snippets/cabecalhos_seguranca.conf` em toda location, com CSP por location, gzip, `client_max_body_size 1m`, timeouts em ordem (18 s < 20 s < 25 s) e rate limit de 10 r/s na API e 1 r/s em `/api/ml/`.
   - Certificado local `local.pem`/`local-key.pem`, gerado em cada máquina (§7.1).
-- **Frontend:** inexistente (`frontend/.gitkeep`).
+- **Frontend** (`frontend/`, desde 08/12): SPA React 19 + TypeScript (estrito) + Vite 8 + TanStack Query 5 + ECharts 6 + Tailwind 4, servido em `/app/`.
+  - `src/core/`: `config.ts` (`API_BASE_URL = '/api'`), `api/client.ts` (axios, timeout de 25 s, sem cookie nem 401), `hooks/useParametrosUrl.ts` (estado na URL, validado).
+  - `src/shared/`: tema e construtores do ECharts (paleta validada pela skill de visualização: CVD, contraste e luminosidade sobre os fundos usados), `Grafico` (registro modular), `PainelGrafico` (alternância gráfico/tabela), controles, tabelas estatísticas (coeficientes, testes com leitura a 5%, métricas, ressalvas), layouts.
+  - `src/modules/painel/`: `schemas/` (espelho dos Pydantic), `api/` (funções com `signal` e hooks de consulta que devolvem `{parametros, dados}`), `pages/PainelPage.tsx` (abas, ano e ajuste da PCA na URL) e `tabs/` (visão geral, descritivas, comparação, PCA, modelos com as vistas OLS, multinível, RF e CV). As abas com gráficos carregam sob demanda (o ECharts só baixa quando uma delas abre).
 
 ### 2.3 Stack e versões fixadas hoje
 
@@ -190,6 +193,7 @@ flowchart LR
 | PostgreSQL | 17.10 (`postgres:17-bookworm`) | tag, sem digest |
 | nginx | 1.31.3 (`nginx:alpine`) | tag flutuante |
 | uv no build | `ghcr.io/astral-sh/uv:0.11.26` | fixado (GNOME) |
+| Frontend | React 19.3, TypeScript 5.9, Vite 8.4, TanStack Query 5.108, ECharts 6.1 (echarts-for-react 3.1), Tailwind 4.3, react-router 7.18, axios 1.22, zustand 5.1; Node 22 no build; `nginxinc/nginx-unprivileged:alpine-slim` (nginx 1.31.7) no runtime | `frontend/package-lock.json` versionado (`npm ci` no build); imagens por tag |
 | Julia | 1.12.6 no host (juliaup, canal `release`) e na imagem (tarball oficial com sha256 no `Dockerfile`); MixedModels 5.14.0, StatsModels 0.7.10, PythonCall 0.9.35 (o par do juliacall 0.9.35) | `backend/julia/Project.toml` (compat) e `Manifest.toml` versionados; na imagem, pré-compilados com `JULIA_CPU_TARGET` multi-alvo em `/opt/julia_depot` (380 MB; `/opt/julia`, 1,0 GB; imagem de 1,34 para 3,21 GB) |
 | Dependências Python | `backend/requirements.txt` (gerado por `uv pip compile`): fastapi 0.141.1, starlette 1.6.0, uvicorn 0.52.4, pydantic 2.13.4, pydantic-settings 2.15.0, sqlalchemy 2.0.52, psycopg 3.3.4 (binary 3.3.4, pool 3.3.1), alembic 1.19.1, polars 1.43.2, pyarrow 25.0.1, numpy 2.5.2, scipy 1.18.1, scikit-learn 1.9.0, statsmodels 0.14.6, juliacall 0.9.35 (juliapkg 0.1.26), httpx 0.28.1 e **pandas 3.0.5 (transitiva via statsmodels)** | `==` sem hashes; o `.venv` bate 100% com o arquivo (verificado). O `backend/uv.lock` fixa as mesmas versões de runtime (conferido com `uv lock --check` em 23/11). O `threadpoolctl` 3.6.0 é dependência direta no `pyproject.toml` e no `requirements.txt` |
 | Dev | pytest 9.1.1, pytest-asyncio 1.4.0, ruff 0.17.1, mypy 2.4.0 (versões atuais no PyPI em 21/10/2026) | grupo `dev` do `pyproject.toml`, fixado no `uv.lock` e instalado no `.venv`. O hook do Claude Code ainda usa o ruff do sistema (0.16.8) |
@@ -403,6 +407,7 @@ Loadings e variância explicada na amostra de 282 (verificados):
 - **O desempenho vem da UF, não dos fatores.** Fora da amostra, com o BLUP da UF do treino, o RLMM-BC tem R² de 0,39 (0,47 sem a inclinação aleatória), acima do RF do TCC (0,22) e da RLM (0,11) nas mesmas partições (§4.6). Só com os efeitos fixos, o mesmo modelo prevê pior que a média do fold (−0,05). Dentro da amostra, o ŷ marginal tem R² 0,066 na escala da taxa, contra 0,593 do condicional. A comparação com o RF não é entre métodos com a mesma informação: o RF não recebe a UF.
 - **A inclinação aleatória de Emprego piora a previsão** (0,394 ± 0,152 contra 0,465 ± 0,058) e quase não muda o ajuste dentro da amostra (corr² 0,617 contra 0,605). Com 27 UFs, a variância da inclinação (0,040) é mal identificada; o ajuste não é singular. Teste formal da inclinação (razão de verossimilhança na fronteira) **não feito**.
 - **Dependência espacial.** O intercepto de UF absorve a maior parte da autocorrelação dos resíduos: I = 0,132 contra 0,460 na RLM-BC (§4.10), perto do 0,127 do exploratório com efeitos fixos de UF. O que sobra é significativo e estável em k (0,151; 0,132; 0,126; 0,082 com k = 4, 5, 6 e 8). Os resíduos marginais (y − Xβ) guardam a estrutura inteira (I = 0,576).
+- **Por que juliacall com arrays, sem Arrow nem DataFrames.** O Julia roda dentro do processo do worker Python (juliacall carrega a `libjulia`; o PID é o mesmo), e a fronteira entre as linguagens já não copia: um array do numpy chega ao Julia como `PyArray` sobre o mesmo buffer (mesmo endereço; uma alteração no Julia aparece no numpy), e um array do Julia vira numpy pelo protocolo de buffer, também no mesmo endereço (verificado em 08/12). O Arrow não melhoraria isso e tornaria o caminho pior: o `Arrow.Table` do Arrow.jl lê o formato IPC (arquivo, bytes ou IO, segundo a docstring de `src/table.jl`), então a tabela do pyarrow teria de ser serializada antes (uma cópia), e o `DataFrame(...)` por cima copia as colunas de novo por padrão; passada direto pelo juliacall, uma `pyarrow.Table` chega ao Julia como `Matrix{Float64}`, sem nomes de coluna (verificado), o que mostra que o esboço antigo (`Arrow.Table(tabela_python)`) não funcionaria como escrito. O volume também não justifica: a entrada é de 15 kB (282 × 5 em float64, mais y e grupos) e o MixedModels monta as próprias matrizes do modelo de qualquer forma; o ajuste leva 0,87 ms e a conversão da saída para numpy, 0,07 ms. O resultado (cerca de 64 kB, coeficientes, BLUPs, previsões) cruza do worker para o processo da API por pickle, uma cópia que nenhum formato em memória evitaria sem memória compartilhada entre processos. Ficaram de fora duas dependências Julia grandes (Arrow.jl e DataFrames.jl), menos tempo de pré-compilação e menos memória no worker (diferença não medida). O MixedModels aceita qualquer tabela do Tables.jl, e um NamedTuple de vetores é uma. O Arrow passaria a valer a pena para tabelas grandes ou com texto e nulos trocadas entre processos ou linguagens por arquivo, o que não é o caso aqui.
 - **Tempo e memória.** No worker já aquecido, a requisição completa (modelo final, nulo, 15 folds, diagnósticos e Moran) leva cerca de 1 s nesta máquina; a carga do Julia e a compilação dos ajustes (initializer), cerca de 14 s, feitas na subida da API (`AQUECER_JULIA`).
 
 **Grupos:** são 27 UFs. AC, DF e RR têm 1 município cada; PI e RO têm 2. Os BLUPs dessas UFs são encolhidos para zero, e a variância da inclinação por UF fica mal identificada.
@@ -658,7 +663,8 @@ E[I] ≈ −0,0098 nos resíduos; todos os z analíticos entre 13,4 e 15,0 (p < 
 | `backend/pyproject.toml` | Metadados, dependências com `>=`, grupo `dev`, ruff (`select = E, F, I, UP`; line-length 100), mypy estrito com plugin do pydantic e overrides de stubs, pytest. |
 | `backend/requirements.txt` | Lock gerado por `uv pip compile`, sem hashes e sem as dependências de dev; alimenta a imagem. |
 | `backend/uv.lock` | Lock do uv: runtime idêntico ao `requirements.txt`, mais as ferramentas de dev. |
-| `docker-compose.yml` | Sobe nginx, postgres e backend (healthcheck em `/api/health`), com portas em `${APP_BIND_IP:-127.0.0.1}`; o serviço de frontend está comentado. |
+| `docker-compose.yml` | Sobe nginx, postgres, backend (healthcheck em `/api/health`) e frontend, com portas em `${APP_BIND_IP:-127.0.0.1}`. |
+| `frontend/` | Painel React (§2.2): `Dockerfile` (build com Node 22, estáticos no nginx sem root), `nginx-spa.conf` (SPA, 404 em asset ausente), `.dockerignore` em lista branca. |
 | `infra/nginx/nginx.conf` + `snippets/` | TLS, cabeçalhos de segurança por location, CSP, gzip, rate limit (API e `/api/ml/`) e proxy de `/api`. |
 | `infra/nginx/certs/` (ignorado, exceto o README) | `local.pem` e `local-key.pem`, gerados em cada máquina (§7.1). Os antigos `certificado.crt`/`chave.key` do KDE não são mais usados e podem ser apagados. |
 | `infra/postgres/backup_*.dump` | Dump de 07/12, 17:21 (migração 0007, com os centroides). Antes: dump de 06/12, 20:46 (formato custom do pg_dump, migração 0005, com `legado_2010`, `pca_2010` e `pca_2010_taxa_pea`). |
@@ -784,6 +790,12 @@ cd ..
 
 # Stack completa
 docker compose up -d --build backend nginx        # backend healthy; log: "ProcessPool iniciado com 4 workers"
+# Frontend (desde 08/12)
+cd frontend && npm ci                              # instala pelo package-lock.json versionado
+npm run lint && npm run typecheck && npm run build # → limpos
+npm run dev                                        # http://localhost:5173/app/, com /api repassado à stack local
+docker compose up -d --build frontend && docker compose restart nginx   # painel em https://localhost:8444/app/
+
 # Smoke test pelo nginx (curl é negado nas permissões do Claude; httpx com verify=False):
 #   GET  https://localhost:8444/api/health                       → 200, "banco": "ok" (06/12)
 #   GET  /api/dashboard/* repetido                               → 1ª chamada 12–142 ms, 2ª 2–40 ms (cache, 06/12)
@@ -837,6 +849,15 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 #   POST ... {"ano_referencia":2022} → 404; {"features_x":["fator_populacao"]} (Emprego aleatório sem o fixo) → 422
 #   POST /api/ml/regressao-linear {} → R² 0,2288; POST /api/ml/random-forest {} → R² fora 0,221 (inalterados)
 #   docker stats: backend 1,1 GiB (API, 4 workers do pool comum e o worker Julia)
+# Acrescentados em 08/12 (frontend):
+#   GET / → 302, Location /app/ (relativo); GET /app/ → 200, CSP própria, no-cache, X-Frame-Options
+#   GET /app/assets/<js> → 200, gzip, "public, max-age=31536000, immutable"; asset inexistente → 404
+#   GET /app/modelos?x=1 → 200 (rota do SPA devolve o index.html)
+#   Firefox 161 headless (WebDriver BiDi, perfil temporário, driver no scratchpad, sem dependência nova):
+#   todas as abas e sub-abas renderizam, sem erro no console; números iguais aos dos testes do backend
+#   (282 municípios, média 31,61; PCA = Tabelas 5 e 7; OLS sem transformação R² 0,212 e β = notebook;
+#   multinível ICC 35,0%/36,3%, Nakagawa 0,215/0,513, R² fora 0,394, só intercepto 0,465; RF 0,734/0,221/0,430;
+#   CV = §4.6); link com ajuste e transformação inexistentes cai nos padrões; rota desconhecida → 404 do SPA
 #   Na imagem, como appuser: Julia carregado dos caches de /opt/julia_depot (nada em /tmp/julia_depot/compiled),
 #        initializer em 16,6 s, pico de RSS 1,06 GB no processo do worker; /opt/julia_depot e /app sem escrita
 ```
@@ -858,10 +879,22 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
 - Pendências abertas
 -->
 
-### 2026-12-08 (Etapa 5: multinível, branch `feat/multinivel`)
+### 2026-12-08 (Etapa 6: frontend, branch `feat/frontend`)
+
+- **Início:** os seis commits da Etapa 5, aprovados pelo autor, entraram em `main` pelo merge `--no-ff` `a7769e7` (sem push). Antes, cada commit de código foi testado sozinho numa worktree descartável: os dois primeiros falhavam porque o teste do motor importava o schema da API, que estava no commit seguinte; a branch, só local, foi refeita com o schema no commit do motor (árvore final idêntica) e os três passaram (218, 219 e 232 testes). Branch nova `feat/frontend` a partir de `a7769e7`.
+- **Alterações (sem commits, à espera da aprovação do autor):**
+  - `frontend/` a partir do `templates-stack` (`824e395`), sem `core/auth`, `Hub`, `CardBloqueavel`, worker ELK e `elkjs`; `package-lock.json` versionado;
+  - módulo `painel` (schemas, API, página e abas), tema do ECharts com a paleta validada e grade sólida, construtores de gráfico (y × ŷ, resíduos, Q-Q, barras com erro, intervalos), tabelas estatísticas e controles;
+  - `frontend/Dockerfile`, `nginx-spa.conf`, `.dockerignore`; serviço `frontend` no compose; `location = /`, `/app/` e `/app/assets/` no `nginx.conf`.
+- **Verificado:** `npm run lint`, `npm run typecheck` e `npm run build` limpos; imagem de 31,6 MB; rotas e cabeçalhos pelo nginx; navegação real no Firefox headless em todas as abas (§7.1). Corrigido no caminho: o redirect da raiz perdia a porta (agora relativo), o fundo decorativo alargava a página, eixos com ponto decimal, linhas quebradas nas tabelas de testes e a escala do R² da comparação achatada pelo Log-RLM (eixo limitado a [−1; 1], com aviso).
+- **Justificativa registrada (pergunta do autor):** por que o multinível passa os dados pelo juliacall como arrays, sem Arrow nem DataFrames (§4.4, com as medições).
+- **Pendências:** commits e merge; mapa (5.6: escolher a ferramenta de simplificação da malha, dependência nova); telas de seleção de variáveis e de otimizações do RF (5.8b); 2010 × 2022 (5.9, depende de 2022); Etapa 7 (infra, CI e deploy).
+
+### 2026-12-08 (Etapa 5: multinível, merge `a7769e7`)
 
 - **Início da sessão:** `main` = `origin/main` (`03046e9`), sem divergência; branch nova a partir dele. O índice da memória do assistente apontava para um arquivo que não existe mais (levas de 07/12); a linha saiu.
-- **Alterações (sem commits, à espera da aprovação do autor):**
+- **Commits** (aprovados pelo autor; merge `--no-ff` `a7769e7`): `f2f4674` projeto Julia; `e79b7b0` motor, worker, schema e testes; `18208db` pool Julia; `57da40b` rota e service; `ccfc489` Dockerfile; `2a21da5` documentação.
+- **Alterações:**
   - `backend/julia/` (Project.toml e Manifest.toml: MixedModels 5.14.0, StatsModels 0.7.10, LinearAlgebra, PythonCall 0.9.35), criado com o Julia 1.12.6;
   - `machine_learning/multinivel.jl` e `machine_learning/mixed_models_regression.py` (reescrito: `MultinivelEngine`), `workers/multinivel_workers.py`;
   - `core/process_pool.py` (pool Julia), `core/check_thread_capacity.py` (`check_julia_capacity`; o semáforo passou a um `asynccontextmanager`), `core/erros_http.py` (`Indisponivel` → 503), `core/config.py` (`AQUECER_JULIA`), `main.py` (lifespan);
@@ -874,7 +907,7 @@ docker compose up -d --build backend nginx        # backend healthy; log: "Proce
   - 232 testes (os 4 `julia` e o do pool Julia rodam nesta máquina); ruff e mypy limpos nos arquivos tocados (restam 19 achados do ruff e 1 erro do mypy, no Ipeadata e num script);
   - imagem reconstruída (3,21 GB), Julia carregado dos caches pré-compilados como `appuser`, stack no ar e smoke test pelo nginx (§7.1).
 - **Achados:** §4.4 (o desempenho do multinível vem da UF; a inclinação aleatória de Emprego piora a previsão; o intercepto de UF absorve a maior parte da dependência espacial; R² de Nakagawa 0,215/0,513, não 0,213/0,517; p-valores e linhas de variância da Tabela 10 do RLMM-BC diferentes do notebook). Registrados em `achados_para_revisao.md` (A13, A14, B12–B14).
-- **Pendências:** commits e merge (decisão do autor); multinível na comparação comum com a PCA por fold (roadmap 4.8b); especificação do multinível (4.13); memória do worker Julia (~1 GB) no deploy barato; dump do banco inalterado (a etapa não mexeu em dados).
+- **Pendências:** multinível na comparação comum com a PCA por fold (roadmap 4.8b); especificação do multinível (4.13); memória do worker Julia (~1 GB) no deploy barato; dump do banco inalterado (a etapa não mexeu em dados).
 
 ### 2026-12-07 (Etapa 4, fim: I de Moran, branch `feat/autocorrelacao-espacial`)
 

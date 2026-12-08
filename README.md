@@ -43,7 +43,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Modelos lineares** | `statsmodels.formula` sobre DataFrames do pandas | API matricial do statsmodels sobre arrays NumPy | Feito |
 | **Modelo multinível** | `MixedLM` do statsmodels, que não convergiu com inclinações aleatórias para todos os fatores | MixedModels.jl (Julia), num processo dedicado, com pacotes pré-compilados na imagem; o MixedLM do statsmodels fica como referência nos testes. Reproduz o notebook do estudo em todos os parâmetros e diagnósticos | Feito |
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
-| **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo | Planejado (Etapa 6) |
+| **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo, e cada gráfico também em tabela | Feito (falta o mapa e o 2010 × 2022) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
 | **Testes** | Nenhum | 200 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
 
@@ -147,6 +147,7 @@ Em 2010, a taxa de MVI é fortemente aglomerada no espaço (I = 0,569), e os cin
 
 ```
 Navegador ──HTTPS──▶ Nginx (TLS, cabeçalhos, limite de requisições)
+                        │  /app/*      painel (SPA React, nginx sem root; assets com cache imutável)
                         │  /api/*      10 req/s
                         │  /api/ml/*    1 req/s
                         ▼
@@ -206,7 +207,7 @@ novos-fatores-violencia-letal/
 │   ├── Dockerfile             # build multi-stage (Julia, dependências, runtime), debian-slim, usuário sem root
 │   ├── pyproject.toml, uv.lock, requirements.txt
 │   └── alembic.ini
-├── frontend/                  # painel React + TypeScript (Etapa 6)
+├── frontend/                  # painel React + TypeScript + ECharts (src/core, src/shared, src/modules/painel)
 ├── infra/
 │   ├── nginx/                 # nginx.conf, snippets, certificados locais (não versionados)
 │   └── postgres/              # dump versionado e scripts de dump, restauração e schema
@@ -239,7 +240,7 @@ novos-fatores-violencia-letal/
    ```bash
    docker compose up -d --build
    ```
-   A API fica em `https://localhost:8444/api` e a documentação interativa em `https://localhost:8444/api/docs` (com `EXPOR_DOCS=true`).
+   O painel fica em `https://localhost:8444/app/` (a raiz redireciona para ele), a API em `https://localhost:8444/api` e a documentação interativa em `https://localhost:8444/api/docs` (com `EXPOR_DOCS=true`). Filtros e abas ficam na URL: um link reproduz a tela.
 
 ### 3.5 Desenvolvimento
 
@@ -259,6 +260,17 @@ julia +1.12.6 --project=julia -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()
 ```
 
 O worker usa o `julia` do PATH e esse projeto (ou `PYTHON_JULIACALL_EXE` e `PYTHON_JULIACALL_PROJECT`, juntos), sem o gerenciador de pacotes do juliacall: nada é resolvido nem instalado em tempo de execução.
+
+O painel (Node 22):
+
+```bash
+cd frontend
+npm ci                                            # pelo package-lock.json versionado
+npm run dev                                       # http://localhost:5173/app/, com /api repassado à stack local
+npm run lint && npm run typecheck && npm run build
+```
+
+No painel, cada consulta leva todos os parâmetros na chave do TanStack Query e repassa o `signal` ao axios: trocar um filtro cancela a requisição anterior, e cada resultado volta com os parâmetros com que foi pedido, que são os que rotulam a tela (nenhum gráfico mostra dado de um filtro com o título de outro).
 
 Mudanças no schema são feitas só por migração (`uv run alembic revision -m "..."`, `upgrade` e `downgrade` escritos à mão, conferidos com `uv run alembic check`). Depois de migrar, `./infra/postgres/gerar_schema.sh` atualiza o schema de referência em `.claude/schemas/schema.sql`; depois de mudar dados, `./infra/postgres/gerar_dump.sh` gera um novo dump (apague o anterior). Depois de uma carga de dados, reinicie o backend para esvaziar o cache.
 
@@ -300,7 +312,7 @@ Otimização do *random forest*: `uv run python -m novos_fatores_violencia.etl.o
 | `statsmodels.formula` (DataFrame do pandas) | `statsmodels.api` (arrays NumPy) |
 | `MixedLM` (statsmodels) | MixedModels.jl 5.14 (Julia 1.12) via juliacall, num *pool* de processo dedicado; o `MixedLM` fica como referência nos testes |
 | `statstests` | Shapiro-Francia reimplementado com SciPy, testado contra o `statstests` |
-| matplotlib + seaborn | React + TypeScript + Vite + ECharts (Etapa 6) |
+| matplotlib + seaborn | Painel React 19 + TypeScript + Vite + ECharts, com paleta validada para daltonismo e contraste |
 
 ---
 
