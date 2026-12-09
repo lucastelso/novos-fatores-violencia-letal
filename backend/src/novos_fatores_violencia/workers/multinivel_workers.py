@@ -28,12 +28,21 @@ import numpy.typing as npt
 
 from novos_fatores_violencia.machine_learning.autocorrelacao_espacial import K_VIZINHOS_PADRAO
 from novos_fatores_violencia.machine_learning.mixed_models_regression import (
+    SEM_SUPERIOR,
     AjusteMisto,
     MultinivelEngine,
+    TermoAleatorio,
+    codificar_grupos,
+    previsor_multinivel,
 )
 from novos_fatores_violencia.machine_learning.regression_models import (
     TESTS_NORMALIDADE,
     TRANSFORMATIONS,
+)
+from novos_fatores_violencia.machine_learning.validacao import (
+    Especificacao,
+    FabricaPrevisor,
+    comparar_previsores,
 )
 from novos_fatores_violencia.workers import limitar_threads_blas
 
@@ -79,6 +88,7 @@ def ajustar_julia(
     grupos: npt.NDArray[np.int64],
     aleatorias: npt.NDArray[np.int64],
     reml: bool,
+    superiores: npt.NDArray[np.int64] = SEM_SUPERIOR,
 ) -> AjusteMisto:
     """`FuncaoAjuste` do motor: chama `Multinivel.ajustar` e copia a saída para numpy."""
     saida = modulo_julia().ajustar(
@@ -87,6 +97,7 @@ def ajustar_julia(
         np.ascontiguousarray(grupos, dtype=np.int64),
         np.ascontiguousarray(aleatorias, dtype=np.int64),
         bool(reml),
+        np.ascontiguousarray(superiores, dtype=np.int64),
     )
     nomes = [str(nome) for nome in saida.nomes_coeficientes]
     if len(nomes) != X.shape[1] + 1 or nomes[0] != "(Intercept)":
@@ -95,16 +106,22 @@ def ajustar_julia(
     def _numpy(valor: Any) -> npt.NDArray[np.float64]:
         return np.array(valor, dtype=np.float64, copy=True)
 
+    # Julia devolve k × G e k × k × G; o motor usa os grupos na primeira dimensão
+    termos = {
+        str(t.nome): TermoAleatorio(
+            cov=_numpy(t.cov),
+            niveis=np.array(t.niveis, dtype=np.int64, copy=True),
+            blups=_numpy(t.blups).T.copy(),
+            var_condicional=np.moveaxis(_numpy(t.var_condicional), 2, 0).copy(),
+        )
+        for t in saida.termos
+    }
     return AjusteMisto(
         beta=_numpy(saida.coeficientes),
         erros_padrao=_numpy(saida.erros_padrao),
         vcov=_numpy(saida.vcov),
         sigma2=float(saida.sigma2),
-        cov_aleatoria=_numpy(saida.cov_aleatoria),
-        niveis=np.array(saida.niveis, dtype=np.int64, copy=True),
-        # Julia devolve k × G e k × k × G; o motor usa os grupos na primeira dimensão
-        blups=_numpy(saida.blups).T.copy(),
-        var_condicional=np.moveaxis(_numpy(saida.var_condicional), 2, 0).copy(),
+        termos=termos,
         ajustado=_numpy(saida.ajustado),
         objetivo=float(saida.objetivo),
         singular=bool(saida.singular),
@@ -130,10 +147,14 @@ def _aquecer() -> None:
     X = rng.standard_normal((n, 5))
     efeito_grupo = rng.standard_normal(n_grupos)[grupos - 1]
     y = X @ np.linspace(-1, 1, 5) + efeito_grupo + rng.standard_normal(n)
+    superiores = (grupos - 1) % 4 + 1  # 4 grupos superiores, cada um com 3 grupos
     for reml in (True, False):
         ajustar_julia(y, X, grupos, np.array([4], dtype=np.int64), reml)
         ajustar_julia(y, X, grupos, np.empty(0, dtype=np.int64), reml)
         ajustar_julia(y, np.empty((n, 0)), grupos, np.empty(0, dtype=np.int64), reml)
+    # 3 níveis (modelo final e nulo, REML)
+    ajustar_julia(y, X, grupos, np.array([4], dtype=np.int64), True, superiores)
+    ajustar_julia(y, np.empty((n, 0)), grupos, np.empty(0, dtype=np.int64), True, superiores)
 
 
 def inicializar_worker_julia() -> None:
@@ -161,10 +182,12 @@ def worker_multinivel(
     test_norm: TESTS_NORMALIDADE,
     coordenadas: tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] | None = None,
     k_vizinhos: int = K_VIZINHOS_PADRAO,
+    rotulos_superior: list[str] | None = None,
 ) -> dict[str, Any]:
     """
     Função PURA (do ponto de vista do chamador). Ajusta o modelo final, o nulo e a
-    validação cruzada pelo MixedModels.jl e devolve o payload da API.
+    validação cruzada pelo MixedModels.jl e devolve o payload da API. Com
+    `rotulos_superior` (a região de cada município), o modelo tem 3 níveis.
     """
     engine = MultinivelEngine(ajustar_julia).fit(
         X=X,
@@ -179,7 +202,68 @@ def worker_multinivel(
         test_norm=test_norm,
         coordenadas=coordenadas,
         k_vizinhos=k_vizinhos,
+        rotulos_superior=rotulos_superior,
     )
     resultado = engine.extract_api_metrics()
     resultado["metadados"]["versoes"] = versoes()
+    return resultado
+
+
+# Modelos multinível da validação comum: o do TCC (inclinação do Emprego por UF) e só com o
+# intercepto aleatório (roadmap 4.13). Box-Cox e REML nos dois.
+INCLINACOES_COMPARACAO: Final[dict[str, tuple[str, ...]]] = {
+    "rlmm_bc": ("emprego",),
+    "rlmm_bc_intercepto": (),
+}
+
+RESSALVA_MULTINIVEL_COMPARACAO: Final = (
+    "No multinível, a previsão fora da amostra usa o efeito da UF estimado no treino (o "
+    "município cuja UF não está no treino recebe só os efeitos fixos): os demais modelos "
+    "não recebem a UF, então a vantagem dele é da informação regional, não dos fatores."
+)
+
+
+def worker_comparar_multinivel(
+    X_bruto: npt.NDArray[np.float64],
+    y: npt.NDArray[np.float64],
+    colunas: list[str],
+    especificacoes: dict[str, dict[str, Any]],
+    modelos: list[str],
+    ufs: list[str],
+    codigos: list[int],
+    rotulos: list[str],
+) -> dict[str, Any]:
+    """
+    Função PURA (pool Julia). Os modelos multinível na validação comum, com a PCA
+    reajustada no treino de cada fold, como os outros (validacao.comparar_previsores).
+    Mesmo formato de worker_comparar_modelos.
+    """
+    grupos, _ = codificar_grupos(ufs)
+
+    def _fabrica(modelo: str) -> FabricaPrevisor:
+        def _para(especificacao: Especificacao) -> Any:
+            temas = list(especificacao.temas)
+            indices = [temas.index(t) for t in INCLINACOES_COMPARACAO[modelo] if t in temas]
+            return previsor_multinivel(ajustar_julia, grupos, indices)
+
+        return _para
+
+    resultado = comparar_previsores(
+        X_bruto,
+        y,
+        colunas,
+        {
+            nome: Especificacao(temas=e["temas"], ancoras=e["ancoras"])
+            for nome, e in especificacoes.items()
+        },
+        {modelo: _fabrica(modelo) for modelo in modelos},
+    )
+    observado = y.tolist()
+    for item in resultado["resultados"]:
+        previsto = item.pop("previsto_oof")
+        item["observado_previsto"] = [
+            {"cod_ibge": c, "unidade": u, "observado": o, "previsto": p}
+            for c, u, o, p in zip(codigos, rotulos, observado, previsto, strict=True)
+        ]
+    resultado["ressalvas"] = [RESSALVA_MULTINIVEL_COMPARACAO]
     return resultado

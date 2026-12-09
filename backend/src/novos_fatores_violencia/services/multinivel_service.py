@@ -51,18 +51,22 @@ class MultinivelService:
             ano_referencia=ano_referencia,
             get_nome_municipio=True,
             get_uf=True,
-            get_regiao=grupo == "regiao",
+            get_regiao=grupo in ("regiao", "regiao_uf"),
             ajuste_pca=ajuste_pca,
             get_coordenadas=True,
         )
+        # 3 níveis: municípios em UFs (o grupo, com as inclinações) e UFs em regiões
+        coluna_grupo = "uf" if grupo == "regiao_uf" else grupo
+        coluna_superior = "regiao" if grupo == "regiao_uf" else None
+        exigidas = [*features_x, "taxa_violencia", "nome_municipio", coluna_grupo]
         # Ordem fixa (código IBGE): partições da validação e permutações do I de Moran
-        df = df.drop_nulls([*features_x, "taxa_violencia", "nome_municipio", grupo]).sort(
+        df = df.drop_nulls(exigidas + ([coluna_superior] if coluna_superior else [])).sort(
             "cod_ibge"
         )
         if df.is_empty():
             alvo = f"o ajuste {ajuste_pca}" if ajuste_pca else "o ajuste padrão"
             raise NaoEncontrado(f"Nenhum dado de modelagem para {alvo} no ano {ano_referencia}.")
-        n_grupos = df.get_column(grupo).n_unique()
+        n_grupos = df.get_column(coluna_grupo).n_unique()
         if n_grupos < MIN_GRUPOS:
             raise EntradaInvalida(
                 f"{n_grupos} grupos: o modelo multinível exige pelo menos {MIN_GRUPOS}."
@@ -75,17 +79,23 @@ class MultinivelService:
             list[str],
             list[int],
             tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] | None,
+            list[str] | None,
         ]:
             return (
                 df.select(features_x).to_numpy().astype(np.float64),
                 df.get_column("taxa_violencia").to_numpy().astype(np.float64),
-                df.get_column(grupo).cast(pl.String).to_list(),
+                df.get_column(coluna_grupo).cast(pl.String).to_list(),
                 rotulos_municipios(df),
                 df.get_column("cod_ibge").cast(pl.Int64).to_list(),
                 coordenadas_municipios(df),
+                (
+                    df.get_column(coluna_superior).cast(pl.String).to_list()
+                    if coluna_superior
+                    else None
+                ),
             )
 
-        X, y, grupos, rotulos, codigos, coordenadas = await asyncio.to_thread(_matrizes)
+        X, y, grupos, rotulos, codigos, coordenadas, superiores = await asyncio.to_thread(_matrizes)
         try:
             resultado: dict[str, Any] = await executar_no_pool_julia(
                 worker_multinivel,
@@ -101,6 +111,7 @@ class MultinivelService:
                 test_norm,
                 coordenadas,
                 k_vizinhos,
+                superiores,
             )
         except BrokenProcessPool:
             raise Indisponivel(

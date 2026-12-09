@@ -8,8 +8,12 @@ from novos_fatores_violencia.core.logger import logger
 
 
 @asynccontextmanager
-async def _vaga(semaphore: asyncio.Semaphore, nome: str) -> AsyncIterator[None]:
-    """Segura uma vaga do semáforo durante o bloco; sem vaga em 0,5 s, 429."""
+async def segurar_vaga(semaphore: asyncio.Semaphore, nome: str) -> AsyncIterator[None]:
+    """
+    Segura uma vaga do semáforo durante o bloco; sem vaga em 0,5 s, 429. As dependências
+    abaixo a usam; uma rota que só às vezes precisa do pool Julia a usa direto (ex.: a
+    comparação de modelos com o multinível).
+    """
     try:
         await asyncio.wait_for(semaphore.acquire(), timeout=0.5)
         logger.debug(f"Vaga de processamento ({nome}) adquirida com sucesso.")
@@ -42,7 +46,7 @@ async def check_thread_capacity(request: Request) -> AsyncGenerator[None, None]:
     O semáforo é criado no lifespan do main.py, com uma vaga por worker do pool.
     Uso na rota: `_vaga: None = Depends(check_thread_capacity)`.
     """
-    async with _vaga(request.app.state.ml_semaphore, "pool comum"):
+    async with segurar_vaga(request.app.state.ml_semaphore, "pool comum"):
         yield
 
 
@@ -51,5 +55,5 @@ async def check_julia_capacity(request: Request) -> AsyncGenerator[None, None]:
     Como check_thread_capacity, para as rotas que despacham ao pool Julia
     (executar_no_pool_julia): semáforo `app.state.julia_semaphore`, de uma vaga.
     """
-    async with _vaga(request.app.state.julia_semaphore, "Julia"):
+    async with segurar_vaga(request.app.state.julia_semaphore, "Julia"):
         yield

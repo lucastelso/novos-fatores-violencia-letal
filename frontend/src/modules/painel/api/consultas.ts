@@ -91,7 +91,7 @@ export const useDetalheAjuste = (codAjuste: string | null) =>
 export const useDiagnosticoAjuste = (codAjuste: string | null) =>
   useQuery({
     queryKey: ['pca', 'diagnostico', codAjuste],
-    queryFn: ({ signal }) => api.obterDiagnosticoAjuste(codAjuste ?? '', signal),
+    queryFn: ({ signal }) => comParametros({ codAjuste }, api.obterDiagnosticoAjuste(codAjuste ?? '', signal)),
     enabled: codAjuste !== null,
     placeholderData: keepPreviousData,
   });

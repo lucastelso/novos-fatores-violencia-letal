@@ -21,8 +21,10 @@ from auxiliares import ajustar_misto_statsmodels
 from scipy import stats
 
 from novos_fatores_violencia.machine_learning.mixed_models_regression import (
+    SEM_SUPERIOR,
     AjusteMisto,
     MultinivelEngine,
+    TermoAleatorio,
     codificar_grupos,
     icc,
     matriz_aleatoria,
@@ -87,12 +89,24 @@ def test_codificar_grupos_em_ordem_alfabetica_a_partir_de_1() -> None:
     assert codigos.tolist() == [3, 1, 3, 2]
 
 
-def _ajuste_fixo(beta: list[float], blups: list[list[float]], niveis: list[int]) -> AjusteMisto:
+def _termo(blups: list[list[float]], niveis: list[int]) -> TermoAleatorio:
     k = len(blups[0])
+    return TermoAleatorio(
+        cov=np.eye(k), niveis=np.array(niveis), blups=np.array(blups),
+        var_condicional=np.zeros((len(niveis), k, k)),
+    )
+
+
+def _ajuste_fixo(
+    beta: list[float], blups: list[list[float]], niveis: list[int],
+    superior: TermoAleatorio | None = None,
+) -> AjusteMisto:
+    termos = {"grupo": _termo(blups, niveis)}
+    if superior is not None:
+        termos["superior"] = superior
     return AjusteMisto(
         beta=np.array(beta), erros_padrao=np.ones(len(beta)), vcov=np.eye(len(beta)),
-        sigma2=1.0, cov_aleatoria=np.eye(k), niveis=np.array(niveis), blups=np.array(blups),
-        var_condicional=np.zeros((len(niveis), k, k)), ajustado=np.zeros(0), objetivo=0.0,
+        sigma2=1.0, termos=termos, ajustado=np.zeros(0), objetivo=0.0,
         singular=False, convergencia="", n_avaliacoes=0,
     )
 
@@ -109,12 +123,25 @@ def test_prever_soma_o_blup_do_grupo_e_usa_so_os_fixos_no_grupo_novo() -> None:
     assert conhecido.tolist() == [True, False]
 
 
+def test_prever_com_tres_niveis_soma_o_blup_da_regiao_mesmo_na_uf_nova() -> None:
+    # UF 1 (região 1): u = 10; região 1: u = 4. A UF 2 não está no ajuste, mas a região 1 está
+    ajuste = _ajuste_fixo([1.0], [[10.0]], [1], superior=_termo([[4.0], [-2.0]], [1, 2]))
+    X = np.empty((3, 0))
+
+    _, condicional, conhecido = prever(
+        X, np.array([1, 2, 3]), [], ajuste, superiores=np.array([1, 1, 2])
+    )
+
+    assert condicional.tolist() == [1.0 + 10.0 + 4.0, 1.0 + 4.0, 1.0 - 2.0]
+    assert conhecido.tolist() == [True, False, False]
+
+
 def test_nakagawa_so_com_intercepto_aleatorio_usa_tau00() -> None:
     rng = np.random.default_rng(1)
     X = np.column_stack([np.ones(50), rng.standard_normal(50)])
     beta = np.array([1.0, 0.5])
 
-    r2 = r2_nakagawa(X, beta, np.ones((50, 1)), np.array([[0.7]]), 1.3)
+    r2 = r2_nakagawa(X, beta, [(np.ones((50, 1)), np.array([[0.7]]))], 1.3)
 
     var_fixa = np.var(X @ beta, ddof=1)
     assert r2["variancia_aleatoria"] == pytest.approx(0.7)
@@ -129,15 +156,41 @@ def test_nakagawa_com_inclinacao_usa_a_media_de_z_sigma_z() -> None:
     Z = matriz_aleatoria(X, [1])
     sigma = np.array([[0.5, 0.1], [0.1, 0.2]])
 
-    r2 = r2_nakagawa(np.column_stack([np.ones(40), X]), np.ones(4), Z, sigma, 1.0)
+    r2 = r2_nakagawa(np.column_stack([np.ones(40), X]), np.ones(4), [(Z, sigma)], 1.0)
 
     assert r2["variancia_aleatoria"] == pytest.approx(np.mean(np.diag(Z @ sigma @ Z.T)))
 
 
+def test_nakagawa_com_tres_niveis_soma_os_termos() -> None:
+    rng = np.random.default_rng(5)
+    X = rng.standard_normal((30, 2))
+    Z = matriz_aleatoria(X, [0])
+    sigma_uf = np.array([[0.5, 0.1], [0.1, 0.2]])
+
+    r2 = r2_nakagawa(
+        np.column_stack([np.ones(30), X]), np.ones(3),
+        [(Z, sigma_uf), (np.ones((30, 1)), np.array([[0.3]]))], 1.0,
+    )
+
+    assert r2["variancia_aleatoria"] == pytest.approx(
+        np.mean(np.diag(Z @ sigma_uf @ Z.T)) + 0.3
+    )
+
+
 def test_icc_e_a_razao_entre_tau00_e_a_variancia_total() -> None:
     assert icc(0.664, 1.232) == pytest.approx(
-        {"tau00": 0.664, "sigma2": 1.232, "total": 1.896, "icc": 0.664 / 1.896}
+        {"tau00": 0.664, "sigma2": 1.232, "total": 1.896, "icc": 0.664 / 1.896,
+         "tau00_superior": None, "icc_superior": None}
     )
+
+
+def test_icc_de_tres_niveis() -> None:
+    # Mesma UF: (região + UF) / total; mesma região e UFs diferentes: região / total
+    resultado = icc(0.4, 1.0, tau00_superior=0.6)
+
+    assert resultado["total"] == pytest.approx(2.0)
+    assert resultado["icc"] == pytest.approx(0.5)
+    assert resultado["icc_superior"] == pytest.approx(0.3)
 
 
 def test_inclinacao_aleatoria_sem_efeito_fixo_e_recusada(fatores_2010: pl.DataFrame) -> None:
@@ -258,9 +311,11 @@ def test_payload_respeita_o_schema_da_api(payload_statsmodels: dict[str, Any]) -
 def test_validacao_estima_lambda_e_modelo_so_no_treino() -> None:
     chamadas: list[tuple[int, float]] = []
 
-    def _espiao(y: Any, X: Any, grupos: Any, aleatorias: Any, reml: bool) -> AjusteMisto:
+    def _espiao(
+        y: Any, X: Any, grupos: Any, aleatorias: Any, reml: bool, superiores: Any = SEM_SUPERIOR
+    ) -> AjusteMisto:
         chamadas.append((y.size, float(y.mean())))
-        return ajustar_misto_statsmodels(y, X, grupos, aleatorias, reml)
+        return ajustar_misto_statsmodels(y, X, grupos, aleatorias, reml, superiores)
 
     rng = np.random.default_rng(3)
     n = 100
@@ -326,14 +381,15 @@ def test_mixedmodels_reproduz_o_notebook(julia: Any, fatores_2010: pl.DataFrame)
     assert ajuste.beta == pytest.approx(BETA_NOTEBOOK, abs=1e-3)
     # Σ e σ² do statsmodels com mais casas (mesmo ajuste da célula 17): o ótimo do
     # MixedModels.jl difere em ~2×10⁻⁵
-    assert ajuste.cov_aleatoria.ravel() == pytest.approx(
+    assert ajuste.grupo.cov.ravel() == pytest.approx(
         [0.55252, -0.01236, -0.01236, 0.04018], abs=1e-4
     )
     assert ajuste.sigma2 == pytest.approx(0.97067, abs=1e-4)
     assert -ajuste.objetivo / 2 == pytest.approx(LOGVEROSS_REML_NOTEBOOK, abs=1e-3)
-    assert ajuste.niveis.tolist() == list(range(1, 28))
-    assert ajuste.blups.shape == (27, 2)
-    assert ajuste.var_condicional.shape == (27, 2, 2)
+    assert ajuste.grupo.niveis.tolist() == list(range(1, 28))
+    assert ajuste.grupo.blups.shape == (27, 2)
+    assert ajuste.grupo.var_condicional.shape == (27, 2, 2)
+    assert ajuste.superior is None
     assert not ajuste.singular
 
 
@@ -352,7 +408,7 @@ def test_erros_padrao_do_mixedmodels_sao_os_do_gls(
     X_const = np.column_stack([np.ones(y.size), d["X"]])
     Z = matriz_aleatoria(d["X"], [3])
     mesmo_grupo = grupos[:, None] == grupos[None, :]
-    V = (Z @ ajuste.cov_aleatoria @ Z.T) * mesmo_grupo + ajuste.sigma2 * np.eye(y.size)
+    V = (Z @ ajuste.grupo.cov @ Z.T) * mesmo_grupo + ajuste.sigma2 * np.eye(y.size)
     cov_beta = np.linalg.inv(X_const.T @ np.linalg.solve(V, X_const))
 
     assert ajuste.vcov == pytest.approx(cov_beta, rel=1e-6, abs=1e-12)
@@ -410,6 +466,88 @@ def test_mixedmodels_so_intercepto_e_ml(julia: Any, fatores_2010: pl.DataFrame) 
     referencia = ajustar_misto_statsmodels(y, d["X"], grupos, sem_inclinacao, False)
 
     assert ajuste.beta == pytest.approx(referencia.beta, abs=1e-4)
-    assert ajuste.cov_aleatoria == pytest.approx(referencia.cov_aleatoria, abs=1e-4)
+    assert ajuste.grupo.cov == pytest.approx(referencia.grupo.cov, abs=1e-4)
     assert ajuste.sigma2 == pytest.approx(referencia.sigma2, abs=1e-4)
     assert -ajuste.objetivo / 2 == pytest.approx(-referencia.objetivo / 2, abs=1e-3)
+
+
+@pytest.mark.julia
+def test_tres_niveis_recupera_componentes_de_variancia_conhecidos(julia: Any) -> None:
+    # Dado sintético: 12 regiões × 15 UFs × 20 municípios; τ_região = 0,5, τ_UF = 0,3,
+    # σ² = 1 e β = (1; 0,5). Com 3.600 linhas, o REML recupera os componentes de perto
+    rng = np.random.default_rng(42)
+    n_reg, uf_por_reg, mun_por_uf = 12, 15, 20
+    regiao = np.repeat(np.arange(n_reg), uf_por_reg * mun_por_uf)
+    uf = np.repeat(np.arange(n_reg * uf_por_reg), mun_por_uf)
+    x = rng.standard_normal(uf.size)
+    y = (1 + 0.5 * x + rng.normal(0, np.sqrt(0.5), n_reg)[regiao]
+         + rng.normal(0, np.sqrt(0.3), n_reg * uf_por_reg)[uf] + rng.standard_normal(uf.size))
+
+    ajuste = julia.ajustar_julia(
+        y, x[:, None], uf.astype(np.int64) + 1, np.empty(0, dtype=np.int64), True,
+        regiao.astype(np.int64) + 1,
+    )
+
+    assert ajuste.superior is not None
+    # O intercepto vem de só 12 regiões: EP ≈ √(0,5/12) ≈ 0,21 (tolerância de 3 EP); a
+    # inclinação é bem identificada pelos 3.600 municípios
+    assert ajuste.beta[0] == pytest.approx(1.0, abs=0.65)
+    assert ajuste.beta[1] == pytest.approx(0.5, abs=0.05)
+    assert float(ajuste.superior.cov[0, 0]) == pytest.approx(0.5, rel=0.6)
+    assert float(ajuste.grupo.cov[0, 0]) == pytest.approx(0.3, rel=0.35)
+    assert ajuste.sigma2 == pytest.approx(1.0, rel=0.06)
+    assert ajuste.superior.blups.shape == (12, 1)
+    assert ajuste.grupo.blups.shape == (180, 1)
+
+
+@pytest.mark.julia
+def test_tres_niveis_em_2010_da_payload_valido(julia: Any, fatores_2010: pl.DataFrame) -> None:
+    d = _dados_2010(fatores_2010)
+    regioes = fatores_2010.sort("cod").get_column("regiao").to_list()
+
+    payload = julia.worker_multinivel(
+        d["X"], d["y"], FATORES, d["ufs"], ["fator_emprego"], [str(c) for c in d["codigos"]],
+        d["codigos"], "boxcox", True, "shapiro-francia", None, 5, regioes,
+    )
+
+    metadados = {"ano": 2010, "ajuste_pca": "legado_2010", "grupo": "regiao_uf"}
+    resultado = ResultadoMultinivel.model_validate(
+        {**payload, "metadados": {**payload["metadados"], **metadados}}
+    )
+    assert resultado.metadados.niveis == 3
+    assert resultado.metadados.n_grupos_superior == 5
+    assert resultado.efeitos_grupo_superior is not None
+    assert len(resultado.efeitos_grupo_superior) == 5
+    icc_final = resultado.qualidade_ajuste.icc.final
+    assert icc_final.icc_superior is not None
+    assert 0 <= icc_final.icc_superior <= icc_final.icc <= 1
+
+
+@pytest.mark.julia
+def test_worker_de_comparacao_do_multinivel_com_o_julia(
+    julia: Any, amostra_bruta_2010: Any
+) -> None:
+    from novos_fatores_violencia.machine_learning.temas_pca import ESPECIFICACOES
+
+    dados = amostra_bruta_2010.dados
+    espec = ESPECIFICACOES["tcc"]
+    colunas = list(espec.variaveis())
+
+    resultado = julia.worker_comparar_multinivel(
+        dados.select(colunas).to_numpy().astype(np.float64),
+        dados.get_column("taxa_mvi").to_numpy().astype(np.float64),
+        colunas,
+        {"tcc": {"temas": espec.temas_como_listas(), "ancoras": dict(espec.ancoras)}},
+        ["rlmm_bc", "rlmm_bc_intercepto"],
+        dados.get_column("uf").to_list(),
+        dados.get_column("cod_ibge").to_list(),
+        dados.get_column("nome_municipio").to_list(),
+    )
+
+    tcc, intercepto = resultado["resultados"]
+    assert (tcc["modelo"], intercepto["modelo"]) == ("rlmm_bc", "rlmm_bc_intercepto")
+    assert resultado["particoes"]["n"] == 282
+    # Com a PCA de cada fold, o ganho da UF continua: bem acima da RLM (0,110, §4.6)
+    assert tcc["fora_amostra"]["r_quadrado"]["media"] > 0.25
+    assert intercepto["fora_amostra"]["r_quadrado"]["media"] > 0.25
+    assert len(tcc["observado_previsto"]) == 282

@@ -120,3 +120,53 @@ def test_rf_do_tcc_perde_dois_tercos_do_r2_fora_da_amostra(X_y: tuple[Any, Any])
 
     assert rf["dentro_amostra"]["r_quadrado"] == pytest.approx(0.734, abs=1e-3)
     assert rf["fora_amostra"]["r_quadrado"]["media"] == pytest.approx(0.221, abs=1e-3)
+
+
+def test_multinivel_entra_na_comparacao_com_a_pca_de_cada_fold(amostra_bruta_2010: Any) -> None:
+    # O previsor do multinível (aqui com o MixedLM do statsmodels no lugar do Julia) nas
+    # mesmas partições: só o treino ajusta a PCA, o λ e o modelo, e a UF dá vantagem fora
+    # da amostra sobre a RLM, que não a recebe
+    from auxiliares import ajustar_misto_statsmodels
+
+    from novos_fatores_violencia.machine_learning.mixed_models_regression import (
+        codificar_grupos,
+        previsor_multinivel,
+    )
+    from novos_fatores_violencia.machine_learning.validacao import comparar_previsores
+
+    dados = amostra_bruta_2010.dados
+    espec = ESPECIFICACOES["tcc"]
+    colunas = list(espec.variaveis())
+    X = dados.select(colunas).to_numpy().astype(np.float64)
+    y = dados.get_column("taxa_mvi").to_numpy().astype(np.float64)
+    grupos, _ = codificar_grupos(dados.get_column("uf").to_list())
+    linhas_vistas: list[int] = []
+
+    def _fabrica(e: Any) -> Any:
+        emprego = [list(e.temas).index("emprego")]
+        prever = previsor_multinivel(ajustar_misto_statsmodels, grupos, emprego)
+
+        def _espiao(treino: Any, F_t: Any, y_t: Any, linhas: Any, F_p: Any) -> Any:
+            linhas_vistas.append(int(treino.size))
+            return prever(treino, F_t, y_t, linhas, F_p)
+
+        return _espiao
+
+    resultado = comparar_previsores(
+        X, y, colunas, {"tcc": Especificacao(espec.temas, espec.ancoras)},
+        {"rlmm_bc": _fabrica, "rlm": _fabrica_rlm()},
+    )
+
+    multinivel, rlm = resultado["resultados"]
+    assert multinivel["modelo"] == "rlmm_bc" and rlm["modelo"] == "rlm"
+    # 1 ajuste na amostra inteira (282) e 15 nos treinos dos folds (225 ou 226 linhas)
+    assert linhas_vistas[0] == 282 and set(linhas_vistas[1:]) <= {225, 226}
+    assert len(linhas_vistas) == 16
+    r2_fora = {r["modelo"]: r["fora_amostra"]["r_quadrado"]["media"] for r in (multinivel, rlm)}
+    assert r2_fora["rlmm_bc"] > r2_fora["rlm"]
+
+
+def _fabrica_rlm() -> Any:
+    from novos_fatores_violencia.machine_learning.validacao import _fabrica_do_modelo
+
+    return _fabrica_do_modelo("rlm")

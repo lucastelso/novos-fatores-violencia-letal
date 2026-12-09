@@ -149,7 +149,7 @@ export interface ResultadoOLS {
 
 // ---------------------------------------------------------------- multinível
 
-export type GrupoMultinivel = 'uf' | 'regiao';
+export type GrupoMultinivel = 'uf' | 'regiao' | 'regiao_uf';
 
 export interface PayloadMultinivel {
   ano_referencia: number;
@@ -167,7 +167,25 @@ export interface ICC {
   tau00: number;
   sigma2: number;
   total: number;
+  /** Mesmo grupo (com 3 níveis, inclui a variância da região). */
   icc: number;
+  tau00_superior: number | null;
+  /** Mesma região, UFs diferentes (3 níveis). */
+  icc_superior: number | null;
+}
+
+export interface ComponentesVariancia {
+  termos: string[];
+  covariancia: number[][];
+  desvios_padrao: number[];
+  correlacoes: (number | null)[][];
+  variancia_residual: number;
+}
+
+export interface EfeitoGrupo {
+  grupo: string;
+  n_municipios: number;
+  efeitos: Record<string, EfeitoAleatorio>;
 }
 
 export interface EfeitoAleatorio {
@@ -191,11 +209,14 @@ export interface ResultadoMultinivel {
     ano: number;
     ajuste_pca: string;
     grupo: GrupoMultinivel;
+    /** 2, ou 3 com as regiões acima das UFs. */
+    niveis: number;
     transformacao_y: string;
     lambda_boxcox: number | null;
     metodo: 'REML' | 'ML';
     n_observacoes: number;
     n_grupos: number;
+    n_grupos_superior: number | null;
     tamanho_grupos: { minimo: number; mediana: number; maximo: number };
     efeitos_aleatorios: string[];
     convergencia: string;
@@ -225,22 +246,19 @@ export interface ResultadoMultinivel {
     ic_95: Record<string, number[]>;
     efeito_marginal_medio: Record<string, EfeitoMarginal>;
     replicacao_tcc: Record<string, number | null>;
-    componentes_variancia: {
-      termos: string[];
-      covariancia: number[][];
-      desvios_padrao: number[];
-      correlacoes: (number | null)[][];
-      variancia_residual: number;
-    };
+    componentes_variancia: ComponentesVariancia;
+    componentes_variancia_superior: ComponentesVariancia | null;
   };
   diagnosticos: {
     normalidade_nivel1: Record<string, TesteEstatistico>;
     normalidade_nivel2: Record<string, Record<string, TesteEstatistico>>;
+    normalidade_nivel3: Record<string, Record<string, TesteEstatistico>> | null;
     heterocedasticidade: TesteHeterocedasticidade;
     vif: Record<string, number>;
     autocorrelacao_espacial: (AutocorrelacaoEspacial & { residuos_marginais: TesteMoran }) | null;
   };
-  efeitos_grupo: { grupo: string; n_municipios: number; efeitos: Record<string, EfeitoAleatorio> }[];
+  efeitos_grupo: EfeitoGrupo[];
+  efeitos_grupo_superior: EfeitoGrupo[] | null;
   vetores_plot: {
     observado_previsto: PontoMultinivel[];
     dispersao_residuos: PontoResiduo[];
@@ -316,7 +334,7 @@ export interface ResultadoRF {
 // ---------------------------------------------------------------- comparação (CV comum)
 
 export type EspecificacaoPCA = 'tcc' | 'taxa_pea';
-export type ModeloComparado = 'rlm' | 'log_rlm' | 'rlm_bc' | 'rf_tcc';
+export type ModeloComparado = 'rlm' | 'log_rlm' | 'rlm_bc' | 'rf_tcc' | 'rlmm_bc' | 'rlmm_bc_intercepto';
 
 export interface PayloadComparacao {
   ano_referencia: number;

@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
-import { GitCompare } from 'lucide-react';
-import type { EChartsCoreOption } from 'echarts/core';
 import { mensagemErroApi } from '../../../../core/api/client';
 import { paramEnum, paramInteiro, paramTexto, useParametrosUrl, validarContraCarregados } from '../../../../core/hooks/useParametrosUrl';
 import { Grafico } from '../../../../shared/charts/Grafico';
-import { SERIES, eixoValor, escaparHtml, tituloTooltipHtml, tooltipEscuro, type ParametroEcharts } from '../../../../shared/charts/temaEcharts';
-import { PainelGrafico } from '../../../../shared/components/cards/PainelGrafico';
-import { LinhaControles, MensagemErro, Seletor } from '../../../../shared/components/controles/Controles';
+import { opcaoDispersao } from '../../../../shared/charts/opcoes';
+import { BarraFiltros, MensagemErro, Seletor } from '../../../../shared/components/controles/Controles';
 import { OverlayCarregandoPainel } from '../../../../shared/components/estados/OverlayCarregando';
-import { GradeMetricas, TabelaSimples } from '../../../../shared/components/estatistica/Tabelas';
+import { TabelaSimples } from '../../../../shared/components/estatistica/Tabelas';
+import { GradeKpi } from '../../../../shared/components/ui/Kpi';
+import { Painel } from '../../../../shared/components/ui/Painel';
+import { regiaoDoRotulo, useCoresRegiao } from '../../../../shared/regioes';
 import { fmt, fmtInteiro } from '../../../../shared/utils/formatadores';
 import { useComparacaoIndicadores, useIndicadores } from '../../api/consultas';
 import type { ContextoPainel } from '../../contexto';
@@ -26,6 +26,7 @@ const ESQUEMA = {
 };
 
 const NOME_NORMALIZACAO = { nenhuma: 'sem transformação', log: 'ln(x + 1)', zscore: 'escore z' } as const;
+const NOME_UNIDADES = { municipio: 'municípios', uf: 'UFs', regiao: 'regiões' } as const;
 
 const pearson = (x: number[], y: number[]) => {
   const n = x.length;
@@ -56,6 +57,7 @@ const postos = (v: number[]) => {
 
 export function AbaComparacao({ contexto }: { contexto: ContextoPainel }) {
   const [filtros, definirFiltros] = useParametrosUrl(ESQUEMA);
+  const porRegiao = useCoresRegiao(e => e.ativo);
   const indicadores = useIndicadores();
   const existe = (v: string) => indicadores.data?.some(i => i.cod_indicador === v) ?? false;
   const x = validarContraCarregados(filtros.x, indicadores.isSuccess, existe).valor ?? PADRAO_X;
@@ -81,37 +83,39 @@ export function AbaComparacao({ contexto }: { contexto: ContextoPainel }) {
     const sufixo = normalizacao === 'nenhuma' ? '' : ` (${NOME_NORMALIZACAO[normalizacao]})`;
     const nomeX = `${nome(indicador1)}${sufixo}`;
     const nomeY = `${nome(indicador2)}${sufixo}`;
-    type Dado = [number, number, string];
-    const opcao: EChartsCoreOption = {
-      animation: false,
-      grid: { left: 64, right: 24, top: 24, bottom: 52 },
-      tooltip: {
-        trigger: 'item',
-        ...tooltipEscuro(),
-        formatter: (q: ParametroEcharts<Dado>) =>
-          `${tituloTooltipHtml(q.data[2])}${escaparHtml(nomeX)}: <b>${fmt(q.data[0], 2)}</b><br/>${escaparHtml(nomeY)}: <b>${fmt(q.data[1], 2)}</b>`,
-      },
-      xAxis: eixoValor(nomeX, { nameGap: 30 }),
-      yAxis: eixoValor(nomeY, { nameGap: 48 }),
-      series: [
-        {
-          type: 'scatter',
-          data: pares.map(d => [d.valor_indicador_1, d.valor_indicador_2, d.unidade]),
-          symbolSize: pares.length > 100 ? 8 : 11,
-          itemStyle: { color: SERIES[0], opacity: 0.8, borderColor: '#020617', borderWidth: 1 },
-        },
-      ],
-    };
+    const opcao = opcaoDispersao(
+      pares.map(d => ({ x: d.valor_indicador_1, y: d.valor_indicador_2, rotulo: d.unidade, regiao: regiaoDoRotulo(d.unidade) })),
+      { nomeX, nomeY, porRegiao, tamanho: pares.length > 100 ? 8 : 12 },
+    );
     return { pares, n: pares.length, r: pearson(xs, ys), rho: pearson(postos(xs), postos(ys)), opcao, nomeX, nomeY };
     // nome depende só da lista de indicadores
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [consulta.data, indicadores.data]);
+  }, [consulta.data, indicadores.data, porRegiao]);
 
   const opcoesIndicadores = (indicadores.data ?? []).map(i => ({ valor: i.cod_indicador, rotulo: i.nome_indicador }));
 
   return (
-    <div className="space-y-6">
-      <LinhaControles>
+    <div className="space-y-5">
+      <BarraFiltros
+        avancado={
+          <>
+            <Seletor
+              rotulo="População mínima"
+              valor={filtros.pop}
+              largura="w-44"
+              opcoes={(POPULACOES.includes(filtros.pop as (typeof POPULACOES)[number]) ? POPULACOES : [...POPULACOES, filtros.pop]).map(v => ({ valor: v, rotulo: fmtInteiro(v) }))}
+              aoMudar={v => definirFiltros({ pop: v })}
+            />
+            <Seletor
+              rotulo="Transformação dos dois indicadores"
+              valor={filtros.norm}
+              largura="w-56"
+              opcoes={[{ valor: 'nenhuma', rotulo: 'Nenhuma' }, { valor: 'log', rotulo: 'ln(x + 1)' }, { valor: 'zscore', rotulo: 'Escore z' }] as const}
+              aoMudar={v => definirFiltros({ norm: v })}
+            />
+          </>
+        }
+      >
         <Seletor rotulo="Eixo x" valor={x} largura="w-72" opcoes={opcoesIndicadores.length ? opcoesIndicadores : [{ valor: x, rotulo: x }]} aoMudar={v => definirFiltros({ x: v === PADRAO_X ? null : v })} desabilitado={!indicadores.isSuccess} />
         <Seletor rotulo="Eixo y" valor={y} largura="w-72" opcoes={opcoesIndicadores.length ? opcoesIndicadores : [{ valor: y, rotulo: y }]} aoMudar={v => definirFiltros({ y: v === PADRAO_Y ? null : v })} desabilitado={!indicadores.isSuccess} />
         <Seletor
@@ -121,60 +125,32 @@ export function AbaComparacao({ contexto }: { contexto: ContextoPainel }) {
           opcoes={[{ valor: 'municipio', rotulo: 'Município' }, { valor: 'uf', rotulo: 'UF' }, { valor: 'regiao', rotulo: 'Região' }] as const}
           aoMudar={v => definirFiltros({ agrupar: v })}
         />
-        <Seletor
-          rotulo="Transformação"
-          valor={filtros.norm}
-          largura="w-36"
-          opcoes={[{ valor: 'nenhuma', rotulo: 'Nenhuma' }, { valor: 'log', rotulo: 'ln(x + 1)' }, { valor: 'zscore', rotulo: 'Escore z' }] as const}
-          aoMudar={v => definirFiltros({ norm: v })}
-        />
-        <Seletor
-          rotulo="População mínima"
-          valor={filtros.pop}
-          largura="w-36"
-          opcoes={(POPULACOES.includes(filtros.pop as (typeof POPULACOES)[number]) ? POPULACOES : [...POPULACOES, filtros.pop]).map(v => ({ valor: v, rotulo: fmtInteiro(v) }))}
-          aoMudar={v => definirFiltros({ pop: v })}
-        />
-      </LinhaControles>
+      </BarraFiltros>
 
       {consulta.isError && <MensagemErro texto={mensagemErroApi(consulta.error, 'Falha ao comparar os indicadores.')} />}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <PainelGrafico
-          Icone={GitCompare}
-          classeIcone="text-emerald-400"
-          titulo={resultado ? `${resultado.nomeY} × ${resultado.nomeX}` : 'Comparação'}
-          subtitulo={p && `${p.ano} · ${p.unidade_agrupamento === 'municipio' ? 'municípios' : p.unidade_agrupamento === 'uf' ? 'UFs' : 'regiões'} com ${fmtInteiro(p.pop_minima)} habitantes ou mais`}
-          altura="480px"
-          sobreposicao={consulta.isFetching && <OverlayCarregandoPainel classeSpinner="text-emerald-400" />}
-          tabela={
-            resultado && (
-              <TabelaSimples
-                cabecalho={['Unidade', resultado.nomeX, resultado.nomeY]}
-                linhas={resultado.pares.map(d => [d.unidade, fmt(d.valor_indicador_1, 2), fmt(d.valor_indicador_2, 2)])}
-              />
-            )
-          }
-        >
-          {resultado && <Grafico opcao={resultado.opcao} rotulo={`Dispersão de ${resultado.nomeY} contra ${resultado.nomeX}`} />}
-        </PainelGrafico>
+      {resultado && (
+        <GradeKpi
+          colunas="lg:grid-cols-4"
+          itens={[
+            { rotulo: 'Unidades', valor: fmtInteiro(resultado.n), nota: p && `${NOME_UNIDADES[p.unidade_agrupamento]}, ≥ ${fmtInteiro(p.pop_minima)} hab.` },
+            { rotulo: 'r de Pearson', valor: fmt(resultado.r, 3), nota: 'associação linear', ajuda: 'pearson' },
+            { rotulo: 'ρ de Spearman', valor: fmt(resultado.rho, 3), nota: 'associação monotônica', ajuda: 'pearson' },
+            { rotulo: 'Transformação', valor: p ? NOME_NORMALIZACAO[p.normalizacao] : '-', nota: 'nas opções avançadas' },
+          ]}
+        />
+      )}
 
-        <div className="space-y-4">
-          {resultado && (
-            <GradeMetricas
-              itens={[
-                { rotulo: 'Unidades', valor: fmtInteiro(resultado.n) },
-                { rotulo: 'r de Pearson', valor: fmt(resultado.r, 3), nota: 'Associação linear' },
-                { rotulo: 'ρ de Spearman', valor: fmt(resultado.rho, 3), nota: 'Associação monotônica (postos)' },
-              ]}
-            />
-          )}
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Correlação entre unidades territoriais: não indica causa e não vale para indivíduos (falácia ecológica). Em agregados por UF
-            ou região, a correlação tende a ser mais forte que entre municípios, porque a agregação elimina a variação interna.
-          </p>
-        </div>
-      </div>
+      <Painel
+        titulo={resultado ? `${resultado.nomeY} × ${resultado.nomeX}` : 'Comparação'}
+        subtitulo={p && `${p.ano} · ${NOME_UNIDADES[p.unidade_agrupamento]} com ${fmtInteiro(p.pop_minima)} habitantes ou mais. Correlação entre territórios: não indica causa nem vale para indivíduos.`}
+        altura="h-[520px]"
+        regioes
+        sobreposicao={consulta.isFetching ? <OverlayCarregandoPainel /> : undefined}
+        tabela={resultado && <TabelaSimples cabecalho={['Unidade', resultado.nomeX, resultado.nomeY]} linhas={resultado.pares.map(d => [d.unidade, fmt(d.valor_indicador_1, 2), fmt(d.valor_indicador_2, 2)])} />}
+      >
+        {resultado && <Grafico opcao={resultado.opcao} rotulo={`Dispersão de ${resultado.nomeY} contra ${resultado.nomeX}`} />}
+      </Painel>
     </div>
   );
 }

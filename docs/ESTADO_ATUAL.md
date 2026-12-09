@@ -413,6 +413,21 @@ Loadings e variância explicada na amostra de 282 (verificados):
 
 **Grupos:** são 27 UFs. AC, DF e RR têm 1 município cada; PI e RO têm 2. Os BLUPs dessas UFs são encolhidos para zero, e a variância da inclinação por UF fica mal identificada.
 
+**Três níveis e várias inclinações (09/12, branch `feat/painel-v2`).** `grupo = regiao_uf` acrescenta um intercepto aleatório por região, `(1 | região)`, aos termos por UF (como os códigos de UF são únicos, o termo cruzado equivale ao aninhado); as inclinações ficam no nível da UF. O `multinivel.jl` recebe o vetor da região (vazio = 2 níveis) e devolve os termos pelo nome do grupo (`fnames`), porque a ordem interna do MixedModels não é a da fórmula. ICC de 3 níveis: mesma UF, (τ_UF + τ_região)/total; mesma região e UF diferente, τ_região/total. O Nakagawa soma tr(Σₖ Zₖ'Zₖ)/n dos dois termos; na previsão fora da amostra, a UF ausente do treino recebe o BLUP da região. `efeitos_aleatorios` aceita qualquer subconjunto dos fatores. Testes: dado sintético com componentes conhecidos (Julia) e as funções numpy com termos falsos. Resultados de 2010 (pela API, 09/12):
+
+| Especificação | ICC final (região) | Nakagawa | corr² dentro | R² fora (folds) | só fixos | Moran resíduos | Singular |
+|---|---|---|---|---|---|---|---|
+| 3 níveis, Emprego aleatório por UF | 0,370 (0,044) | 0,214 / 0,519 | 0,618 | 0,381 ± 0,187 | −0,055 | 0,134 | não |
+| 3 níveis, só interceptos | 0,373 (0,033) | 0,211 / 0,505 | 0,605 | 0,463 ± 0,060 | −0,001 | 0,137 | não |
+| UF, Emprego e Educação aleatórios | 0,365 | 0,213 / 0,543 | 0,637 | −0,015 ± 1,165 | −0,161 | 0,130 | sim |
+| 3 níveis, Emprego e Educação | 0,375 (0,056) | 0,212 / 0,552 | 0,638 | −0,130 ± 1,531 | −0,167 | 0,132 | sim |
+
+No modelo nulo de 3 níveis, a região tem 6,7% da variância. Duas inclinações dão ajuste singular (correlação de −0,981 entre elas por UF, −0,986 com 3 níveis) e sobreajuste fora da amostra (achados B15).
+
+**Na comparação comum (4.8b, 08–09/12).** `POST /ml/comparacao-modelos` aceita `rlmm_bc` (TCC) e `rlmm_bc_intercepto`: o worker `worker_comparar_multinivel` roda no pool Julia, em paralelo (`asyncio.gather`) aos modelos do pool comum, com a PCA, o λ e o modelo ajustados no treino de cada partição (`validacao.comparar_previsores`, um avaliador de previsores genérico de que a comparação antiga virou um caso, com os mesmos números). A rota segura também a vaga do semáforo do Julia quando o pedido inclui o multinível. Sem o Julia, os demais modelos saem com um aviso nas ressalvas; se só o multinível foi pedido, 503. Resultado de 2010: RLMM-BC 0,339 ± 0,256 (empilhado 0,369; dentro 0,593), só intercepto 0,442 ± 0,055 (0,450; 0,582), contra 0,394 e 0,465 na rota do multinível (escores da PCA da amostra inteira): a PCA por partição custa 0,02 a 0,05 de R².
+
+**R² fora negativo "só com os fatores".** É o mesmo R² (1 − SQR/SQT de cada partição, com a média do teste no SQT), com a previsão marginal (efeitos aleatórios em zero). Negativo quer dizer previsão pior que a média do teste: sob REML, os efeitos fixos são estimados descontando a variação entre UFs, a reversão da Box-Cox amplifica os erros, e os fatores sozinhos explicam pouco (Nakagawa marginal 0,215). Explicado no glossário do painel (`r2_fora_fixos`).
+
 ### 4.5 Random Forest
 
 **Código novo (Etapa 4, 06/12, branch `feat/random-forest`).** `avaliar_random_forest` recebe os escores de um ajuste (linhas ordenadas por código IBGE) e devolve: a partição 94/6 do TCC (`train_test_split(train_size=0.94, random_state=42)`), o modelo nos n municípios, as previsões fora da amostra nas partições comuns 5×3, a importância por impureza (no modelo completo e no da partição do TCC) e por permutação (queda do R² no teste de cada fold da 1ª repetição, 10 embaralhamentos), o PDP de cada fator e o R² contra a taxa de cada ano da série. Com os hiperparâmetros do pickle e os escores do `legado_2010`, o scikit-learn 1.9 reproduz o modelo do TCC (`tests/test_random_forest.py`): índices do teste iguais aos do pickle, R² de treino 0,7232 e de teste 0,4296, importâncias por impureza do pickle (Tabela 11 do PDF com ±0,05 ponto percentual: o PDF dá 22,92; 21,98; 19,56; 19,52; 16,02, e o pickle, 22,88; 21,98; 19,59; 19,48; 16,06) e a Figura 20 (2010: 0,706; 2011: 0,683; 2012: 0,645; 2016: 0,603; 2019: 0,287; 2022: −0,009).
@@ -885,6 +900,14 @@ docker compose up -d --build frontend && docker compose restart nginx   # painel
 - O que foi verificado
 - Pendências abertas
 -->
+
+### 2026-12-09 (painel v2, branch `feat/painel-v2`)
+
+- **Pedidos do autor (08/12):** cores do mapa pelo sentido do indicador, ajuda (?) nos testes, interface de dashboard modular com modais, cores por região nos gráficos, explicação do R² fora negativo, multinível com 3 níveis e várias inclinações, multinível na comparação, tema claro.
+- **Backend (sem commits):** `multinivel.jl` com o termo `(1 | superior)` e os termos devolvidos por nome; `mixed_models_regression.py` com `TermoAleatorio`, ICC de 3 níveis, Nakagawa com vários termos, previsão com a região, `previsor_multinivel`; `validacao.comparar_previsores`; `worker_comparar_multinivel`; `comparacao_service` com os dois pools em paralelo e degradação sem o Julia; `check_thread_capacity.segurar_vaga`; schemas (`regiao_uf`, campos de 3 níveis, `rlmm_bc`, `rlmm_bc_intercepto`). Testes novos de 3 níveis (sintético, Julia), do previsor multinível na CV e da rota de comparação (ordem e degradação).
+- **Frontend (sem commits):** tokens de cor semânticos (claro e escuro) em `index.css` e store do tema; temas registrados do ECharts (cromo por tema, cores de dados fixas); `AppShell` com barra lateral recolhível; componentes `Painel` (tabela, cores por região, ampliar), `GradeKpi`, `Ajuda` (glossário com o que é, H₀ e como ler), `Modal`, `BarraFiltros` (opções avançadas em modal), `BotaoRessalvas`/`BotaoDetalhe`; cores e formas por região (preferência global persistida); todas as abas reescritas; mapa com rampas vermelha (desfavorável), azul (favorável) e violeta (sem direção), do claro ao escuro, geradas em OKLCH com a luminosidade da rampa azul validada; legenda com casas decimais pela amplitude.
+- **Verificado:** 245 testes; ruff e mypy limpos nos arquivos tocados (restam os erros antigos de `services/api_ipea.py` e `scripts/consulta_indicadores_manual.py`, não tocados); lint, typecheck e build do frontend; imagens reconstruídas; 25 telas no Firefox headless (claro e escuro, 1440 e 1920 px), sem erro no console; números de 3 níveis e da comparação acima.
+- **Pendências:** commits e merge `--no-ff` (aguardando aprovação); D7 (especificação do multinível) com B15 como evidência adicional.
 
 ### 2026-12-08 (continuação: seleção, otimizações do RF e rota do mapa, branch `feat/selecao-e-mapa`)
 

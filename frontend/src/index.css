@@ -1,9 +1,100 @@
-/* Tailwind v4: o framework é injetado aqui pelo Vite. Sem arquivo de configuração extra. */
+/* Tailwind v4: o framework é injetado aqui pelo Vite. */
 @import "tailwindcss";
 
-/* Fundo escuro em toda a tela (slate-950) */
+/* Tema escuro por classe (.dark no <html>, aplicada por shared/tema) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Cores semânticas (nunca slate-900, white etc. direto nos componentes): os dois temas
+ * trocam só estas variáveis. Uso: bg-fundo, bg-superficie, border-borda, text-texto-2...
+ */
+@theme inline {
+  --color-fundo: var(--fundo);
+  --color-superficie: var(--superficie);
+  --color-superficie-2: var(--superficie-2);
+  --color-superficie-3: var(--superficie-3);
+  --color-borda: var(--borda);
+  --color-borda-forte: var(--borda-forte);
+  --color-texto: var(--texto);
+  --color-texto-2: var(--texto-2);
+  --color-texto-3: var(--texto-3);
+  --color-acento: var(--acento);
+  --color-acento-suave: var(--acento-suave);
+  --color-alerta: var(--alerta);
+  --color-alerta-suave: var(--alerta-suave);
+  --color-erro: var(--erro);
+  --color-erro-suave: var(--erro-suave);
+}
+
+/* Claro (padrão) */
+:root {
+  color-scheme: light;
+  --fundo: #f1f5f9;
+  --superficie: #ffffff;
+  --superficie-2: #f8fafc;
+  --superficie-3: #e2e8f0;
+  --borda: #e2e8f0;
+  --borda-forte: #cbd5e1;
+  --texto: #0f172a;
+  --texto-2: #475569;
+  --texto-3: #64748b;
+  --acento: #0369a1;
+  --acento-suave: #e0f2fe;
+  --alerta: #b45309;
+  --alerta-suave: #fef3c7;
+  --erro: #be123c;
+  --erro-suave: #ffe4e6;
+}
+
+/* Escuro: pela classe ou, antes de o JS aplicar a classe, pela preferência do sistema */
+.dark {
+  color-scheme: dark;
+  --fundo: #020617;
+  --superficie: #0f172a;
+  --superficie-2: #020617;
+  --superficie-3: #1e293b;
+  --borda: #1e293b;
+  --borda-forte: #334155;
+  --texto: #f1f5f9;
+  --texto-2: #94a3b8;
+  --texto-3: #64748b;
+  --acento: #38bdf8;
+  --acento-suave: rgba(56, 189, 248, 0.12);
+  --alerta: #fcd34d;
+  --alerta-suave: rgba(252, 211, 77, 0.1);
+  --erro: #fda4af;
+  --erro-suave: rgba(253, 164, 175, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.claro) {
+    color-scheme: dark;
+    --fundo: #020617;
+    --superficie: #0f172a;
+    --superficie-2: #020617;
+    --superficie-3: #1e293b;
+    --borda: #1e293b;
+    --borda-forte: #334155;
+    --texto: #f1f5f9;
+    --texto-2: #94a3b8;
+    --texto-3: #64748b;
+    --acento: #38bdf8;
+    --acento-suave: rgba(56, 189, 248, 0.12);
+    --alerta: #fcd34d;
+    --alerta-suave: rgba(252, 211, 77, 0.1);
+    --erro: #fda4af;
+    --erro-suave: rgba(253, 164, 175, 0.1);
+  }
+}
+
 body {
-  background-color: #020617;
+  background-color: var(--fundo);
+  color: var(--texto);
   margin: 0;
   padding: 0;
+}
+
+/* Diálogos nativos (shared/components/ui/Modal) */
+dialog::backdrop {
+  background: rgba(2, 6, 23, 0.55);
+  backdrop-filter: blur(2px);
 }

@@ -68,3 +68,61 @@ def test_rota_recusa_pedidos_invalidos(
     cliente: TestClient, payload: dict[str, Any], status: int
 ) -> None:
     assert cliente.post("/api/ml/comparacao-modelos", json=payload).status_code == status
+
+
+def _inline(funcao: Any, *args: object) -> Any:
+    async def _executar() -> Any:
+        return funcao(*args)
+
+    return _executar()
+
+
+@pytest.fixture
+def com_multinivel_sem_julia(monkeypatch: pytest.MonkeyPatch) -> None:
+    """O worker do multinível roda inline, com o MixedLM do statsmodels no lugar do Julia."""
+    from auxiliares import ajustar_misto_statsmodels
+
+    from novos_fatores_violencia.services import comparacao_service
+    from novos_fatores_violencia.workers import multinivel_workers
+
+    monkeypatch.setattr(comparacao_service, "executar_no_pool_julia", _inline)
+    monkeypatch.setattr(multinivel_workers, "ajustar_julia", ajustar_misto_statsmodels)
+
+
+@pytest.mark.usefixtures("com_multinivel_sem_julia")
+def test_multinivel_entra_na_comparacao_na_ordem_pedida(cliente: TestClient) -> None:
+    resposta = cliente.post(
+        "/api/ml/comparacao-modelos",
+        json={"especificacoes": ["tcc"], "modelos": ["rlm", "rlmm_bc", "rlmm_bc_intercepto"]},
+    )
+
+    assert resposta.status_code == 200
+    dados = resposta.json()["dados"]
+    assert [r["modelo"] for r in dados["resultados"]] == ["rlm", "rlmm_bc", "rlmm_bc_intercepto"]
+    r2 = {r["modelo"]: r["fora_amostra"]["r_quadrado"]["media"] for r in dados["resultados"]}
+    assert r2["rlmm_bc"] > r2["rlm"]
+    assert any("efeito da UF" in r for r in dados["ressalvas"])
+
+
+def test_sem_julia_a_comparacao_sai_sem_o_multinivel(
+    cliente: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from concurrent.futures.process import BrokenProcessPool
+
+    from novos_fatores_violencia.services import comparacao_service
+
+    async def _quebrado(*_: object) -> Any:
+        raise BrokenProcessPool("initializer falhou")
+
+    monkeypatch.setattr(comparacao_service, "executar_no_pool_julia", _quebrado)
+
+    com_outros = cliente.post(
+        "/api/ml/comparacao-modelos", json={"modelos": ["rlm", "rlmm_bc"]}
+    )
+    so_multinivel = cliente.post("/api/ml/comparacao-modelos", json={"modelos": ["rlmm_bc"]})
+
+    assert com_outros.status_code == 200
+    dados = com_outros.json()["dados"]
+    assert [r["modelo"] for r in dados["resultados"]] == ["rlm"]
+    assert any("Julia" in r for r in dados["ressalvas"])
+    assert so_multinivel.status_code == 503

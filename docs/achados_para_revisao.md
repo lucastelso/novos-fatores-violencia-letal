@@ -91,7 +91,12 @@ Validação comum (RepeatedKFold 5×3, semente 42; PCA, padronização e λ ajus
 **B12. O desempenho do multinível vem da UF, não dos fatores; fora da amostra, ele supera o RF, o inverso da conclusão do estudo.** *Verificado (08/12).*
 - Dentro da amostra, o "pseudo-R² 0,617" usa o ŷ condicional, que soma o efeito estimado de cada UF. Só com os efeitos fixos (os cinco fatores), o R² na escala da taxa é 0,066; o R² de Nakagawa marginal é 0,215, contra 0,513 do condicional.
 - Fora da amostra (mesmas partições 5×3 dos outros modelos; λ e modelo ajustados no treino; a UF ausente do treino recebe só os efeitos fixos), o RLMM-BC tem R² de 0,394 ± 0,152 com o BLUP da UF (0,465 ± 0,058 sem a inclinação aleatória), contra 0,221 do RF do TCC e 0,110 da RLM. Só com os efeitos fixos, −0,051: pior que a média do fold.
-- **Implicação:** a afirmação de que o RF foi "o mais performático, seguido do RLMM-BC" se inverte quando os modelos são medidos fora da amostra, mas a comparação continua desigual: o multinível recebe a UF, e o RF não. O que a pesquisa captura melhor é a diferença entre UFs; os cinco fatores socioeconômicos, sozinhos, explicam pouco da variação entre municípios. Leitura de associação: a UF resume processos regionais não medidos (mercados ilícitos, políticas estaduais de segurança, registro), e o modelo não diz quais. *Ressalva:* a CV do multinível usa os escores da PCA ajustados nos 282 (como a rota do RF, cujo resultado não mudou com a PCA por fold); a versão com a PCA reajustada em cada fold é a **C5**. §4.4.
+- **Implicação:** a afirmação de que o RF foi "o mais performático, seguido do RLMM-BC" se inverte quando os modelos são medidos fora da amostra, mas a comparação continua desigual: o multinível recebe a UF, e o RF não. O que a pesquisa captura melhor é a diferença entre UFs; os cinco fatores socioeconômicos, sozinhos, explicam pouco da variação entre municípios. Leitura de associação: a UF resume processos regionais não medidos (mercados ilícitos, políticas estaduais de segurança, registro), e o modelo não diz quais. *Atualização (08–09/12, C5):* na comparação comum, com a PCA também reajustada no treino de cada partição, o RLMM-BC fica em 0,339 ± 0,256 e a versão só com intercepto aleatório, em 0,442 ± 0,055; a ordem (multinível acima do RF, 0,221) se mantém. §4.4.
+
+**B15. Mais estrutura aleatória não melhora o multinível: duas inclinações aleatórias sobreajustam, e o 3º nível (região) quase não acrescenta.** *Verificado (09/12).*
+- Com as inclinações de Emprego e Educação por UF, o ajuste é singular (correlação estimada de −0,981 entre as duas inclinações; −0,986 com 3 níveis) e o R² fora da amostra cai para −0,015 ± 1,165 (empilhado 0,102), contra 0,394 com uma inclinação e 0,465 só com o intercepto. O ajuste dentro da amostra melhora (corr² 0,637 contra 0,617): sinal clássico de sobreajuste.
+- Com 3 níveis (UF dentro da região), a região tem 6,7% da variância no modelo nulo e 4,4% no final; o R² fora fica em 0,381 ± 0,187 (0,463 ± 0,060 só com interceptos), o I de Moran dos resíduos em 0,134.
+- **Implicação:** reforça a D7 (o modelo só com o intercepto aleatório de UF é o mais estável) e confirma que a variação regional relevante está nas UFs. Com 27 UFs (cinco com um ou dois municípios), a estrutura aleatória comporta pouco além do intercepto. §4.4.
 
 ### Gravidade média
 
@@ -147,8 +152,8 @@ Itens que dependem de uma escolha do autor ou de um dado que ainda não está no
 | **D6** | Modelos que tratem a dependência espacial (efeitos regionais, defasagem ou erro espacial) | B3 |
 | **C1** | Extrair, na Box-Cox, os p-valores e os AME por fator, e compará-los com a Tabela 10, para confirmar o alcance de B4 e B7 | B4, B7 |
 | ~~**C2**~~ | ~~Rodar o RLMM-BC com o código novo (Etapa 5) e checar a dependência espacial dos resíduos condicionais~~ **Feito em 08/12** | A13, A14, B3, B12 |
-| **C5** | Multinível na validação comum, com a PCA reajustada em cada fold (roadmap 4.8b) | B12 |
-| **D7** | Especificação do multinível: manter a inclinação aleatória do Emprego (a do estudo) ou só o intercepto aleatório (roadmap 4.13) | B13 |
+| ~~**C5**~~ | ~~Multinível na validação comum, com a PCA reajustada em cada fold (roadmap 4.8b)~~ **Feito em 08–09/12** | B12 |
+| **D7** | Especificação do multinível: manter a inclinação aleatória do Emprego (a do estudo) ou só o intercepto aleatório (roadmap 4.13) | B13, B15 |
 | **C3** | Medir quanto a CV aleatória superestima o desempenho em relação à CV por blocos espaciais | B3 |
 | **C4** | Se a queda das taxas depois de 2018 é mudança de registro ou real | B8 |
 
@@ -161,3 +166,4 @@ Itens que dependem de uma escolha do autor ou de um dado que ainda não está no
 | 2026-12-06 | A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A12; B1, B2, B5, B6, B7, B8, B9, B10, B11 | Etapas 1 a 4 (confronto com o PDF, PCA, OLS, validação comum, RF, otimização) |
 | 2026-12-07 | B3 (I de Moran), B4 e A11 (coeficientes por especificação da PCA) | Etapa 4, fim (`feat/autocorrelacao-espacial`) e uma regressão exploratória |
 | 2026-12-08 | A9 (atualizado), A13, A14; B3 (atualizado), B12, B13, B14; C2 feito; C5 e D7 | Etapa 5 (`feat/multinivel`): RLMM-BC com o MixedModels.jl |
+| 2026-12-09 | B12 (atualizado), B15; C5 feito | `feat/painel-v2`: multinível na comparação comum, 3 níveis e várias inclinações |

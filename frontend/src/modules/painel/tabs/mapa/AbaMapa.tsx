@@ -1,15 +1,15 @@
 import { useMemo } from 'react';
-import { Map as IconeMapa } from 'lucide-react';
 import type { EChartsCoreOption } from 'echarts/core';
 import { mensagemErroApi } from '../../../../core/api/client';
 import { paramEnum, paramInteiro, paramTexto, useParametrosUrl, validarContraCarregados } from '../../../../core/hooks/useParametrosUrl';
 import { Grafico } from '../../../../shared/charts/Grafico';
 import { NOME_MAPA, useMalhaMunicipal, type IndiceMunicipios } from '../../../../shared/charts/malha';
-import { COR, escaparHtml, tituloTooltipHtml, tooltipEscuro } from '../../../../shared/charts/temaEcharts';
-import { PainelGrafico } from '../../../../shared/components/cards/PainelGrafico';
-import { LinhaControles, MensagemErro, Seletor } from '../../../../shared/components/controles/Controles';
+import { CROMO, escaparHtml, tituloTooltipHtml, tooltipBase } from '../../../../shared/charts/temaEcharts';
+import { BarraFiltros, MensagemErro, Seletor } from '../../../../shared/components/controles/Controles';
 import { OverlayCarregandoPainel } from '../../../../shared/components/estados/OverlayCarregando';
 import { Bloco, TabelaSimples } from '../../../../shared/components/estatistica/Tabelas';
+import { Painel } from '../../../../shared/components/ui/Painel';
+import { useTema, type Tema } from '../../../../shared/tema/tema';
 import { fmt, fmtInteiro } from '../../../../shared/utils/formatadores';
 import { useIndicadores, useMapaIndicador, useMultinivel, useOLS } from '../../api/consultas';
 import type { ContextoPainel } from '../../contexto';
@@ -19,11 +19,46 @@ import type { PayloadMultinivel, PayloadOLS } from '../../schemas/modelos.schema
 const INDICADOR_PADRAO = 'taxa_mvi';
 const POP_AMOSTRA = 100_000;
 const N_CLASSES = 7;
-// Sequencial azul (escuro = valor baixo, recua para o fundo; claro = alto), da paleta validada
-const SEQUENCIAL_7 = ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'];
-// Divergente: azul (observado abaixo do previsto) ↔ cinza ↔ vermelho (acima)
-const DIVERGENTE_7 = ['#338ced', '#2a5f9e', '#25405f', '#383838', '#5e3536', '#8f4a4b', '#eb6263'];
-const SEM_DADO = '#1e293b';
+
+/**
+ * Sentido de cada indicador para a cor do mapa: `ruim` (valor alto é desfavorável: violência,
+ * pobreza, desigualdade, desemprego, carências), `bom` (valor alto é favorável) ou `neutro`
+ * (contagens de população, sem direção). Indicador fora da lista: neutro.
+ */
+type Sentido = 'ruim' | 'bom' | 'neutro';
+const SENTIDO: Record<string, Sentido> = {
+  taxa_mvi: 'ruim', taxa_homicidios_datasus: 'ruim', homicidios_datasus: 'ruim', homicidios_feminino: 'ruim',
+  homicidios_masculino: 'ruim', homicidios_15_29_anos_datasus: 'ruim', homicidios_masculino_15_29_anos: 'ruim',
+  gini: 'ruim', theil: 'ruim', prop_pobres: 'ruim', prop_extrem_pobres: 'ruim', prop_vulneraveis_pobreza: 'ruim',
+  taxa_desocup_18_mais: 'ruim', analfabetismo_15_anos: 'ruim', agua_esgotamento_inadequados: 'ruim',
+  idhm: 'bom', esperanca_vida_nascer: 'bom', renda_percapita: 'bom', renda_percapita_5_mais_pobre: 'bom',
+  renda_percapita_2_quinto_mais_pobre: 'bom', renda_percapita_3_quinto_mais_pobre: 'bom',
+  renda_percapita_4_quinto_mais_pobre: 'bom', renda_40_porcento_mais_pobre: 'bom', ens_fund_25_anos_ou_mais: 'bom',
+  ens_medio_25_anos_ou_mais: 'bom', ens_superior_25_anos_ou_mais: 'bom', pop_agua_encanada: 'bom', coleta_lixo: 'bom',
+  rede_esgoto: 'bom', energia_eletrica: 'bom', formal_trab: 'bom', pop_ocup_fund_completo: 'bom',
+  pop_ocup_medio_completo: 'bom', taxa_pea: 'bom',
+};
+
+// Rampas sequenciais de 7 passos, do claro (valor baixo) ao escuro (alto). A azul é a da paleta
+// validada (passos 100 a 700); a vermelho-alaranjada e a violeta foram geradas em OKLCH com a
+// mesma luminosidade de cada passo da azul (a ordem lida pela luminosidade é a mesma).
+const RAMPA: Record<Sentido, readonly string[]> = {
+  bom: ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'],
+  ruim: ['#fcd7cf', '#f3b1a3', '#e98875', '#de5c45', '#bd432e', '#9d2e1b', '#721d0f'],
+  neutro: ['#e2dbfa', '#c7baf1', '#ac97e8', '#9373e0', '#7a5ac0', '#6245a0', '#462f75'],
+};
+const NOME_SENTIDO: Record<Sentido, string> = {
+  ruim: 'vermelho: valor alto é desfavorável',
+  bom: 'azul: valor alto é favorável',
+  neutro: 'violeta: indicador sem direção (contagem de população)',
+};
+
+// Divergente para resíduos: azul (observado abaixo do previsto) ↔ cinza ↔ vermelho (acima).
+// No claro, os passos perto do zero clareiam até o cinza do fundo; no escuro, escurecem.
+const DIVERGENTE: Record<Tema, readonly string[]> = {
+  claro: ['#1757ac', '#6aabf1', '#cce3fd', '#e5e5e5', '#fcd7cf', '#e98875', '#9d2e1b'],
+  escuro: ['#338ced', '#2a5f9e', '#25405f', '#383838', '#5e3536', '#8f4a4b', '#eb6263'],
+};
 
 const ESQUEMA = {
   camada: paramEnum('camada', ['indicador', 'residuos-multinivel', 'residuos-ols'], 'indicador'),
@@ -51,13 +86,13 @@ function cortesQuantis(valores: number[], k: number): number[] {
   return [...new Set(cortes)];
 }
 
-function opcaoMapa(dados: ValorMapa[], indice: IndiceMunicipios, pecas: object[], rotuloValor: string): EChartsCoreOption {
+function opcaoMapa(dados: ValorMapa[], indice: IndiceMunicipios, pecas: object[], rotuloValor: string, tema: Tema): EChartsCoreOption {
   const porCodigo = new Map(dados.map(d => [d.cod, d]));
   return {
     animation: false,
     tooltip: {
       trigger: 'item',
-      ...tooltipEscuro(),
+      ...tooltipBase(),
       formatter: (p: { name: string }) => {
         const m = indice.get(p.name);
         const d = porCodigo.get(p.name);
@@ -72,8 +107,9 @@ function opcaoMapa(dados: ValorMapa[], indice: IndiceMunicipios, pecas: object[]
       bottom: 12,
       itemWidth: 14,
       itemHeight: 10,
-      textStyle: { color: COR.tintaSecundaria, fontSize: 11 },
-      backgroundColor: 'rgba(2,6,23,0.75)',
+      textStyle: { fontSize: 11 },
+      // Fundo semitransparente da superfície: a legenda continua legível sobre o mapa ampliado
+      backgroundColor: `${CROMO[tema].superficie}d9`,
       padding: 8,
     },
     series: [
@@ -84,8 +120,7 @@ function opcaoMapa(dados: ValorMapa[], indice: IndiceMunicipios, pecas: object[]
         roam: true,
         scaleLimit: { min: 1, max: 40 },
         aspectScale: 0.95,
-        itemStyle: { areaColor: SEM_DADO, borderColor: '#020617', borderWidth: 0.2 },
-        emphasis: { label: { show: false }, itemStyle: { areaColor: '#f1f5f9' } },
+        // Sem dado, bordas e destaque vêm do tema registrado (claro ou escuro)
         select: { disabled: true },
         data: dados.map(d => ({ name: d.cod, value: d.valor })),
       },
@@ -93,10 +128,17 @@ function opcaoMapa(dados: ValorMapa[], indice: IndiceMunicipios, pecas: object[]
   };
 }
 
-const faixa = (a: number, b: number) => `${fmt(a, 1)} a ${fmt(b, 1)}`;
+const faixa = (a: number, b: number, casas = 1) => `${fmt(a, casas)} a ${fmt(b, casas)}`;
+
+/** Casas decimais da legenda pela amplitude dos valores (índices de 0 a 1 pedem mais casas). */
+const casasPara = (valores: number[]) => {
+  const amplitude = Math.max(...valores) - Math.min(...valores);
+  return amplitude < 2 ? 3 : amplitude < 20 ? 2 : 1;
+};
 
 export function AbaMapa({ contexto }: { contexto: ContextoPainel }) {
   const [filtros, definirFiltros] = useParametrosUrl(ESQUEMA);
+  const tema = useTema(e => e.tema);
   const malha = useMalhaMunicipal();
   const indicadores = useIndicadores();
   const indicador = validarContraCarregados(filtros.indicador, indicadores.isSuccess, v => indicadores.data?.some(i => i.cod_indicador === v) ?? false).valor ?? INDICADOR_PADRAO;
@@ -105,6 +147,7 @@ export function AbaMapa({ contexto }: { contexto: ContextoPainel }) {
   const anosPossiveis = indicador === INDICADOR_PADRAO ? contexto.anosComY : [contexto.ano];
   const ano = filtros.anoMapa !== null && anosPossiveis.includes(filtros.anoMapa) ? filtros.anoMapa : contexto.ano;
   const ehIndicador = filtros.camada === 'indicador';
+  const sentido: Sentido = SENTIDO[indicador] ?? 'neutro';
 
   const mapa = useMapaIndicador({ indicador, ano });
   // Mesmos payloads padrão das vistas de modelos: o resultado vem do cache se já foi calculado
@@ -136,15 +179,18 @@ export function AbaMapa({ contexto }: { contexto: ContextoPainel }) {
       const k = classeZero ? N_CLASSES - 1 : N_CLASSES;
       const limites = [...new Set([Math.min(...base), ...cortesQuantis(base, k), Math.max(...base)])];
       const nFaixas = Math.max(limites.length - 1, 1);
-      const cores = SEQUENCIAL_7.slice(SEQUENCIAL_7.length - nFaixas);
+      const casas = casasPara(base);
+      const rampa = RAMPA[sentido];
+      // A classe zero leva o passo mais claro; as faixas, os passos mais escuros
+      const cores = rampa.slice(rampa.length - nFaixas);
       const faixas = limites.length > 1
         ? limites.slice(0, -1).map((a, i) => {
             const b = limites[i + 1];
             const ultima = i === limites.length - 2;
-            return { [classeZero && i === 0 ? 'gt' : 'gte']: a, ...(ultima ? { lte: b } : { lt: b }), color: cores[i], label: faixa(a, b) };
+            return { [classeZero && i === 0 ? 'gt' : 'gte']: a, ...(ultima ? { lte: b } : { lt: b }), color: cores[i], label: faixa(a, b, casas) };
           })
-        : [{ value: limites[0], color: cores[0], label: fmt(limites[0], 1) }];
-      const pecas = classeZero ? [{ value: 0, color: SEQUENCIAL_7[0], label: `0 (sem registro: ${fmtInteiro(zeros)})` }, ...faixas] : faixas;
+        : [{ value: limites[0], color: cores[0], label: fmt(limites[0], casas) }];
+      const pecas = classeZero ? [{ value: 0, color: rampa[0], label: `0 (sem registro: ${fmtInteiro(zeros)})` }, ...faixas] : faixas;
       return { dados, pecas, temPopulacao, rotulo: nomeIndicador, titulo: `${mapa.data.parametros.indicador === INDICADOR_PADRAO ? 'Taxa de MVI' : nomeIndicador} (${mapa.data.parametros.ano})` };
     }
     const fonte = filtros.camada === 'residuos-multinivel' ? multinivel.data?.dados.vetores_plot.observado_previsto : ols.data?.dados.vetores_plot.observado_previsto;
@@ -160,12 +206,12 @@ export function AbaMapa({ contexto }: { contexto: ContextoPainel }) {
     const pecas = limites.slice(0, -1).map((a, i) => {
       const b = limites[i + 1];
       const label = !Number.isFinite(a) ? `< ${fmt(b, 1)}` : !Number.isFinite(b) ? `≥ ${fmt(a, 1)}` : faixa(a, b);
-      return { ...(Number.isFinite(a) ? { gte: a } : {}), ...(Number.isFinite(b) ? { lt: b } : {}), color: DIVERGENTE_7[i], label };
+      return { ...(Number.isFinite(a) ? { gte: a } : {}), ...(Number.isFinite(b) ? { lt: b } : {}), color: DIVERGENTE[tema][i], label };
     });
     return { dados, pecas, temPopulacao: true, rotulo: 'Resíduo (observado − previsto)', titulo: NOME_CAMADA[filtros.camada] };
-  }, [malha.data, ehIndicador, mapa.data, filtros.recorte, filtros.camada, nomeIndicador, multinivel.data, ols.data]);
+  }, [malha.data, ehIndicador, mapa.data, filtros.recorte, filtros.camada, nomeIndicador, multinivel.data, ols.data, sentido, tema]);
 
-  const opcao = useMemo(() => (camada && malha.data && camada.pecas.length ? opcaoMapa(camada.dados, malha.data, camada.pecas, camada.rotulo) : null), [camada, malha.data]);
+  const opcao = useMemo(() => (camada && malha.data && camada.pecas.length ? opcaoMapa(camada.dados, malha.data, camada.pecas, camada.rotulo, tema) : null), [camada, malha.data, tema]);
   const consultaAtiva = ehIndicador ? mapa : filtros.camada === 'residuos-multinivel' ? multinivel : ols;
   const carregando = malha.isFetching || consultaAtiva.isFetching;
   const erro = malha.isError ? malha.error : consultaAtiva.isError ? consultaAtiva.error : null;
@@ -176,8 +222,8 @@ export function AbaMapa({ contexto }: { contexto: ContextoPainel }) {
   };
 
   return (
-    <div className="space-y-6">
-      <LinhaControles>
+    <div className="space-y-5">
+      <BarraFiltros>
         <Seletor
           rotulo="Camada"
           valor={filtros.camada}
@@ -206,23 +252,22 @@ export function AbaMapa({ contexto }: { contexto: ContextoPainel }) {
             />
           </>
         )}
-      </LinhaControles>
+      </BarraFiltros>
 
       {erro && <MensagemErro texto={mensagemErroApi(erro, 'Falha ao carregar o mapa.')} />}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
-        <PainelGrafico
-          Icone={IconeMapa}
-          classeIcone="text-sky-400"
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+        <Painel
           titulo={camada?.titulo ?? 'Mapa'}
+          ajuda={ehIndicador ? 'quantis' : undefined}
           subtitulo={
             camada &&
             (ehIndicador
-              ? `${fmtInteiro(camada.dados.length)} municípios com o dado; ${camada.pecas.length} classes por quantis (cada uma com ~1/${camada.pecas.length} dos municípios). Cinza: sem dado. Role para aproximar e arraste para mover.`
+              ? `${fmtInteiro(camada.dados.length)} municípios com o dado; ${camada.pecas.length} classes por quantis, do claro (baixo) ao escuro (alto); ${NOME_SENTIDO[sentido]}. Cinza: sem dado. Role para aproximar e arraste para mover.`
               : `${fmtInteiro(camada.dados.length)} municípios da amostra. Vermelho: mais violência que a prevista; azul: menos (classes simétricas pelos quantis 50%, 80% e 95% do resíduo absoluto).`)
           }
-          altura="640px"
-          sobreposicao={carregando && <OverlayCarregandoPainel classeSpinner="text-sky-400" />}
+          altura="h-[640px]"
+          sobreposicao={carregando ? <OverlayCarregandoPainel /> : undefined}
           tabela={
             camada && (
               <TabelaSimples
@@ -234,14 +279,17 @@ export function AbaMapa({ contexto }: { contexto: ContextoPainel }) {
           }
         >
           {opcao && <Grafico opcao={opcao} rotulo={`Mapa coroplético: ${camada?.titulo ?? ''}`} />}
-        </PainelGrafico>
+        </Painel>
 
         <div className="space-y-4">
           <Bloco titulo="Como ler">
-            <ul className="list-disc pl-5 space-y-1.5 text-xs text-slate-400 leading-relaxed">
+            <ul className="list-disc pl-5 space-y-1.5 text-xs text-texto-2 leading-relaxed">
               <li>A cor marca a área do município, não a população: municípios extensos e pouco populosos dominam a imagem, e as capitais quase não aparecem. A tabela ajuda a ler os extremos.</li>
               {ehIndicador ? (
-                <li>Classes por quantis: cada cor reúne um número parecido de municípios, o que destaca a ordem, não a distância entre os valores.</li>
+                <>
+                  <li>A cor segue o sentido do indicador: vermelho-alaranjado quando valores altos são desfavoráveis (violência, pobreza, desigualdade, desemprego, carências), azul quando são favoráveis (renda, escolaridade, serviços) e violeta nas contagens de população. Em todas, o mais escuro é o valor mais alto.</li>
+                  <li>Classes por quantis: cada cor reúne um número parecido de municípios, o que destaca a ordem, não a distância entre os valores.</li>
+                </>
               ) : (
                 <li>Aglomerados da mesma cor são a autocorrelação espacial dos resíduos que o I de Moran mede (aba Modelos): dependência regional que o modelo não capturou.</li>
               )}

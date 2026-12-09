@@ -15,7 +15,11 @@ import numpy.typing as npt
 import statsmodels.api as sm
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from novos_fatores_violencia.machine_learning.mixed_models_regression import AjusteMisto
+from novos_fatores_violencia.machine_learning.mixed_models_regression import (
+    SEM_SUPERIOR,
+    AjusteMisto,
+    TermoAleatorio,
+)
 
 
 @dataclass
@@ -125,13 +129,17 @@ def ajustar_misto_statsmodels(
     grupos: npt.NDArray[np.int64],
     aleatorias: npt.NDArray[np.int64],
     reml: bool,
+    superiores: npt.NDArray[np.int64] = SEM_SUPERIOR,
 ) -> AjusteMisto:
     """
     `FuncaoAjuste` do motor multinível com o `MixedLM` do statsmodels (o do TCC), para
     testar o motor sem Julia. Mesma especificação de `multinivel.jl`: constante e X nos
     efeitos fixos, constante e X[:, aleatorias − 1] nos aleatórios. Os erros-padrão são
-    os do statsmodels (inversa da Hessiana), não os do GLS do MixedModels.jl.
+    os do statsmodels (inversa da Hessiana), não os do GLS do MixedModels.jl. Só 2 níveis
+    (o modelo de 3 níveis é testado com o Julia).
     """
+    if superiores.size:
+        raise NotImplementedError("O ajuste de referência do statsmodels só tem 2 níveis.")
     n = y.size
     X_const = np.column_stack([np.ones(n), X])
     Z = np.column_stack([np.ones(n), X[:, aleatorias - 1]])
@@ -145,10 +153,16 @@ def ajustar_misto_statsmodels(
         erros_padrao=np.asarray(modelo.bse_fe, dtype=np.float64),
         vcov=np.asarray(modelo.cov_params(), dtype=np.float64)[:p, :p],
         sigma2=float(modelo.scale),
-        cov_aleatoria=np.asarray(modelo.cov_re, dtype=np.float64),
-        niveis=niveis.astype(np.int64),
-        blups=np.array([np.asarray(modelo.random_effects[g]) for g in niveis]),
-        var_condicional=np.array([np.asarray(modelo.random_effects_cov[g]) for g in niveis]),
+        termos={
+            "grupo": TermoAleatorio(
+                cov=np.asarray(modelo.cov_re, dtype=np.float64),
+                niveis=niveis.astype(np.int64),
+                blups=np.array([np.asarray(modelo.random_effects[g]) for g in niveis]),
+                var_condicional=np.array(
+                    [np.asarray(modelo.random_effects_cov[g]) for g in niveis]
+                ),
+            )
+        },
         ajustado=np.asarray(modelo.fittedvalues, dtype=np.float64),
         objetivo=float(-2 * modelo.llf),
         singular=False,

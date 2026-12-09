@@ -1,38 +1,79 @@
-// Papéis de cor e peças de tema repetidas nos options do ECharts (tema escuro).
-// Paleta categórica: a referência validada da skill de visualização (modo escuro), checada
-// contra os fundos slate-900 e slate-950 (CVD, contraste, faixa de luminosidade). As
-// cores seguem a entidade, em ordem fixa; em scatter com cor por categoria, no máximo 3.
-// São fábricas (retornam objetos novos) para nunca compartilhar referência mutável entre gráficos.
+// Cores e peças de tema repetidas nos options do ECharts.
+//
+// - Cores de DADOS (séries, rampas): as mesmas nos dois temas. A paleta categórica é a de
+//   referência da skill de visualização (passos do modo escuro), validada sobre os fundos
+//   claro e escuro usados aqui (CVD, contraste; o amarelo fica abaixo de 3:1 no claro, e o
+//   alívio é a visão em tabela e o símbolo por região). As cores seguem a entidade, em ordem
+//   fixa; em scatter com cor por categoria, a forma do marcador é a codificação secundária.
+// - Cores de CROMO (texto, eixos, grade, tooltip, fundo sem dado): por tema, nos temas
+//   registrados em Grafico.tsx; os construtores não as fixam.
 import type { DefaultLabelFormatterCallbackParams } from 'echarts';
-
-export const COR = {
-  tintaPrimaria: '#efefef',
-  tintaSecundaria: '#9c9c9c',
-  grade: '#303030',
-  eixo: '#474747',
-  fundoTooltip: '#1e293b',
-  neutro: '#94a3b8', // marcas sem identidade de série (ex.: reta de referência)
-} as const;
+import type { Tema } from '../tema/tema';
 
 /** Ordem fixa das séries categóricas (nunca ciclar: acima de 5, agrupar ou facetar). */
 export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b'] as const;
 
 /** Divergente azul ↔ vermelho com cinza no meio (correlações de −1 a 1). */
-export const DIVERGENTE = ['#eb6263', '#8f4a4b', '#383838', '#2a5f9e', '#338ced'] as const;
+export const DIVERGENTE = ['#eb6263', '#c98a8b', '#b4b4b4', '#7aa6d6', '#338ced'] as const;
 
-/** Sequencial de um tom (azul), do fundo para o mais intenso. */
-export const SEQUENCIAL = ['#0e3d7e', '#1b64be', '#338ced', '#6aabf1', '#b6d5f8'] as const;
+/** Linha de referência (identidade, zero, limites): neutra nos dois temas. */
+export const NEUTRO = '#94a3b8';
 
-export const tooltipEscuro = () => ({
-  backgroundColor: COR.fundoTooltip,
-  borderColor: '#334155',
-  textStyle: { color: '#f8fafc', fontSize: 12 },
-});
+export interface Cromo {
+  texto: string;
+  texto2: string;
+  eixo: string;
+  grade: string;
+  superficie: string;
+  tooltipFundo: string;
+  tooltipBorda: string;
+  tooltipTexto: string;
+  semDado: string;
+  destaque: string;
+}
 
-/** Grade sólida e discreta (gridline tracejada é ruído). */
-export const linhaGrade = () => ({ lineStyle: { color: COR.grade, type: 'solid' as const, width: 1 } });
+export const CROMO: Record<Tema, Cromo> = {
+  claro: {
+    texto: '#0f172a', texto2: '#475569', eixo: '#94a3b8', grade: '#e2e8f0', superficie: '#ffffff',
+    tooltipFundo: '#ffffff', tooltipBorda: '#cbd5e1', tooltipTexto: '#0f172a', semDado: '#e2e8f0', destaque: '#0f172a',
+  },
+  escuro: {
+    texto: '#efefef', texto2: '#9c9c9c', eixo: '#474747', grade: '#303030', superficie: '#020617',
+    tooltipFundo: '#1e293b', tooltipBorda: '#334155', tooltipTexto: '#f8fafc', semDado: '#1e293b', destaque: '#f1f5f9',
+  },
+};
 
-const textoEixo = () => ({ color: COR.tintaSecundaria, fontSize: 11 });
+/** Tema do ECharts (registrado em Grafico.tsx) com o cromo de um tema do painel. */
+export function temaECharts(c: Cromo): object {
+  const eixo = {
+    axisLine: { lineStyle: { color: c.eixo } },
+    axisTick: { lineStyle: { color: c.eixo } },
+    axisLabel: { color: c.texto2 },
+    splitLine: { lineStyle: { color: c.grade, type: 'solid' } },
+    nameTextStyle: { color: c.texto2 },
+  };
+  return {
+    backgroundColor: 'transparent',
+    color: [...SERIES],
+    textStyle: { color: c.texto2 },
+    legend: { textStyle: { color: c.texto2 } },
+    tooltip: { backgroundColor: c.tooltipFundo, borderColor: c.tooltipBorda, textStyle: { color: c.tooltipTexto } },
+    categoryAxis: eixo,
+    valueAxis: eixo,
+    logAxis: eixo,
+    visualMap: { textStyle: { color: c.texto2 } },
+    scatter: { itemStyle: { borderColor: c.superficie, borderWidth: 1 } },
+    map: {
+      itemStyle: { areaColor: c.semDado, borderColor: c.superficie, borderWidth: 0.2 },
+      emphasis: { itemStyle: { areaColor: c.destaque }, label: { show: false } },
+      label: { show: false },
+    },
+  };
+}
+
+export const tooltipBase = () => ({ textStyle: { fontSize: 12 }, confine: true });
+
+const textoEixo = () => ({ fontSize: 11 });
 
 // Rótulos numéricos dos eixos em pt-BR (vírgula decimal, ponto de milhar)
 const NUMERO_EIXO = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
@@ -45,8 +86,8 @@ export const eixoValor = (nome?: string, extra: Record<string, unknown> = {}) =>
   nameGap: 36,
   nameTextStyle: textoEixo(),
   axisLabel: { ...textoEixo(), formatter: formatarEixo },
-  axisLine: { show: true, lineStyle: { color: COR.eixo } },
-  splitLine: linhaGrade(),
+  axisLine: { show: true },
+  splitLine: { show: true },
   scale: true,
   ...extra,
 });
@@ -55,12 +96,11 @@ export const eixoCategoria = (dados: string[], extra: Record<string, unknown> = 
   type: 'category' as const,
   data: dados,
   axisLabel: textoEixo(),
-  axisLine: { lineStyle: { color: COR.eixo } },
   axisTick: { show: false },
   ...extra,
 });
 
-export const legendaPadrao = () => ({ top: 0, textStyle: { color: COR.tintaSecundaria, fontSize: 11 }, itemWidth: 14, itemHeight: 8 });
+export const legendaPadrao = () => ({ top: 0, textStyle: { fontSize: 11 }, itemWidth: 14, itemHeight: 8 });
 
 // Tooltips com formatter em função são HTML: todo texto vindo do banco passa por aqui antes de ser interpolado
 const ENTIDADES_HTML: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -68,7 +108,7 @@ export const escaparHtml = (valor: string | number | null | undefined) =>
   String(valor ?? '').replace(/[&<>"']/g, (c) => ENTIDADES_HTML[c]);
 
 export const tituloTooltipHtml = (texto: string | number) =>
-  `<div style="font-weight:bold; border-bottom:1px solid #334155; padding-bottom:4px; margin-bottom:4px;">${escaparHtml(texto)}</div>`;
+  `<div style="font-weight:bold; border-bottom:1px solid ${NEUTRO}; padding-bottom:4px; margin-bottom:4px;">${escaparHtml(texto)}</div>`;
 
 // Parâmetro dos callbacks do ECharts (formatter, itemStyle.color, eventos) com `data` e `value`
 // tipados pelo que o gráfico realmente recebe. Tooltips com trigger 'axis' recebem um array dele.
