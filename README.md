@@ -4,6 +4,19 @@
 
 Este repositório reconstrói, como sistema aberto e reprodutível, o trabalho de conclusão de curso da especialização em Data Science & Analytics (USP/ESALQ, 2025), *Fatores socioeconômicos da Violência Letal Urbana: uma análise multinível e de aprendizado de máquina em municípios brasileiros*. O estudo original analisou 282 municípios com pelo menos 100 mil habitantes em 2010, condensou 18 indicadores socioeconômicos em cinco fatores temáticos por Análise de Componentes Principais (PCA) e comparou cinco modelos para a taxa de Mortes Violentas Intencionais (MVI) por 100 mil habitantes. O objetivo deste projeto é duplo: (i) disponibilizar publicamente todas as descritivas, modelos e testes de validação de 2010 num painel interativo; e (ii) permitir que a mesma pesquisa seja refeita com os dados do Censo de 2022, sem reescrever o código.
 
+<table>
+  <tr>
+    <th>Modo claro</th>
+    <th>Modo escuro</th>
+  </tr>
+  <tr>
+    <td><img src="docs/imagens/painel/multinivel_claro.webp" alt="Modelo multinível no painel, em modo claro: indicadores de ajuste, observado × previsto com cores por região e componentes de variância"></td>
+    <td><img src="docs/imagens/painel/multinivel_escuro.webp" alt="Modelo multinível no painel, em modo escuro: indicadores de ajuste, observado × previsto com cores por região e componentes de variância"></td>
+  </tr>
+</table>
+
+*Modelo multinível (RLMM-BC) de 2010 no painel: ICC, R² de Nakagawa, desempenho dentro e fora da amostra, observado × previsto com os municípios coloridos por região e componentes de variância. Mais telas na seção [1.4](#14-o-painel).*
+
 ---
 
 ## 1. O que este projeto faz melhor do que o original
@@ -45,7 +58,102 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
 | **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), em temas claro e escuro, com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo, explicação (?) de cada teste e métrica, cores por região nos gráficos de pontos, cada gráfico também em tabela e ampliável, e um mapa municipal (indicadores, com a cor segundo o sentido do indicador, e resíduos dos modelos) | Feito (falta o 2010 × 2022) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
-| **Testes** | Nenhum | 200 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
+| **Testes** | Nenhum | 245 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
+
+### 1.4 O painel
+
+O painel público reúne as descritivas, a PCA, os modelos com todos os testes de validação e o mapa municipal. Cada gráfico pode ser lido como tabela e ampliado; cada teste e métrica tem uma explicação (?) do que verifica, da hipótese nula e de como ler; e os gráficos de pontos podem ser coloridos por região. Há tema claro e escuro: as imagens abaixo seguem o tema em que esta página é exibida.
+
+<table>
+<tr>
+<td width="50%">
+
+**Visão geral.** Os achados principais, com os números de 2010 e o acesso às demais telas.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel/visao_geral_escuro.webp">
+  <img src="docs/imagens/painel/visao_geral_claro.webp" alt="Visão geral no painel">
+</picture>
+
+</td>
+<td width="50%">
+
+**Descritivas.** Distribuição de cada indicador por UF ou região, distribuição na amostra e série 2008–2022 da taxa de MVI.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel/descritivas_escuro.webp">
+  <img src="docs/imagens/painel/descritivas_claro.webp" alt="Descritivas no painel">
+</picture>
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+**PCA temática.** Variância explicada por tema, cargas fatoriais, VIF antes da PCA e correlação entre os fatores.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel/pca_escuro.webp">
+  <img src="docs/imagens/painel/pca_claro.webp" alt="PCA temática no painel">
+</picture>
+
+</td>
+<td width="50%">
+
+**Regressão linear.** Observado × previsto, pressupostos com a explicação de cada teste (?), VIF e coeficientes com o efeito marginal médio.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel/ols_escuro.webp">
+  <img src="docs/imagens/painel/ols_claro.webp" alt="Regressão linear no painel">
+</picture>
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+**Random forest.** Desempenho fora da amostra, importância por permutação, dependência parcial e a “validação temporal” do estudo.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel/random_forest_escuro.webp">
+  <img src="docs/imagens/painel/random_forest_claro.webp" alt="Random forest no painel">
+</picture>
+
+</td>
+<td width="50%">
+
+**Comparação de modelos.** Todos os modelos, inclusive o multinível, nas mesmas partições da validação cruzada, com a PCA reajustada em cada uma.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel/comparacao_modelos_escuro.webp">
+  <img src="docs/imagens/painel/comparacao_modelos_claro.webp" alt="Comparação de modelos no painel">
+</picture>
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+**Mapa.** Indicadores por município, com a cor pelo sentido do indicador (vermelho: valor alto desfavorável; azul: favorável), e resíduos dos modelos.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel/mapa_escuro.webp">
+  <img src="docs/imagens/painel/mapa_claro.webp" alt="Mapa no painel">
+</picture>
+
+</td>
+<td width="50%">
+
+**Multinível.** Dois ou três níveis (UF e região) e qualquer combinação de inclinações aleatórias.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel/multinivel_escuro.webp">
+  <img src="docs/imagens/painel/multinivel_claro.webp" alt="Multinível no painel">
+</picture>
+
+</td>
+</tr>
+</table>
 
 ---
 
