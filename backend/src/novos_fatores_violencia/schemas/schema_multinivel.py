@@ -42,7 +42,9 @@ class MultinivelPayloadRequest(BaseModel):
         default_factory=_inclinacao_do_tcc,
         description="Fatores com inclinação aleatória por grupo; vazia: só o intercepto",
     )
-    grupo: Literal["uf", "regiao"] = "uf"
+    grupo: Literal["uf", "regiao", "regiao_uf"] = Field(
+        "uf", description="regiao_uf: 3 níveis (intercepto aleatório também por região)"
+    )
     transformation: Literal["boxcox", "log10", "ln", "nenhuma"] = "boxcox"
     reml: bool = Field(True, description="REML (padrão do TCC); false: máxima verossimilhança")
     test_norm: Literal["shapiro-wilk", "shapiro-francia", "nenhum"] = "shapiro-francia"
@@ -76,12 +78,14 @@ class TamanhoGrupos(BaseModel):
 class MetadadosMultinivel(BaseModel):
     ano: int
     ajuste_pca: str
-    grupo: Literal["uf", "regiao"]
+    grupo: Literal["uf", "regiao", "regiao_uf"]
+    niveis: int = Field(description="2, ou 3 com as regiões acima das UFs")
     transformacao_y: str
     lambda_boxcox: float | None
     metodo: Literal["REML", "ML"]
     n_observacoes: int
     n_grupos: int
+    n_grupos_superior: int | None = Field(description="Regiões, com 3 níveis")
     tamanho_grupos: TamanhoGrupos
     efeitos_aleatorios: list[str] = Field(description="Termos aleatórios, intercepto primeiro")
     convergencia: str = Field(description="Código de retorno do otimizador (NLopt)")
@@ -108,7 +112,9 @@ class ICC(BaseModel):
     tau00: float
     sigma2: float
     total: float
-    icc: float
+    icc: float = Field(description="Mesmo grupo (com 3 níveis, inclui a variância da região)")
+    tau00_superior: float | None = Field(description="Variância do intercepto da região")
+    icc_superior: float | None = Field(description="Mesma região, UFs diferentes")
 
 
 class ICCModelos(BaseModel):
@@ -153,6 +159,9 @@ class ParametrosMultinivel(BaseModel):
         description="Tabela 10 do TCC: inversa da transformação aplicada a cada coeficiente"
     )
     componentes_variancia: ComponentesVariancia
+    componentes_variancia_superior: ComponentesVariancia | None = Field(
+        description="Intercepto aleatório da região (3 níveis)"
+    )
 
 
 class AutocorrelacaoMultinivel(BaseModel):
@@ -166,6 +175,9 @@ class DiagnosticosMultinivel(BaseModel):
     normalidade_nivel1: dict[str, TesteEstatistico]
     normalidade_nivel2: dict[str, dict[str, TesteEstatistico]] = Field(
         description="BLUPs de cada termo aleatório"
+    )
+    normalidade_nivel3: dict[str, dict[str, TesteEstatistico]] | None = Field(
+        description="BLUPs da região (3 níveis)"
     )
     heterocedasticidade: TesteHeterocedasticidade
     vif: dict[str, float]
@@ -216,6 +228,7 @@ class ResultadoMultinivel(BaseModel):
     parametros: ParametrosMultinivel
     diagnosticos: DiagnosticosMultinivel
     efeitos_grupo: list[EfeitoGrupo]
+    efeitos_grupo_superior: list[EfeitoGrupo] | None
     vetores_plot: VetoresPlotMultinivel
     fora_amostra: ForaAmostraMultinivel | None
     ressalvas: list[str]
