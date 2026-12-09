@@ -52,7 +52,7 @@ export function TabelaCoeficientes({ parametros, nomeTermo, comTransformacao }: 
 /** Nota de rodapé com os detalhes do I de Moran (esperado, z, permutações, vizinhança). */
 export function NotaMoran({ k, distanciaMaxima, permutacoes }: { k: number; distanciaMaxima: number; permutacoes: number }) {
   return (
-    <p className="text-[11px] text-slate-500 mt-2">
+    <p className="text-[11px] text-texto-3 mt-2">
       I de Moran com os {k} vizinhos mais próximos (centroides do IBGE; o mais distante a {fmt(distanciaMaxima, 0)} km); resíduos de OLS pelo teste
       analítico de Cliff e Ord, os demais por {permutacoes} permutações. Autocorrelação nos resíduos torna os erros-padrão otimistas.
     </p>

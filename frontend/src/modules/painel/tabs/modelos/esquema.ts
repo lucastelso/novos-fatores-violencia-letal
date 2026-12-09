@@ -1,5 +1,5 @@
 import { paramBooleano, paramEnum, paramInteiro, paramLista, type Parametro } from '../../../../core/hooks/useParametrosUrl';
-import { FATORES_PCA } from '../../schemas/comum.schema';
+import { FATORES_PCA, type FatorPCA } from '../../schemas/comum.schema';
 
 /** Lista de códigos de indicador (validados pelo padrão do backend); vazia = padrão do backend. */
 const paramCodigos = (chave: string): Parametro<readonly string[]> => ({
@@ -10,6 +10,21 @@ const paramCodigos = (chave: string): Parametro<readonly string[]> => ({
     return validos.length >= 2 ? validos : undefined;
   },
   escrever: lista => [...lista],
+});
+
+/**
+ * Inclinações aleatórias do multinível: lista de fatores, que pode ser vazia (só o intercepto).
+ * A lista vazia vai à URL como `nenhuma`; sem a chave, vale o padrão do TCC (Emprego).
+ */
+const paramInclinacoes = (chave: string): Parametro<readonly FatorPCA[]> => ({
+  chave,
+  padrao: ['fator_emprego'],
+  ler: textos => {
+    if (textos.length === 1 && textos[0] === 'nenhuma') return [];
+    const validos = FATORES_PCA.filter(f => textos.includes(f));
+    return validos.length ? validos : undefined;
+  },
+  escrever: lista => (lista.length ? [...lista] : ['nenhuma']),
 });
 
 // Espelham o backend: temas_pca (especificação tcc) e selecao_service.INDICADORES_DO_DESFECHO
@@ -27,6 +42,8 @@ export const INDICADORES_DO_DESFECHO = new Set([
 // Parâmetros da aba Modelos na URL (chaves próprias, sem colidir com as da página e das outras abas)
 export const ESQUEMA_MODELOS = {
   modelo: paramEnum('modelo', ['ols', 'multinivel', 'rf', 'cv', 'selecao'], 'ols'),
+  // Comparação: modelos incluídos
+  modelosCv: paramLista('modelos-cv', ['rlm', 'log_rlm', 'rlm_bc', 'rf_tcc', 'rlmm_bc', 'rlmm_bc_intercepto'], ['rlm', 'log_rlm', 'rlm_bc', 'rf_tcc', 'rlmm_bc', 'rlmm_bc_intercepto']),
   // OLS
   transf: paramEnum('transf', ['boxcox', 'ln', 'log10', 'nenhuma'], 'boxcox'),
   cov: paramEnum('cov', ['HC3', 'HC2', 'HC1', 'HC0', 'nonrobust'], 'HC3'),
@@ -34,8 +51,8 @@ export const ESQUEMA_MODELOS = {
   fatores: paramLista('fatores', FATORES_PCA, FATORES_PCA),
   k: paramInteiro('k', { min: 2, max: 20, padrao: 5 }),
   // Multinível
-  inclinacao: paramEnum('inclinacao', ['fator_emprego', 'nenhuma', ...FATORES_PCA.filter(f => f !== 'fator_emprego')], 'fator_emprego'),
-  grupo: paramEnum('grupo', ['uf', 'regiao'], 'uf'),
+  inclinacoes: paramInclinacoes('inclinacao'),
+  grupo: paramEnum('grupo', ['uf', 'regiao', 'regiao_uf'], 'uf'),
   reml: paramBooleano('reml', true),
   previsto: paramEnum('previsto', ['condicional', 'marginal', 'fora'], 'condicional'),
   // Random forest
