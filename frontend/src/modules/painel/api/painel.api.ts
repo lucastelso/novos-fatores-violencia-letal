@@ -7,6 +7,7 @@ import type {
   Normalizacao,
   ParIndicadores,
   UnidadeAgrupamento,
+  ValorMunicipio,
 } from '../schemas/dashboard.schema';
 import type { AjustePCA, AnoDisponivel, DetalheAjuste, DiagnosticoAjuste } from '../schemas/meta.schema';
 import type {
@@ -85,3 +86,6 @@ export const obterOtimizacoesRF = async (signal?: AbortSignal) =>
 
 export const obterOtimizacaoRF = async (cod: string, signal?: AbortSignal) =>
   (await apiClient.get<RespostaObjeto<DetalheOtimizacaoRF>>(`/ml/random-forest/otimizacoes/${encodeURIComponent(cod)}`, { signal })).data.dados;
+
+export const obterMapaIndicador = async (p: { indicador: string; ano: number }, signal?: AbortSignal) =>
+  (await apiClient.get<RespostaLista<ValorMunicipio>>('/dashboard/mapa-indicador', { params: p, signal })).data.dados;

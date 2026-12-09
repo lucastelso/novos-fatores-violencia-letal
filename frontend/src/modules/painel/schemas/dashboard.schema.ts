@@ -19,6 +19,13 @@ export interface IndicadorAgregado {
   valor_agregado: number;
 }
 
+// GET /dashboard/mapa-indicador
+export interface ValorMunicipio {
+  cod_ibge: number;
+  valor: number;
+  populacao: number | null;
+}
+
 export interface ParIndicadores {
   unidade: string;
   valor_indicador_1: number;

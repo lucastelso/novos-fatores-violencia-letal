@@ -12,8 +12,8 @@ export default defineConfig({
   // (o BrowserRouter usa import.meta.env.BASE_URL como basename).
   base: '/app/',
 
-  // O ECharts sozinho (~670 kB) fica num chunk carregado só pelas abas com gráfico
-  build: { chunkSizeWarningLimit: 700 },
+  // O ECharts (~710 kB, com os mapas) fica num chunk carregado só pelas abas com gráfico
+  build: { chunkSizeWarningLimit: 750 },
 
   server: {
     port: 5173,

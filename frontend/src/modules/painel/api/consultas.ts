@@ -147,3 +147,15 @@ export const useOtimizacaoRF = (cod: string | null) =>
     queryFn: ({ signal }) => api.obterOtimizacaoRF(cod ?? '', signal),
     enabled: cod !== null,
   });
+
+export interface ParamsMapa {
+  indicador: string;
+  ano: number;
+}
+
+export const useMapaIndicador = (p: ParamsMapa) =>
+  useQuery({
+    queryKey: ['dashboard', 'mapa', p.indicador, p.ano],
+    queryFn: ({ signal }) => comParametros(p, api.obterMapaIndicador(p, signal)),
+    placeholderData: keepPreviousData,
+  });
