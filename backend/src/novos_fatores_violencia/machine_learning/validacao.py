@@ -14,7 +14,7 @@ Ressalva: os hiperparâmetros do RF do TCC foram escolhidos olhando a amostra in
 a estimativa sem esse viés vem da otimização com CV aninhada (roadmap 4.9).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
@@ -50,7 +50,22 @@ TRANSFORMACAO_DO_MODELO: Final[dict[str, TRANSFORMATIONS]] = {
 
 COLUNA_LINHA: Final = "_linha"
 
-__all__ = ["particoes", "comparar_modelos", "fatores_treino_teste", "ajustar_e_prever"]
+__all__ = [
+    "particoes",
+    "comparar_modelos",
+    "comparar_previsores",
+    "fatores_treino_teste",
+    "ajustar_e_prever",
+]
+
+# (linhas do treino, fatores do treino, y do treino, linhas a prever, fatores a prever) → ŷ
+# na escala da taxa. As linhas permitem ao previsor usar atributos fixos dos municípios,
+# como a UF no multinível.
+Previsor = Callable[
+    [npt.NDArray[np.intp], "Matriz", "Vetor", npt.NDArray[np.intp], "Matriz"], "Vetor"
+]
+# O previsor de cada especificação da PCA (a ordem dos fatores vem dos temas dela)
+FabricaPrevisor = Callable[["Especificacao"], Previsor]
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,18 +121,19 @@ def _resumo(valores: Sequence[float]) -> dict[str, float]:
     return {"media": float(np.mean(valores)), "dp": float(np.std(valores, ddof=1))}
 
 
-def comparar_modelos(
+def comparar_previsores(
     X_bruto: Matriz,
     y: Vetor,
     colunas: Sequence[str],
     especificacoes: Mapping[str, Especificacao],
-    modelos: Sequence[ModeloComparado] = MODELOS,
+    fabricas: Mapping[str, FabricaPrevisor],
     n_folds: int = N_FOLDS,
     n_repeticoes: int = N_REPETICOES,
     semente: int = SEMENTE_CV,
 ) -> dict[str, Any]:
     """
-    Para cada especificação × modelo:
+    Para cada especificação × previsor (`fabricas`: nome do modelo → previsor da
+    especificação):
 
     - `dentro_amostra`: PCA, transformação e modelo ajustados nas n linhas e avaliados
       nelas (o procedimento do TCC);
@@ -139,15 +155,16 @@ def comparar_modelos(
             fatores_treino_teste(X_bruto, colunas, especificacao, treino, teste)
             for treino, teste in folds
         ]
-        for modelo in modelos:
-            dentro = metricas_escala_taxa(y, ajustar_e_prever(modelo, F_total, y, F_total))
+        for modelo, fabrica in fabricas.items():
+            prever = fabrica(especificacao)
+            dentro = metricas_escala_taxa(y, prever(todas, F_total, y, todas, F_total))
             oof = np.full((n_repeticoes, n), np.nan)
             por_fold: dict[str, list[float]] = {"rmse": [], "mae": [], "r_quadrado": []}
             for k, ((treino, teste), (F_treino, F_teste)) in enumerate(
                 zip(folds, fatores_por_fold, strict=True)
             ):
                 assert F_teste is not None
-                previsto = ajustar_e_prever(modelo, F_treino, y[treino], F_teste)
+                previsto = prever(treino, F_treino, y[treino], teste, F_teste)
                 oof[k // n_folds, teste] = previsto
                 metricas = metricas_escala_taxa(y[teste], previsto)
                 for chave in por_fold:
@@ -175,3 +192,39 @@ def comparar_modelos(
         },
         "resultados": resultados,
     }
+
+
+def _fabrica_do_modelo(modelo: ModeloComparado) -> FabricaPrevisor:
+    def _fabrica(_especificacao: Especificacao) -> Previsor:
+        def _prever(
+            _treino: npt.NDArray[np.intp], F_treino: Matriz, y_treino: Vetor,
+            _linhas: npt.NDArray[np.intp], F_prever: Matriz,
+        ) -> Vetor:
+            return ajustar_e_prever(modelo, F_treino, y_treino, F_prever)
+
+        return _prever
+
+    return _fabrica
+
+
+def comparar_modelos(
+    X_bruto: Matriz,
+    y: Vetor,
+    colunas: Sequence[str],
+    especificacoes: Mapping[str, Especificacao],
+    modelos: Sequence[ModeloComparado] = MODELOS,
+    n_folds: int = N_FOLDS,
+    n_repeticoes: int = N_REPETICOES,
+    semente: int = SEMENTE_CV,
+) -> dict[str, Any]:
+    """`comparar_previsores` com os modelos de `MODELOS` (RLM, Log-RLM, RLM-BC, RF do TCC)."""
+    return comparar_previsores(
+        X_bruto,
+        y,
+        colunas,
+        especificacoes,
+        {modelo: _fabrica_do_modelo(modelo) for modelo in modelos},
+        n_folds,
+        n_repeticoes,
+        semente,
+    )
