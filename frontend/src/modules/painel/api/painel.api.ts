@@ -7,11 +7,16 @@ import type {
   Normalizacao,
   ParIndicadores,
   UnidadeAgrupamento,
+  ValorMunicipio,
 } from '../schemas/dashboard.schema';
 import type { AjustePCA, AnoDisponivel, DetalheAjuste, DiagnosticoAjuste } from '../schemas/meta.schema';
 import type {
   Comparacao,
+  DetalheOtimizacaoRF,
+  OtimizacaoRF,
   PayloadComparacao,
+  PayloadSelecao,
+  ResultadoSelecao,
   PayloadMultinivel,
   PayloadOLS,
   PayloadRF,
@@ -72,3 +77,15 @@ export const calcularRandomForest = async (payload: PayloadRF, signal?: AbortSig
 
 export const calcularComparacao = async (payload: PayloadComparacao, signal?: AbortSignal) =>
   (await apiClient.post<RespostaObjeto<Comparacao>>('/ml/comparacao-modelos', payload, { signal })).data.dados;
+
+export const calcularSelecao = async (payload: PayloadSelecao, signal?: AbortSignal) =>
+  (await apiClient.post<RespostaObjeto<ResultadoSelecao>>('/ml/selecao-variaveis', payload, { signal })).data.dados;
+
+export const obterOtimizacoesRF = async (signal?: AbortSignal) =>
+  (await apiClient.get<RespostaLista<OtimizacaoRF>>('/ml/random-forest/otimizacoes', { signal })).data.dados;
+
+export const obterOtimizacaoRF = async (cod: string, signal?: AbortSignal) =>
+  (await apiClient.get<RespostaObjeto<DetalheOtimizacaoRF>>(`/ml/random-forest/otimizacoes/${encodeURIComponent(cod)}`, { signal })).data.dados;
+
+export const obterMapaIndicador = async (p: { indicador: string; ano: number }, signal?: AbortSignal) =>
+  (await apiClient.get<RespostaLista<ValorMunicipio>>('/dashboard/mapa-indicador', { params: p, signal })).data.dados;

@@ -16,6 +16,7 @@ const AbaDescritivas = lazy(() => import('../tabs/descritivas/AbaDescritivas').t
 const AbaComparacao = lazy(() => import('../tabs/comparacao/AbaComparacao').then(m => ({ default: m.AbaComparacao })));
 const AbaPCA = lazy(() => import('../tabs/pca/AbaPCA').then(m => ({ default: m.AbaPCA })));
 const AbaModelos = lazy(() => import('../tabs/modelos/AbaModelos').then(m => ({ default: m.AbaModelos })));
+const AbaMapa = lazy(() => import('../tabs/mapa/AbaMapa').then(m => ({ default: m.AbaMapa })));
 
 const ABAS = ['visao-geral', 'descritivas', 'comparacao', 'pca', 'modelos', 'mapa', 'anos'] as const;
 
@@ -26,8 +27,6 @@ const ESQUEMA = {
   ajuste: paramTexto('ajuste', { maxComprimento: 50, aparar: false }),
 };
 
-const MOTIVO_MAPA =
-  'A malha municipal simplificada ainda não foi gerada (exige escolher a ferramenta de simplificação).';
 const MOTIVO_ANOS = 'Disponível quando os dados de 2022 (Censo) forem carregados e a PCA de 2022 for gerada.';
 
 export default function PainelPage() {
@@ -81,7 +80,7 @@ export default function PainelPage() {
             <BotaoAba ativo={filtros.aba === 'comparacao'} onClick={() => irPara('comparacao')} classeCorAtiva="text-emerald-400" Icone={GitCompare}>Comparação</BotaoAba>
             <BotaoAba ativo={filtros.aba === 'pca'} onClick={() => irPara('pca')} classeCorAtiva="text-purple-400" Icone={Layers}>PCA</BotaoAba>
             <BotaoAba ativo={filtros.aba === 'modelos'} onClick={() => irPara('modelos')} classeCorAtiva="text-amber-400" Icone={Sigma}>Modelos</BotaoAba>
-            <BotaoAba ativo={false} onClick={() => irPara('mapa')} classeCorAtiva="text-sky-400" Icone={Map} desabilitada motivo={MOTIVO_MAPA}>Mapa</BotaoAba>
+            <BotaoAba ativo={filtros.aba === 'mapa'} onClick={() => irPara('mapa')} classeCorAtiva="text-sky-400" Icone={Map}>Mapa</BotaoAba>
             <BotaoAba ativo={filtros.aba === 'anos'} onClick={() => irPara('anos')} classeCorAtiva="text-rose-500" Icone={Boxes} desabilitada={!temComparacaoAnos} motivo={MOTIVO_ANOS}>2010 × 2022</BotaoAba>
           </>
         }
@@ -97,9 +96,8 @@ export default function PainelPage() {
             {filtros.aba === 'comparacao' && <AbaComparacao contexto={contexto} />}
             {filtros.aba === 'pca' && <AbaPCA contexto={contexto} />}
             {filtros.aba === 'modelos' && <AbaModelos contexto={contexto} />}
-            {(filtros.aba === 'mapa' || (filtros.aba === 'anos' && !temComparacaoAnos)) && (
-              <p className="text-slate-400 text-sm">{filtros.aba === 'mapa' ? MOTIVO_MAPA : MOTIVO_ANOS}</p>
-            )}
+            {filtros.aba === 'mapa' && <AbaMapa contexto={contexto} />}
+            {filtros.aba === 'anos' && !temComparacaoAnos && <p className="text-slate-400 text-sm">{MOTIVO_ANOS}</p>}
           </Suspense>
         )}
       </main>

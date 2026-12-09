@@ -5,12 +5,14 @@ import { ViewComparacaoCV } from './views/ViewComparacaoCV';
 import { ViewMultinivel } from './views/ViewMultinivel';
 import { ViewOLS } from './views/ViewOLS';
 import { ViewRandomForest } from './views/ViewRandomForest';
+import { ViewSelecao } from './views/ViewSelecao';
 
 const SUBABAS = [
   { valor: 'ols', rotulo: 'Regressão linear' },
   { valor: 'multinivel', rotulo: 'Multinível' },
   { valor: 'rf', rotulo: 'Random forest' },
   { valor: 'cv', rotulo: 'Comparação (validação cruzada)' },
+  { valor: 'selecao', rotulo: 'Seleção de variáveis' },
 ] as const;
 
 export function AbaModelos({ contexto }: { contexto: ContextoPainel }) {
@@ -40,6 +42,7 @@ export function AbaModelos({ contexto }: { contexto: ContextoPainel }) {
           {filtros.modelo === 'multinivel' && <ViewMultinivel contexto={contexto} filtros={filtros} definirFiltros={definirFiltros} />}
           {filtros.modelo === 'rf' && <ViewRandomForest contexto={contexto} filtros={filtros} definirFiltros={definirFiltros} />}
           {filtros.modelo === 'cv' && <ViewComparacaoCV contexto={contexto} filtros={filtros} definirFiltros={definirFiltros} />}
+          {filtros.modelo === 'selecao' && <ViewSelecao contexto={contexto} filtros={filtros} definirFiltros={definirFiltros} />}
         </>
       )}
     </div>

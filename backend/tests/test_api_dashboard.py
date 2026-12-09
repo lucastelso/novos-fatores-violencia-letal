@@ -41,6 +41,16 @@ class RepoFalso:
             {"unidade": ["Salvador - BA"], "valor_indicador_1": [60.1], "valor_indicador_2": [9.8]}
         )
 
+    async def mapa_indicador(self, **kwargs: Any) -> pl.DataFrame:
+        self.chamadas["mapa_indicador"] = kwargs
+        return pl.DataFrame(
+            {
+                "cod_ibge": [2927408, 1200013],
+                "valor": [60.1, 12.0],
+                "populacao": [2_675_656.0, None],
+            }
+        )
+
     async def estatisticas_indicador(self, **kwargs: Any) -> pl.DataFrame:
         self.chamadas["estatisticas_indicador"] = kwargs
         return pl.DataFrame({"unidade": ["BA"], "nome_indicador": ["Taxa"], "mediana": [40.0]})
@@ -173,3 +183,26 @@ def test_consulta_repetida_vem_do_cache(cliente: TestClient, repo: RepoFalso) ->
         "/api/dashboard/agregar-indicador", params={**params, "ano": 2022}
     ).status_code == 200
     assert repo.chamadas["agregar_indicador"]["ano"] == 2022  # outro parâmetro, outra chave
+
+
+def test_mapa_indicador_devolve_codigo_valor_e_populacao(
+    cliente: TestClient, repo: RepoFalso
+) -> None:
+    resposta = cliente.get(
+        "/api/dashboard/mapa-indicador", params={"indicador": "gini", "ano": 2010}
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json()["dados"] == [
+        {"cod_ibge": 2927408, "valor": 60.1, "populacao": 2675656.0},
+        {"cod_ibge": 1200013, "valor": 12.0, "populacao": None},
+    ]
+    assert repo.chamadas["mapa_indicador"] == {"indicador": "gini", "ano": 2010}
+
+
+def test_mapa_indicador_padrao_e_a_taxa_e_valida_o_ano(
+    cliente: TestClient, repo: RepoFalso
+) -> None:
+    assert cliente.get("/api/dashboard/mapa-indicador").status_code == 200
+    assert repo.chamadas["mapa_indicador"] == {"indicador": "taxa_mvi", "ano": 2010}
+    assert cliente.get("/api/dashboard/mapa-indicador", params={"ano": 1990}).status_code == 422

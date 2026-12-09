@@ -7,7 +7,7 @@ interface PainelGraficoProps {
   titulo: ReactNode;
   /** Linha de contexto sob o título (ex.: amostra, escala de ŷ). */
   subtitulo?: ReactNode;
-  altura: '480px' | '420px' | '360px' | '300px';
+  altura: '640px' | '480px' | '420px' | '360px' | '300px';
   /** Visão em tabela dos mesmos dados (o tooltip não pode ser o único jeito de ler um valor). */
   tabela?: ReactNode;
   /** Overlay de carregamento, desenhado sobre o gráfico. */

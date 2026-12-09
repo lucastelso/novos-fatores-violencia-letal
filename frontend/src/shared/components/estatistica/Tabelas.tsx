@@ -3,14 +3,16 @@ import { fmt, fmtP } from '../../utils/formatadores';
 
 // Tabelas e blocos de texto dos painéis de resultados estatísticos.
 
-export function TabelaSimples({ cabecalho, linhas, rodape }: { cabecalho: ReactNode[]; linhas: ReactNode[][]; rodape?: ReactNode }) {
+/** Tabela compacta: a 1ª coluna e as de `colunasTexto` à esquerda; as demais (números) à direita, sem quebra. */
+export function TabelaSimples({ cabecalho, linhas, rodape, colunasTexto = [] }: { cabecalho: ReactNode[]; linhas: ReactNode[][]; rodape?: ReactNode; colunasTexto?: number[] }) {
+  const aEsquerda = (j: number) => j === 0 || colunasTexto.includes(j);
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-xs text-slate-300 tabular-nums">
         <thead>
           <tr className="text-slate-400 border-b border-slate-800">
             {cabecalho.map((c, i) => (
-              <th key={i} scope="col" className={`py-1.5 px-2 font-semibold ${i === 0 ? 'text-left' : 'text-right'}`}>{c}</th>
+              <th key={i} scope="col" className={`py-1.5 px-2 font-semibold ${aEsquerda(i) ? 'text-left' : 'text-right'}`}>{c}</th>
             ))}
           </tr>
         </thead>
@@ -18,7 +20,7 @@ export function TabelaSimples({ cabecalho, linhas, rodape }: { cabecalho: ReactN
           {linhas.map((linha, i) => (
             <tr key={i} className="border-b border-slate-800/60 last:border-0">
               {linha.map((celula, j) => (
-                <td key={j} className={`py-1.5 px-2 ${j === 0 ? 'text-left text-slate-200' : 'text-right whitespace-nowrap'}`}>{celula}</td>
+                <td key={j} className={`py-1.5 px-2 ${j === 0 ? 'text-left text-slate-200' : aEsquerda(j) ? 'text-left' : 'text-right whitespace-nowrap'}`}>{celula}</td>
               ))}
             </tr>
           ))}
@@ -40,6 +42,7 @@ export interface LinhaTeste {
 export function TabelaTestes({ testes }: { testes: LinhaTeste[] }) {
   return (
     <TabelaSimples
+      colunasTexto={[1]}
       cabecalho={['Teste', 'H₀', 'Estatística', 'p', 'H₀ a 5%']}
       linhas={testes.map(t => [
         t.nome,

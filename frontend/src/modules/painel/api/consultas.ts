@@ -1,7 +1,7 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import * as api from './painel.api';
 import type { Normalizacao, UnidadeAgrupamento } from '../schemas/dashboard.schema';
-import type { PayloadComparacao, PayloadMultinivel, PayloadOLS, PayloadRF } from '../schemas/modelos.schema';
+import type { PayloadComparacao, PayloadMultinivel, PayloadOLS, PayloadRF, PayloadSelecao } from '../schemas/modelos.schema';
 
 // Consultas do painel. Regras contra corrida e inconsistência:
 // - a chave tem TODOS os parâmetros da chamada, e o `signal` vai até o axios: trocar um
@@ -127,5 +127,35 @@ export const useComparacaoModelos = (payload: PayloadComparacao, ativo: boolean)
     queryKey: ['ml', 'comparacao', payload],
     queryFn: ({ signal }) => comParametros(payload, api.calcularComparacao(payload, signal)),
     enabled: ativo,
+    placeholderData: keepPreviousData,
+  });
+
+export const useSelecao = (payload: PayloadSelecao, ativo: boolean) =>
+  useQuery({
+    queryKey: ['ml', 'selecao', payload],
+    queryFn: ({ signal }) => comParametros(payload, api.calcularSelecao(payload, signal)),
+    enabled: ativo,
+    placeholderData: keepPreviousData,
+  });
+
+export const useOtimizacoesRF = () =>
+  useQuery({ queryKey: ['ml', 'rf', 'otimizacoes'], queryFn: ({ signal }) => api.obterOtimizacoesRF(signal) });
+
+export const useOtimizacaoRF = (cod: string | null) =>
+  useQuery({
+    queryKey: ['ml', 'rf', 'otimizacao', cod],
+    queryFn: ({ signal }) => api.obterOtimizacaoRF(cod ?? '', signal),
+    enabled: cod !== null,
+  });
+
+export interface ParamsMapa {
+  indicador: string;
+  ano: number;
+}
+
+export const useMapaIndicador = (p: ParamsMapa) =>
+  useQuery({
+    queryKey: ['dashboard', 'mapa', p.indicador, p.ano],
+    queryFn: ({ signal }) => comParametros(p, api.obterMapaIndicador(p, signal)),
     placeholderData: keepPreviousData,
   });

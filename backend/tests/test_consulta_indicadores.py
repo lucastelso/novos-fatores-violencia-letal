@@ -82,6 +82,43 @@ async def test_unidade_fora_da_lista_branca_e_rejeitada(monkeypatch: pytest.Monk
 
 
 @pytest.mark.asyncio
+async def test_mapa_consulta_um_indicador_por_parametro(monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = IndicadoresBase(cast(AsyncSession, None))
+    consultas: list[tuple[str, dict[str, Any]]] = []
+    linhas = pl.DataFrame({"cod_ibge": [2927408], "valor": [60.1], "populacao": [2_675_656.0]})
+
+    async def fetch_falso(query_sql: str, params: dict[str, Any] | None = None) -> pl.DataFrame:
+        consultas.append((query_sql, dict(params or {})))
+        if "FROM dim_indicadores WHERE" in query_sql:
+            return pl.DataFrame({"cod_indicador": (params or {})["codigos"]})
+        return linhas
+
+    monkeypatch.setattr(repo, "fetch_as_polars", fetch_falso)
+
+    resultado = await repo.mapa_indicador("taxa_mvi; DROP TABLE x", 2010)
+
+    # O código vai como parâmetro (validado antes contra dim_indicadores), nunca no texto
+    sql, params = consultas[-1]
+    assert params == {"indicador": "taxa_mvi; DROP TABLE x", "ano": 2010}
+    assert "DROP" not in sql
+    assert resultado.columns == ["cod_ibge", "valor", "populacao"]
+
+
+@pytest.mark.asyncio
+async def test_mapa_recusa_indicador_desconhecido(monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = IndicadoresBase(cast(AsyncSession, None))
+
+    async def fetch_falso(query_sql: str, params: dict[str, Any] | None = None) -> pl.DataFrame:
+        assert "FROM dim_indicadores" in query_sql
+        return pl.DataFrame({"cod_indicador": []}, schema={"cod_indicador": pl.String})
+
+    monkeypatch.setattr(repo, "fetch_as_polars", fetch_falso)
+
+    with pytest.raises(EntradaInvalida, match="Indicador desconhecido: nao_existe"):
+        await repo.mapa_indicador("nao_existe")
+
+
+@pytest.mark.asyncio
 async def test_comparar_recusa_indicador_desconhecido(monkeypatch: pytest.MonkeyPatch) -> None:
     repo = IndicadoresBase(cast(AsyncSession, None))
 
