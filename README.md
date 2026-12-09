@@ -169,7 +169,7 @@ Taxa de Mortes Violentas Intencionais por 100 mil habitantes (MVI, soma de Crime
 
 ### 2.3 Variáveis explicativas e PCA temática
 
-Dezoito indicadores (IBGE, Atlas do Desenvolvimento Humano e IPEA) apresentavam multicolinearidade grave. Seguindo Ribeiro e Cano (2016), aplicou-se uma PCA por tema, com padronização prévia, extraindo o primeiro componente de cada um:
+Dezoito indicadores (IBGE, Atlas do Desenvolvimento Humano e IPEA) apresentavam multicolinearidade grave. Aplicou-se uma PCA por tema, com padronização prévia, extraindo o primeiro componente de cada um:
 
 | Fator | Indicadores | Variância explicada |
 |---|---|---|
