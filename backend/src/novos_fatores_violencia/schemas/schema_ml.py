@@ -186,7 +186,7 @@ class RespostaOLS(BaseModel):
 
 # Espelha machine_learning/temas_pca.ESPECIFICACOES (um teste confere)
 EspecificacaoPCA = Literal["tcc", "taxa_pea"]
-ModeloComparado = Literal["rlm", "log_rlm", "rlm_bc", "rf_tcc"]
+ModeloComparado = Literal["rlm", "log_rlm", "rlm_bc", "rf_tcc", "rlmm_bc", "rlmm_bc_intercepto"]
 
 
 class ComparacaoPayloadRequest(BaseModel):

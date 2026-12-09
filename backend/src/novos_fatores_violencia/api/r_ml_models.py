@@ -1,6 +1,7 @@
+from contextlib import nullcontext
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from novos_fatores_violencia.api.cache_respostas import CACHE_MODELOS
 from novos_fatores_violencia.api.dependencias import (
@@ -11,6 +12,7 @@ from novos_fatores_violencia.api.dependencias import (
 from novos_fatores_violencia.core.check_thread_capacity import (
     check_julia_capacity,
     check_thread_capacity,
+    segurar_vaga,
 )
 from novos_fatores_violencia.core.erros_http import com_erros_http
 from novos_fatores_violencia.schemas.schema_ml import (
@@ -24,7 +26,10 @@ from novos_fatores_violencia.schemas.schema_multinivel import (
     RespostaMultinivel,
 )
 from novos_fatores_violencia.schemas.schema_selecao import RespostaSelecao, SelecaoPayloadRequest
-from novos_fatores_violencia.services.comparacao_service import ComparacaoModelosService
+from novos_fatores_violencia.services.comparacao_service import (
+    MODELOS_MULTINIVEL,
+    ComparacaoModelosService,
+)
 from novos_fatores_violencia.services.linear_models_service import LinearModelService
 from novos_fatores_violencia.services.multinivel_service import MultinivelService
 
@@ -127,11 +132,15 @@ async def rodar_regressao_multinivel(
     response_model=RespostaComparacao,
     dependencies=[Depends(check_thread_capacity)],
 )
-async def comparar_modelos(payload: ComparacaoPayloadRequest, repo: PCARepoDep) -> dict[str, Any]:
+async def comparar_modelos(
+    payload: ComparacaoPayloadRequest, repo: PCARepoDep, request: Request
+) -> dict[str, Any]:
     """
-    RLM, Log-RLM, RLM-BC e o Random Forest do TCC nas mesmas partições (RepeatedKFold
-    5×3, semente 42), com PCA, padronização e λ da Box-Cox ajustados só no treino de cada
-    fold. Métricas na escala da taxa, dentro e fora da amostra, e y × ŷ fora da amostra.
+    RLM, Log-RLM, RLM-BC, o Random Forest do TCC e o multinível (o do TCC e só com o
+    intercepto aleatório) nas mesmas partições (RepeatedKFold 5×3, semente 42), com PCA,
+    padronização e λ da Box-Cox ajustados só no treino de cada fold. Métricas na escala da
+    taxa, dentro e fora da amostra, e y × ŷ fora da amostra. O multinível roda no pool
+    Julia, em paralelo; sem Julia, a resposta sai sem ele e com um aviso nas ressalvas.
     """
     servico = ComparacaoModelosService(repo)
     chave = (
@@ -141,17 +150,23 @@ async def comparar_modelos(payload: ComparacaoPayloadRequest, repo: PCARepoDep) 
         tuple(payload.especificacoes),
         tuple(payload.modelos),
     )
-    dados = await com_erros_http(
-        CACHE_MODELOS.obter(
-            chave,
-            lambda: servico.comparar(
-                ano=payload.ano_referencia,
-                pop_minima=payload.pop_minima,
-                especificacoes=payload.especificacoes,
-                modelos=payload.modelos,
-            ),
-        )
+    # O semáforo do Julia só é tomado quando o pedido tem um modelo multinível
+    precisa_julia = any(m in MODELOS_MULTINIVEL for m in payload.modelos)
+    vaga_julia = (
+        segurar_vaga(request.app.state.julia_semaphore, "Julia") if precisa_julia else nullcontext()
     )
+    async with vaga_julia:
+        dados = await com_erros_http(
+            CACHE_MODELOS.obter(
+                chave,
+                lambda: servico.comparar(
+                    ano=payload.ano_referencia,
+                    pop_minima=payload.pop_minima,
+                    especificacoes=payload.especificacoes,
+                    modelos=payload.modelos,
+                ),
+            )
+        )
     return {"status": "sucesso", "dados": dados}
 
 
