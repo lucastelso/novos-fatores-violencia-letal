@@ -34,7 +34,9 @@ function opcaoCorrelacao(rotulos: string[], matriz: number[][], comValores: bool
       {
         type: 'heatmap',
         data: dados,
-        label: { show: comValores, color: cromo.texto, textBorderColor: cromo.superficie, textBorderWidth: 2, fontSize: 11, formatter: (p: { data: number[] }) => fmt(p.data[2], 2) },
+        // Texto escuro sem contorno: as cores da escala divergente têm luminosidade média nos dois
+        // temas, e o contraste do texto escuro com elas fica acima de 5:1
+        label: { show: comValores, color: '#0f172a', textBorderWidth: 0, fontSize: 11, formatter: (p: { data: number[] }) => fmt(p.data[2], 2) },
         itemStyle: { borderColor: cromo.superficie, borderWidth: 2 },
       },
     ],
@@ -64,11 +66,11 @@ export function AbaPCA({ contexto }: { contexto: ContextoPainel }) {
           data: fatores.map(f => f.variancia_explicada),
           barWidth: '55%',
           itemStyle: { color: SERIES[0], borderRadius: [0, 4, 4, 0] },
-          label: { show: true, position: 'right', fontSize: 11, formatter: (p: { value: number }) => fmtPct(p.value) },
+          label: { show: true, position: 'right', fontSize: 11, color: cromo.texto2, textBorderWidth: 0, formatter: (p: { value: number }) => fmtPct(p.value) },
         },
       ],
     };
-  }, [detalhe.data]);
+  }, [detalhe.data, cromo]);
 
   const opcaoVif = useMemo<EChartsCoreOption | null>(() => {
     const vif = diagnostico.data?.dados.vif_bruto;
