@@ -43,7 +43,7 @@ O TCC respondeu à sua pergunta de pesquisa, mas foi construído como uma sequê
 | **Modelos lineares** | `statsmodels.formula` sobre DataFrames do pandas | API matricial do statsmodels sobre arrays NumPy | Feito |
 | **Modelo multinível** | `MixedLM` do statsmodels, que não convergiu com inclinações aleatórias para todos os fatores | MixedModels.jl (Julia), num processo dedicado, com pacotes pré-compilados na imagem; o MixedLM do statsmodels fica como referência nos testes. Reproduz o notebook do estudo em todos os parâmetros e diagnósticos | Feito |
 | **Concorrência** | Execução sequencial em notebook | E/S assíncrona (FastAPI, SQLAlchemy async, psycopg 3); modelos num *pool* de processos que se recupera da queda de um worker; fila limitada com resposta 429; cache das respostas | Feito |
-| **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo, e cada gráfico também em tabela | Feito (falta o mapa e o 2010 × 2022) |
+| **Apresentação** | Gráficos estáticos (matplotlib/seaborn) | Painel web público (React + TypeScript + ECharts), com o gráfico observado × previsto e todos os testes de validação ao lado de cada modelo, cada gráfico também em tabela e um mapa municipal (indicadores e resíduos dos modelos) | Feito (falta o 2010 × 2022) |
 | **Segurança** | Não se aplicava | API somente leitura e sem login; ETL só por linha de comando; Nginx com TLS, cabeçalhos de segurança e limite de requisições; contêineres sem root | Parcial (endurecimento final na Etapa 7) |
 | **Testes** | Nenhum | 200 testes automatizados, sem banco, incluindo os valores de referência do estudo | Feito |
 
@@ -268,7 +268,10 @@ cd frontend
 npm ci                                            # pelo package-lock.json versionado
 npm run dev                                       # http://localhost:5173/app/, com /api repassado à stack local
 npm run lint && npm run typecheck && npm run build
+npm run malha                                     # regenera a malha do mapa a partir do shapefile do IBGE (dados_geo/, fora do git)
 ```
+
+A malha municipal do mapa é a de 2024 do IBGE, simplificada com o mapshaper a 1% dos vértices. A simplificação é topológica: cada fronteira entre dois municípios é simplificada uma vez só, sem frestas nem sobreposições. O arquivo é um TopoJSON de 1,94 MB (643 kB com gzip) versionado no frontend. O script confere o sha256 do shapefile de entrada e valida a saída: 5.571 municípios, sem as duas Áreas Operacionais das lagoas gaúchas.
 
 No painel, cada consulta leva todos os parâmetros na chave do TanStack Query e repassa o `signal` ao axios: trocar um filtro cancela a requisição anterior, e cada resultado volta com os parâmetros com que foi pedido, que são os que rotulam a tela (nenhum gráfico mostra dado de um filtro com o título de outro).
 
